@@ -22,6 +22,7 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     cuts: pre.cuts,
     recentFormats: await store.recentFormats(5, id),
     recentTitles: await store.recentTitles(5, id),
+    targetSec: p.targetSec ?? 60,
   });
   const content: any[] = [{ type: 'input_text', text }];
   for (const k of pre.keyframes) {
@@ -76,6 +77,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       workTitle: p.work.title,
       source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
       segments,
+      targetSec: p.targetSec ?? 60,
       confirmed: false,
       overrides: [],
     };

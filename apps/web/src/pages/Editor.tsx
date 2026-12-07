@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Player, type PlayerRef } from '@remotion/player';
 import {
-  FORMATS, canRender, checkGuardrails, fitToNarration, markEdited, narrationSeconds, segmentDuration, totalDuration,
+  FORMATS, TARGETS, canRender, checkGuardrails, fitToNarration, markEdited, narrationSeconds, segmentDuration, totalDuration,
   type FormatId, type GuardrailRule, type Segment, type Timeline,
 } from '@cutlab/core';
 import { Short } from '@cutlab/templates/src/Short';
@@ -18,6 +18,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [target, setTarget] = useState<number | null>(null);
   const player = useRef<PlayerRef>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -156,6 +157,32 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
               </select>
             </label>
             {p.formatReason ? <span className="muted small">AI 추천 이유: {p.formatReason}</span> : null}
+          </div>
+          <div className="row">
+            <label>
+              목표 길이
+              <select
+                aria-label="목표 길이"
+                value={target ?? draft.targetSec ?? p.targetSec ?? 60}
+                onChange={(e) => setTarget(Number(e.target.value))}
+                disabled={busy}
+              >
+                {TARGETS.map((x) => (
+                  <option key={x.sec} value={x.sec}>{x.label}</option>
+                ))}
+              </select>
+            </label>
+            {target && target !== (draft.targetSec ?? p.targetSec ?? 60) ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => run(async () => (await api.regenerate(id, target), setTarget(null), api.get(id)))}
+                >
+                  이 길이로 다시 만들기
+                </button>
+                <span className="muted small">지금 편집한 내용은 사라지고 AI가 새로 구성해요</span>
+              </>
+            ) : null}
           </div>
           <label className="field">
             <span>제목 1줄</span>

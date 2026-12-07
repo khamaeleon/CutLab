@@ -81,6 +81,8 @@ export const TimelineSchema = z.object({
   workTitle: z.string(),
   source: z.object({ width: num.positive(), height: num.positive(), duration: num.positive(), crop: RectSchema }),
   segments: z.array(SegmentSchema),
+  /** 목표 길이(초): 1분·2분·3분 */
+  targetSec: z.union([z.literal(60), z.literal(120), z.literal(180)]).optional(),
   confirmed: z.boolean(),
   overrides: z.array(z.enum(GUARDRAIL_RULES)),
 });

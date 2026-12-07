@@ -1,4 +1,5 @@
 import { findBanned } from './banned-words';
+import { targetLabel } from './formats';
 import type { FormatId, GuardrailRule, Timeline, Utterance } from './timeline';
 import { narrationSeconds, segmentDuration, totalDuration } from './timing';
 
@@ -60,6 +61,10 @@ export function checkGuardrails(
 
   if (total > LIMITS.hardMax) {
     issues.push({ rule: 'length', severity: 'block', message: `전체 ${s1(total)}: Shorts는 180초를 넘을 수 없어요` });
+  } else if (t.targetSec) {
+    if (Math.abs(total - t.targetSec) > Math.max(8, t.targetSec * 0.15)) {
+      issues.push({ rule: 'length', severity: 'warn', message: `전체 ${s1(total)}: 목표 ${targetLabel(t.targetSec)}에서 많이 벗어났어요` });
+    }
   } else if (total < LIMITS.recommended[0] || total > LIMITS.recommended[1]) {
     issues.push({ rule: 'length', severity: 'warn', message: `전체 ${s1(total)}: 30~120초를 권장해요` });
   }

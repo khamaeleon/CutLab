@@ -1,8 +1,8 @@
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { parseTimeline, type FormatId, type Timeline, type WorkInfo } from '@cutlab/core';
+import { parseTimeline, type FormatId, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
 import { loadConfig } from './config';
 
 export type ProjectStatus =
@@ -21,6 +21,8 @@ export type Project = {
   titles?: [string, string];
   formatReason?: string;
   renderProgress?: number;
+  /** 목표 길이(초) */
+  targetSec?: TargetSec;
 };
 
 const projectsRoot = () => join(loadConfig().home, 'projects');
@@ -32,7 +34,7 @@ export const projectDir = (id: string) => {
 const pad = (n: number) => String(n).padStart(2, '0');
 const slug = (s: string) => s.replace(/[^\w가-힣]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'clip';
 
-export async function createProject(input: { file: string; prompt: string; work: WorkInfo }): Promise<Project> {
+export async function createProject(input: { file: string; prompt: string; work: WorkInfo; targetSec?: TargetSec }): Promise<Project> {
   const d = new Date();
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
   const id = `${stamp}-${slug(input.work.title)}-${randomBytes(2).toString('hex')}`;
@@ -42,6 +44,7 @@ export async function createProject(input: { file: string; prompt: string; work:
   await copyFile(input.file, join(dir, sourceFile));
   const p: Project = {
     id, createdAt: d.toISOString(), prompt: input.prompt, work: input.work, sourceFile, status: 'uploaded', costUsd: 0,
+    targetSec: input.targetSec ?? 60,
   };
   await writeFile(join(dir, 'project.json'), JSON.stringify(p, null, 2));
   return p;
@@ -121,4 +124,8 @@ export async function recoverInterrupted(): Promise<void> {
       await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요' });
     }
   }
+}
+
+export async function removeFile(id: string, name: string): Promise<void> {
+  await rm(join(projectDir(id), name), { force: true });
 }

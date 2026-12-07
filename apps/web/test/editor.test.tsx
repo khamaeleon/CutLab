@@ -104,6 +104,37 @@ describe('Editor recovery', () => {
   });
 });
 
+describe('Length choice', () => {
+  it('sends the chosen length on upload', async () => {
+    responses.push((_url, init) => {
+      expect((init!.body as FormData).get('targetSec')).toBe('180');
+      return { id: 'new' };
+    });
+    const created: string[] = [];
+    render(<Upload onCreated={(id) => created.push(id)} />);
+    fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '작품' } });
+    fireEvent.change(screen.getByLabelText('프롬프트 *'), { target: { value: '해설' } });
+    fireEvent.click(screen.getByRole('radio', { name: '3분' }));
+    fireEvent.change(screen.getByLabelText('클립 파일'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
+    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
+    await waitFor(() => expect(created).toEqual(['new']));
+  });
+
+  it('regenerates the draft at another length from the editor', async () => {
+    responses.push(() => detail(timeline({ targetSec: 60 })));
+    responses.push((url, init) => {
+      expect(url).toBe('/api/projects/p1/regenerate');
+      expect(JSON.parse(String(init!.body))).toEqual({ targetSec: 120 });
+      return { ok: true };
+    });
+    responses.push(() => ({ ...detail(timeline()), timeline: null, project: { ...detail(timeline()).project, status: 'analyzing' } }));
+    render(<Editor id="p1" />);
+    fireEvent.change(await screen.findByLabelText('목표 길이'), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: '이 길이로 다시 만들기' }));
+    expect(await screen.findByText('장면 분석 중')).toBeTruthy();
+  });
+});
+
 describe('Upload', () => {
   it('requires a work title before sending', async () => {
     render(<Upload onCreated={() => undefined} />);

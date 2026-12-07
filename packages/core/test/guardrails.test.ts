@@ -91,3 +91,17 @@ describe('review fixes', () => {
     expect(ko.find((i) => i.rule === 'untranslated-dialogue')).toBeUndefined();
   });
 });
+
+describe('target length', () => {
+  it('warns when the total is far from the chosen target', () => {
+    const issue = checkGuardrails(base([narr('a', 0, 75, 75)], { targetSec: 60 }), { recentFormats: [] }).find((i) => i.rule === 'length');
+    expect(issue?.severity).toBe('warn');
+    expect(issue?.message).toContain('목표 1분');
+  });
+  it('accepts a total close to the target', () => {
+    expect(rules(base([narr('a', 0, 124, 124)], { targetSec: 120 }))).not.toContain('length:warn');
+  });
+  it('allows exactly three minutes', () => {
+    expect(rules(base([narr('a', 0, 180, 180)], { targetSec: 180 }))).not.toContain('length:block');
+  });
+});

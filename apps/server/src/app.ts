@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, type GuardrailRule, type Utterance, type WorkInfo,
+  narrationSeconds, TARGETS, targetLabel, type GuardrailRule, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
@@ -71,6 +71,13 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     };
   }
 
+  const parseTarget = (v: unknown): TargetSec => {
+    const n = Number(v);
+    const t = TARGETS.find((x) => x.sec === n);
+    if (!t) throw new HttpError(400, '길이는 1분, 2분, 3분 중에서 골라 주세요');
+    return t.sec;
+  };
+
   /** 파이프라인·렌더링 중에는 타임라인을 바꾸지 못하게 한다(저장 경합으로 편집이 사라지는 것 방지). */
   const ensureIdle = async (id: string) => {
     const p = await ensure(id);
@@ -106,6 +113,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       if (!work.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
       if (!fields.prompt?.trim()) throw new HttpError(400, '프롬프트를 입력해 주세요');
       if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
+      const targetSec = parseTarget(fields.targetSec ?? '60');
       let meta;
       try {
         meta = await probe(upload);
@@ -120,7 +128,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       }
       const invalid = validateClip(meta);
       if (invalid) throw new HttpError(400, invalid);
-      const project = await store.createProject({ file: upload, prompt: fields.prompt.trim(), work });
+      const need = Math.ceil(targetSec * 0.8);
+      if (meta.duration < need) {
+        throw new HttpError(
+          400,
+          `클립(${Math.round(meta.duration)}초)이 목표 길이(${targetLabel(targetSec)})보다 너무 짧아요. ${need}초 이상 녹화하거나 더 짧은 길이를 골라 주세요`,
+        );
+      }
+      const project = await store.createProject({ file: upload, prompt: fields.prompt.trim(), work, targetSec });
       void runPipeline(project.id);
       return reply.status(201).send(project);
     } finally {
@@ -138,6 +153,17 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.post<{ Params: { id: string } }>('/api/projects/:id/retry', async (req, reply) => {
     await ensureIdle(req.params.id);
     void runPipeline(req.params.id);
+    return reply.status(202).send({ ok: true });
+  });
+
+  app.post<{ Params: { id: string }; Body: { targetSec: number } }>('/api/projects/:id/regenerate', async (req, reply) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    const targetSec = parseTarget(req.body?.targetSec);
+    await store.removeFile(id, 'timeline.json');
+    await store.removeFile(id, 'metadata.json');
+    await store.updateProject(id, { targetSec, status: 'analyzing', error: undefined });
+    void runPipeline(id);
     return reply.status(202).send({ ok: true });
   });
 

@@ -15,6 +15,7 @@ export type Project = {
   titles?: [string, string];
   formatReason?: string;
   renderProgress?: number;
+  targetSec?: number;
 };
 
 export type Metadata = { title: string; description: string; hashtags: string[] };
@@ -63,6 +64,7 @@ export const api = {
   override: (id: string, rule: GuardrailRule) => call<Detail>(`/api/projects/${id}/override`, json('POST', { rule })),
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
+  regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
 };
 
 export const fileUrl = (id: string, path: string) => `/api/projects/${id}/files/${path}`;

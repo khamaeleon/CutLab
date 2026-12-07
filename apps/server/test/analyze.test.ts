@@ -56,6 +56,14 @@ describe('analyze', () => {
     expect((await store.getProject(id)).formatReason).toBe('긴장감 있는 대립 장면');
   });
 
+  it('passes the target length to the prompt and the timeline', async () => {
+    await store.updateProject(id, { targetSec: 120 });
+    const client = fakeClient([JSON.stringify(good)]);
+    const t = await analyze(id, { client });
+    expect(JSON.stringify(client.calls[0].input)).toContain('목표 길이: 120초');
+    expect(t.targetSec).toBe(120);
+  });
+
   it('puts character names, dialogue and recent titles into the prompt', async () => {
     const other = await store.createProject({ file: join(tmpdir(), 'c.mov'), prompt: 'x', work });
     await store.updateProject(other.id, { format: 'movie-message', titles: ['지난 제목', '둘째 줄'] });

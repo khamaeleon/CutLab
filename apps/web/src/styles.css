@@ -71,3 +71,9 @@ button.ghost { background: transparent; }
 .meta-row { display: grid; grid-template-columns: 50px 1fr auto; gap: 12px; align-items: start; margin-bottom: 10px; }
 .meta-row pre { margin: 0; white-space: pre-wrap; font: inherit; color: var(--muted); }
 .progress { max-width: 560px; margin: 40px auto; text-align: center; }
+
+.targets { border: none; padding: 0; margin: 0 0 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.targets legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.targets label { border: 1px solid var(--line); border-radius: 99px; padding: 6px 16px; cursor: pointer; }
+.targets label.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.targets input { position: absolute; opacity: 0; width: 1px; height: 1px; }

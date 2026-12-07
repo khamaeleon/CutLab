@@ -92,12 +92,32 @@ describe('REST API', () => {
     }
   });
 
-  it('creates a project from a valid upload', async () => {
-    const clip = makeLetterboxClip(12);
-    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+  it('creates a project with the chosen target length', async () => {
+    const clip = makeLetterboxClip(50, 'long.mp4');
+    const m = multipart({ prompt: '해설', targetSec: '60', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
     const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
     expect(res.statusCode).toBe(201);
     expect(res.json().status).toBe('uploaded');
+    expect(res.json().targetSec).toBe(60);
+  });
+
+  it('rejects a clip much shorter than the target', async () => {
+    const clip = makeLetterboxClip(50, 'long.mp4');
+    const m = multipart({ prompt: '해설', targetSec: '120', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('클립(50초)이 목표 길이(2분)보다 너무 짧아요. 96초 이상 녹화하거나 더 짧은 길이를 골라 주세요');
+  });
+
+  it('regenerates the draft at a new target length', async () => {
+    const runs: string[] = [];
+    const a = buildApp({ runPipeline: async (pid) => void runs.push(pid), voice: { synthesize: async () => ({ durationMs: 1 }) }, render: async () => '' });
+    await store.updateProject(id, { status: 'draft' });
+    const res = await a.inject({ method: 'POST', url: `/api/projects/${id}/regenerate`, payload: { targetSec: 120 } });
+    expect(res.statusCode).toBe(202);
+    expect((await store.getProject(id)).targetSec).toBe(120);
+    expect(await store.loadTimeline(id)).toBeNull();
+    expect(runs).toEqual([id]);
   });
 
   it('returns guardrail issues with the project', async () => {
