@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import * as store from '../src/store';
+import { analyze } from '../src/ai/analyze';
+import { useTempHome, work } from './helpers';
+
+const good = {
+  format: 'story-recap',
+  formatReason: '긴장감 있는 대립 장면',
+  title: ['몇 번을 살려줬는데', '결국 [배신]한 동생'],
+  segments: [
+    { type: 'narrate', start: 0, end: 6, narration: '금고를 털려던 백기태는', caption: null, zoomTo: null },
+    { type: 'dialogue', start: 6, end: 9, narration: null, caption: null, zoomTo: null },
+  ],
+};
+
+function fakeClient(outputs: string[]) {
+  const calls: any[] = [];
+  return {
+    calls,
+    responses: {
+      create: async (args: any) => {
+        calls.push(args);
+        return { output_text: outputs[Math.min(calls.length - 1, outputs.length - 1)], usage: { input_tokens: 20000, output_tokens: 2000 } };
+      },
+    },
+  };
+}
+
+describe('analyze', () => {
+  let id = '';
+  beforeEach(async () => {
+    useTempHome();
+    const src = join(tmpdir(), 'c.mov');
+    writeFileSync(src, 'x');
+    id = (await store.createProject({ file: src, prompt: '배신 장면 위주로', work })).id;
+    const dir = store.projectDir(id);
+    mkdirSync(join(dir, 'keyframes'), { recursive: true });
+    writeFileSync(join(dir, 'keyframes', 'k_0.5.jpg'), 'jpg');
+    await store.saveJson(id, 'preprocess.json', {
+      crop: [0, 154, 1920, 770], cuts: [], keyframes: [{ t: 0.5, file: join(dir, 'keyframes', 'k_0.5.jpg') }],
+      proxy: '', audio: '', duration: 30, width: 1920, height: 1080,
+    });
+    await store.saveJson(id, 'utterances.json', [{ start: 6.2, end: 8.5, text: '비밀번호는 50 71 16' }]);
+  });
+
+  it('builds a timeline from a valid response', async () => {
+    const client = fakeClient([JSON.stringify(good)]);
+    const t = await analyze(id, { client });
+    expect(t.workTitle).toBe('테스트 작품');
+    expect(t.source).toEqual({ width: 1920, height: 770, duration: 30, crop: [0, 154, 1920, 770] });
+    expect(t.segments.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(await store.loadTimeline(id)).toEqual(t);
+    expect((await store.getProject(id)).formatReason).toBe('긴장감 있는 대립 장면');
+  });
+
+  it('puts character names, dialogue and recent titles into the prompt', async () => {
+    const other = await store.createProject({ file: join(tmpdir(), 'c.mov'), prompt: 'x', work });
+    await store.updateProject(other.id, { format: 'movie-message', titles: ['지난 제목', '둘째 줄'] });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    const text = JSON.stringify(client.calls[0].input);
+    expect(text).toContain('백기태');
+    expect(text).toContain('비밀번호는 50 71 16');
+    expect(text).toContain('지난 제목 / 둘째 줄');
+    expect(text).toContain('배신 장면 위주로');
+  });
+
+  it('retries once on invalid output', async () => {
+    const client = fakeClient(['not json', JSON.stringify(good)]);
+    await analyze(id, { client });
+    expect(client.calls).toHaveLength(2);
+  });
+
+  it('marks the project as error after two invalid outputs', async () => {
+    const client = fakeClient(['nope', '{"format":"x"}']);
+    await expect(analyze(id, { client })).rejects.toThrow();
+    const p = await store.getProject(id);
+    expect(p.status).toBe('error');
+    expect(p.error).toContain('분석');
+  });
+
+  it('reports a missing API key', async () => {
+    delete process.env.OPENAI_API_KEY;
+    await expect(analyze(id)).rejects.toThrow('OPENAI_API_KEY가 설정되지 않았어요');
+    expect((await store.getProject(id)).error).toBe('OPENAI_API_KEY가 설정되지 않았어요');
+  });
+
+  it('records token cost', async () => {
+    await analyze(id, { client: fakeClient([JSON.stringify(good)]) });
+    // 20k input * 0.75 + 2k output * 4.5 per 1M
+    expect((await store.getProject(id)).costUsd).toBeCloseTo(0.024);
+  });
+});
