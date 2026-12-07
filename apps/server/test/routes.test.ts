@@ -85,6 +85,13 @@ describe('REST API', () => {
     expect(rules).toContain('raw-audio-run');
   });
 
+  it('includes utterances and recent formats for the editor', async () => {
+    await store.saveJson(id, 'utterances.json', [{ start: 1, end: 2, text: '대사' }]);
+    const res = (await app().inject({ method: 'GET', url: `/api/projects/${id}` })).json();
+    expect(res.utterances).toEqual([{ start: 1, end: 2, text: '대사' }]);
+    expect(res.recentFormats).toEqual([]);
+  });
+
   it('unconfirms on timeline edit', async () => {
     const a = app();
     await a.inject({ method: 'POST', url: `/api/projects/${id}/confirm` });

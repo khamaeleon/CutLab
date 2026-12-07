@@ -45,7 +45,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
   app.setErrorHandler((err, _req, reply) => {
     const status = err instanceof HttpError ? err.status : (err as any).statusCode ?? 500;
-    reply.status(status).send({ message: err.message });
+    reply.status(status).send({ message: (err as Error).message });
   });
 
   async function detail(id: string) {
@@ -60,6 +60,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     return {
       project,
       timeline,
+      utterances,
+      recentFormats,
       issues,
       canRender: canRender(timeline, issues),
       subtitles: buildSubtitles(timeline, utterances),

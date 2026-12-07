@@ -1,0 +1,195 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Player, type PlayerRef } from '@remotion/player';
+import {
+  FORMATS, canRender, checkGuardrails, fitToNarration, markEdited, narrationSeconds, segmentDuration, totalDuration,
+  type FormatId, type GuardrailRule, type Segment, type Timeline,
+} from '@cutlab/core';
+import { Short } from '@cutlab/templates/src/Short';
+import { buildSubtitles } from '@cutlab/templates/src/fit';
+import type { ShortProps } from '@cutlab/templates/src/types';
+import { api, BUSY, fileUrl, STATUS_LABEL, type Detail } from '../api';
+import { GuardrailPanel } from '../editor/GuardrailPanel';
+import { MetadataPanel } from '../editor/MetadataPanel';
+import { SegmentList } from '../editor/SegmentList';
+
+export const Editor: React.FC<{ id: string }> = ({ id }) => {
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [draft, setDraft] = useState<Timeline | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const player = useRef<PlayerRef>(null);
+
+  const apply = useCallback((d: Detail) => {
+    setDetail(d);
+    setDraft(d.timeline);
+    setDirty(false);
+  }, []);
+
+  const load = useCallback(() => api.get(id).then(apply).catch((e) => setError(e.message)), [id, apply]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const status = detail?.project.status;
+  useEffect(() => {
+    if (!status || !BUSY.includes(status) || dirty) return;
+    const t = setInterval(() => {
+      api.get(id).then((d) => (d.project.status !== status || status === 'rendering' ? apply(d) : setDetail(d))).catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [id, status, dirty, apply]);
+
+  const fitted = useMemo(() => (draft ? fitToNarration(draft) : null), [draft]);
+  const issues = useMemo(
+    () => (fitted ? checkGuardrails(fitted.timeline, { recentFormats: detail?.recentFormats ?? [], overflow: fitted.overflow }) : []),
+    [fitted, detail?.recentFormats],
+  );
+
+  const props: ShortProps | null = useMemo(() => {
+    if (!fitted) return null;
+    const t = fitted.timeline;
+    const audioSrcs: Record<string, string> = {};
+    for (const s of t.segments) if (s.type !== 'dialogue' && s.audio) audioSrcs[s.id] = fileUrl(id, s.audio.file);
+    return { timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []) };
+  }, [fitted, id, detail?.utterances]);
+
+  const run = async (fn: () => Promise<Detail | unknown>) => {
+    setError('');
+    try {
+      const r = await fn();
+      if (r && typeof r === 'object' && 'project' in r) apply(r as Detail);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const edit = (patch: Partial<Timeline>) => {
+    if (!draft) return;
+    setDraft(markEdited({ ...draft, ...patch }));
+    setDirty(true);
+  };
+
+  const save = async () => {
+    if (!draft) return;
+    setSaving(true);
+    await run(() => api.saveTimeline(id, draft));
+    setSaving(false);
+  };
+
+  if (error && !detail) return <p className="error">{error}</p>;
+  if (!detail) return <p className="muted">불러오는 중…</p>;
+  const p = detail.project;
+
+  if (!draft || !fitted || !props) {
+    return (
+      <section className="card progress">
+        <h2>{p.work.title}</h2>
+        <p className={`status ${p.status}`}>{STATUS_LABEL[p.status]}</p>
+        {p.status === 'error' ? (
+          <>
+            <p className="error">{p.error}</p>
+            <button className="primary" onClick={() => run(async () => (await api.retry(id), api.get(id)))}>다시 시도</button>
+          </>
+        ) : (
+          <p className="muted">초안을 만드는 중이에요. 1~3분 정도 걸려요.</p>
+        )}
+      </section>
+    );
+  }
+
+  const t = fitted.timeline;
+  const total = totalDuration(t);
+  const coverage = total ? narrationSeconds(t) / total : 0;
+  const renderable = !dirty && canRender(t, issues) && p.status !== 'rendering';
+  const starts = t.segments.reduce<number[]>((acc, s, i) => [...acc, i ? acc[i - 1] + segmentDuration(t.segments[i - 1]) : 0], []);
+
+  return (
+    <div className="editor">
+      <div className="left">
+        <div className="player-wrap">
+          <Player
+            ref={player}
+            component={Short as unknown as React.FC<Record<string, unknown>>}
+            inputProps={props as unknown as Record<string, unknown>}
+            durationInFrames={Math.max(1, Math.ceil(total * 30))}
+            compositionWidth={1080}
+            compositionHeight={1920}
+            fps={30}
+            controls
+            style={{ width: '100%', aspectRatio: '9 / 16' }}
+          />
+        </div>
+        <p className="muted small">
+          {total.toFixed(1)}초 · 비용 약 {Math.round(p.costUsd * 1450).toLocaleString()}원 · {STATUS_LABEL[p.status]}
+          {p.status === 'rendering' ? ` ${p.renderProgress ?? 0}%` : ''}
+        </p>
+      </div>
+
+      <div className="right">
+        <section className="card head">
+          <div className="row">
+            <label>
+              포맷
+              <select aria-label="포맷" value={draft.format} onChange={(e) => edit({ format: e.target.value as FormatId })}>
+                {Object.entries(FORMATS).map(([k, f]) => (
+                  <option key={k} value={k}>{f.label}</option>
+                ))}
+              </select>
+            </label>
+            {p.formatReason ? <span className="muted small">AI 추천 이유: {p.formatReason}</span> : null}
+          </div>
+          <label className="field">
+            <span>제목 1줄</span>
+            <input aria-label="제목 1줄" value={draft.title[0]} onChange={(e) => edit({ title: [e.target.value, draft.title[1]] })} />
+          </label>
+          <label className="field">
+            <span>제목 2줄 ([강조])</span>
+            <input aria-label="제목 2줄" value={draft.title[1]} onChange={(e) => edit({ title: [draft.title[0], e.target.value] })} />
+          </label>
+        </section>
+
+        <SegmentList
+          segments={draft.segments}
+          onChange={(segments: Segment[]) => edit({ segments })}
+          onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))}
+          outputStart={(i) => starts[i] ?? 0}
+        />
+
+        <GuardrailPanel
+          issues={issues}
+          timeline={t}
+          coverage={coverage}
+          onOverride={(rule: GuardrailRule) => run(() => api.override(id, rule))}
+        />
+
+        {error ? <p className="error">{error}</p> : null}
+        {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
+
+        <div className="actions">
+          <button type="button" onClick={save} disabled={!dirty || saving}>
+            {saving ? '저장·음성 생성 중…' : '변경 저장'}
+          </button>
+          <button type="button" onClick={() => run(() => api.confirm(id))} disabled={dirty || draft.confirmed}>
+            확정
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={!renderable}
+            onClick={() => run(async () => (await api.render(id), api.get(id)))}
+          >
+            렌더링
+          </button>
+          {p.status === 'done' ? (
+            <a className="button" href={fileUrl(id, 'output.mp4')} download={`${p.work.title}.mp4`}>
+              다운로드
+            </a>
+          ) : null}
+        </div>
+
+        <MetadataPanel metadata={detail.metadata} />
+      </div>
+    </div>
+  );
+};
