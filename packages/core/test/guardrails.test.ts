@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { canRender, checkGuardrails, markEdited, type Segment, type Timeline } from '../src/index';
+
+const base = (segments: Segment[], extra: Partial<Timeline> = {}): Timeline => ({
+  version: 2,
+  format: 'story-recap',
+  title: ['제목 하나', '제목 [둘]'],
+  workTitle: 'W',
+  source: { width: 1920, height: 770, duration: 600, crop: [0, 0, 1920, 770] },
+  segments,
+  confirmed: false,
+  overrides: [],
+  ...extra,
+});
+const narr = (id: string, a: number, b: number, sec: number): Segment => ({
+  id, type: 'narrate', src: [a, b], narration: '내레이션', audio: { file: 'x', durationMs: sec * 1000, textHash: 'h' },
+});
+const dlg = (id: string, a: number, b: number): Segment => ({ id, type: 'dialogue', src: [a, b] });
+const rules = (t: Timeline, recent: any[] = []) => checkGuardrails(t, { recentFormats: recent }).map((i) => `${i.rule}:${i.severity}`);
+
+describe('narration coverage', () => {
+  it('blocks below 60%', () => {
+    // total 80s, narration 47s
+    const t = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 0)]);
+    const issue = checkGuardrails(t, { recentFormats: [] }).find((i) => i.rule === 'narration-coverage');
+    expect(issue?.severity).toBe('block');
+    expect(issue?.message).toContain('60%');
+  });
+  it('passes at 60%', () => {
+    const t = base([narr('a', 0, 48, 48), dlg('b', 48, 52), narr('c', 52, 80, 0)]);
+    expect(rules(t)).not.toContain('narration-coverage:block');
+  });
+});
+
+describe('raw audio run', () => {
+  it('blocks adjacent dialogue summing over 5s', () => {
+    const t = base([narr('a', 0, 50, 50), dlg('b', 50, 53), dlg('c', 53, 55.5), narr('d', 55.5, 70, 14.5)]);
+    const issue = checkGuardrails(t, { recentFormats: [] }).find((i) => i.rule === 'raw-audio-run');
+    expect(issue?.severity).toBe('block');
+    expect(issue?.segmentIds).toEqual(['b', 'c']);
+  });
+  it('allows a single 5s dialogue', () => {
+    const t = base([narr('a', 0, 50, 50), dlg('b', 50, 55), narr('d', 55, 70, 15)]);
+    expect(rules(t)).not.toContain('raw-audio-run:block');
+  });
+});
+
+describe('length', () => {
+  it('warns under 30s', () => expect(rules(base([narr('a', 0, 25, 25)]))).toContain('length:warn'));
+  it('warns over 120s', () => expect(rules(base([narr('a', 0, 130, 130)]))).toContain('length:warn'));
+  it('blocks over 180s', () => expect(rules(base([narr('a', 0, 181, 181)]))).toContain('length:block'));
+});
+
+describe('format repeat and banned words', () => {
+  it('warns third consecutive same format', () => {
+    expect(rules(base([narr('a', 0, 60, 60)]), ['story-recap', 'story-recap'])).toContain('format-repeat:warn');
+  });
+  it('warns masked profanity in title', () => {
+    expect(rules(base([narr('a', 0, 60, 60)], { title: ['대머리 쥐X끼', '둘'] }))).toContain('banned-words:warn');
+  });
+});
+
+describe('render gate', () => {
+  const t = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 0)]);
+  const issues = checkGuardrails(t, { recentFormats: [] });
+  it('blocks unconfirmed', () => expect(canRender(t, issues)).toBe(false));
+  it('blocks confirmed with unoverridden block', () => expect(canRender({ ...t, confirmed: true }, issues)).toBe(false));
+  it('allows confirmed with overrides', () =>
+    expect(canRender({ ...t, confirmed: true, overrides: ['narration-coverage'] }, issues)).toBe(true));
+  it('markEdited resets confirmation', () => expect(markEdited({ ...t, confirmed: true }).confirmed).toBe(false));
+});

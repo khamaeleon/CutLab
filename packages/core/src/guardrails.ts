@@ -1,0 +1,100 @@
+import { findBanned } from './banned-words';
+import type { FormatId, GuardrailRule, Timeline } from './timeline';
+import { narrationSeconds, segmentDuration, totalDuration } from './timing';
+
+export type GuardrailIssue = {
+  rule: GuardrailRule;
+  severity: 'block' | 'warn';
+  message: string;
+  segmentIds?: string[];
+};
+
+export const LIMITS = {
+  minCoverage: 0.6,
+  maxRawRun: 5,
+  recommended: [30, 120] as const,
+  hardMax: 180,
+};
+
+const s1 = (n: number) => `${Math.round(n * 10) / 10}초`;
+
+export function checkGuardrails(
+  t: Timeline,
+  ctx: { recentFormats: FormatId[]; overflow?: string[] },
+): GuardrailIssue[] {
+  const issues: GuardrailIssue[] = [];
+  const total = totalDuration(t);
+
+  if (total > 0) {
+    const cov = narrationSeconds(t) / total;
+    if (cov < LIMITS.minCoverage - 1e-9) {
+      issues.push({
+        rule: 'narration-coverage',
+        severity: 'block',
+        message: `내레이션 비중 ${Math.round(cov * 100)}%: 60% 이상이어야 재사용 콘텐츠로 판정될 위험이 줄어요`,
+      });
+    }
+  }
+
+  let run: string[] = [];
+  let runSec = 0;
+  const flush = () => {
+    if (runSec > LIMITS.maxRawRun + 1e-9) {
+      issues.push({
+        rule: 'raw-audio-run',
+        severity: 'block',
+        message: `원본 대사만 ${s1(runSec)} 연속: 한 번에 5초 이하로 줄여 주세요`,
+        segmentIds: run,
+      });
+    }
+    run = [];
+    runSec = 0;
+  };
+  for (const seg of t.segments) {
+    if (seg.type === 'dialogue') {
+      run.push(seg.id);
+      runSec += segmentDuration(seg);
+    } else flush();
+  }
+  flush();
+
+  if (total > LIMITS.hardMax) {
+    issues.push({ rule: 'length', severity: 'block', message: `전체 ${s1(total)}: Shorts는 180초를 넘을 수 없어요` });
+  } else if (total < LIMITS.recommended[0] || total > LIMITS.recommended[1]) {
+    issues.push({ rule: 'length', severity: 'warn', message: `전체 ${s1(total)}: 30~120초를 권장해요` });
+  }
+
+  const recent = ctx.recentFormats.slice(0, 2);
+  if (recent.length === 2 && recent.every((f) => f === t.format)) {
+    issues.push({ rule: 'format-repeat', severity: 'warn', message: '같은 포맷이 3편 연속이에요. 다른 포맷을 고려해 보세요' });
+  }
+
+  const texts = [...t.title, ...t.segments.flatMap((s) => [s.caption ?? '', 'narration' in s ? s.narration ?? '' : ''])];
+  const banned = [...new Set(texts.flatMap(findBanned))];
+  if (banned.length) {
+    issues.push({
+      rule: 'banned-words',
+      severity: 'warn',
+      message: `광고 제한 위험 표현: ${banned.join(', ')}`,
+    });
+  }
+
+  if (ctx.overflow?.length) {
+    issues.push({
+      rule: 'narration-overflow',
+      severity: 'warn',
+      message: '클립 끝이라 내레이션이 장면보다 길어요. 문장을 줄이거나 구간을 바꿔 주세요',
+      segmentIds: ctx.overflow,
+    });
+  }
+  return issues;
+}
+
+export function markEdited(t: Timeline): Timeline {
+  return { ...t, confirmed: false };
+}
+
+export function canRender(t: Timeline, issues: GuardrailIssue[]): boolean {
+  if (!t.confirmed) return false;
+  return issues.every((i) => i.severity !== 'block' || t.overrides.includes(i.rule));
+}
