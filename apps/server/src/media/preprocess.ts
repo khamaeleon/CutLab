@@ -10,7 +10,7 @@ export type Preprocessed = {
   cuts: number[];
   keyframes: Array<{ t: number; file: string }>;
   proxy: string;
-  audio: string;
+  audio: string | null;
   duration: number;
   width: number;
   height: number;
@@ -68,8 +68,14 @@ export async function preprocess(id: string): Promise<Preprocessed> {
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', proxy,
   ]);
 
-  const audio = join(dir, 'audio.mp3');
-  await execa('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', audio]);
+  let audio: string | null = null;
+  if (meta.hasAudio) {
+    audio = join(dir, 'audio.mp3');
+    await execa('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', audio]);
+  } else {
+    // 소리가 없는 클립: 대사 인식을 건너뛰고 내레이션만으로 만든다.
+    await store.saveJson(id, 'utterances.json', []);
+  }
 
   const sc = await execa('ffmpeg', ['-hide_banner', '-i', proxy, '-vf', "select='gt(scene,0.3)',showinfo", '-f', 'null', '-'], {
     reject: false,

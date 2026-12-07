@@ -1,5 +1,5 @@
 import { findBanned } from './banned-words';
-import type { FormatId, GuardrailRule, Timeline } from './timeline';
+import type { FormatId, GuardrailRule, Timeline, Utterance } from './timeline';
 import { narrationSeconds, segmentDuration, totalDuration } from './timing';
 
 export type GuardrailIssue = {
@@ -20,7 +20,7 @@ const s1 = (n: number) => `${Math.round(n * 10) / 10}초`;
 
 export function checkGuardrails(
   t: Timeline,
-  ctx: { recentFormats: FormatId[]; overflow?: string[] },
+  ctx: { recentFormats: FormatId[]; overflow?: string[]; utterances?: Utterance[]; textOverflow?: string[] },
 ): GuardrailIssue[] {
   const issues: GuardrailIssue[] = [];
   const total = totalDuration(t);
@@ -87,8 +87,38 @@ export function checkGuardrails(
       segmentIds: ctx.overflow,
     });
   }
+  const silent = t.segments.filter((s) => s.type !== 'dialogue' && s.narration && !s.audio).map((s) => s.id);
+  if (silent.length) {
+    issues.push({
+      rule: 'missing-audio',
+      severity: 'block',
+      message: '음성이 없는 내레이션이 있어요. 변경 저장이나 다시 시도로 음성을 만들어 주세요',
+      segmentIds: silent,
+    });
+  }
+
+  const isKorean = (lang?: string) => !lang || /^(ko|korean)$/i.test(lang);
+  const foreign = t.segments
+    .filter((s) => s.type === 'dialogue' && !s.caption)
+    .filter((s) => (ctx.utterances ?? []).some((u) => !isKorean(u.lang) && u.end > (s.src as number[])[0] && u.start < (s.src as number[])[1]))
+    .map((s) => s.id);
+  if (foreign.length) {
+    issues.push({
+      rule: 'untranslated-dialogue',
+      severity: 'warn',
+      message: '외국어 대사에 한국어 자막이 없어요. 대사 자막 칸에 번역을 적어 주세요',
+      segmentIds: foreign,
+    });
+  }
+
+  if (ctx.textOverflow?.length) {
+    issues.push({ rule: 'text-overflow', severity: 'warn', message: `글자가 화면을 넘쳐요: ${ctx.textOverflow.join(', ')}` });
+  }
   return issues;
 }
+
+/** 무시할 수 없는 차단 규칙 */
+export const HARD_BLOCKS: GuardrailRule[] = ['missing-audio'];
 
 export function markEdited(t: Timeline): Timeline {
   return { ...t, confirmed: false };
@@ -96,5 +126,5 @@ export function markEdited(t: Timeline): Timeline {
 
 export function canRender(t: Timeline, issues: GuardrailIssue[]): boolean {
   if (!t.confirmed) return false;
-  return issues.every((i) => i.severity !== 'block' || t.overrides.includes(i.rule));
+  return issues.every((i) => i.severity !== 'block' || (!HARD_BLOCKS.includes(i.rule) && t.overrides.includes(i.rule)));
 }

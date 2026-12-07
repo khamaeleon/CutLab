@@ -10,7 +10,7 @@ import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
   narrationSeconds, type GuardrailRule, type Utterance, type WorkInfo,
 } from '@cutlab/core';
-import { buildSubtitles } from '@cutlab/templates/src/fit';
+import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
 import { validateClip } from './media/preprocess';
 import { runPipeline as realPipeline } from './pipeline';
@@ -54,8 +54,9 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null };
     const { timeline, overflow } = fitToNarration(saved);
     const recentFormats = await store.recentFormats(2, id);
-    const issues = checkGuardrails(timeline, { recentFormats, overflow });
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
+    const subtitles = buildSubtitles(timeline, utterances);
+    const issues = checkGuardrails(timeline, { recentFormats, overflow, utterances, textOverflow: findTextOverflow(timeline, subtitles) });
     const total = totalDuration(timeline);
     return {
       project,
@@ -64,11 +65,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       recentFormats,
       issues,
       canRender: canRender(timeline, issues),
-      subtitles: buildSubtitles(timeline, utterances),
+      subtitles,
       stats: { total, narration: narrationSeconds(timeline), coverage: total ? narrationSeconds(timeline) / total : 0 },
       metadata: await store.loadJson(id, 'metadata.json'),
     };
   }
+
+  /** 파이프라인·렌더링 중에는 타임라인을 바꾸지 못하게 한다(저장 경합으로 편집이 사라지는 것 방지). */
+  const ensureIdle = async (id: string) => {
+    const p = await ensure(id);
+    if (store.BUSY_STATUSES.includes(p.status)) throw new HttpError(409, '작업 중이에요. 끝난 뒤에 다시 시도해 주세요');
+    return p;
+  };
 
   const ensure = async (id: string) => {
     try {
@@ -122,14 +130,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/retry', async (req, reply) => {
-    await ensure(req.params.id);
+    await ensureIdle(req.params.id);
     void runPipeline(req.params.id);
     return reply.status(202).send({ ok: true });
   });
 
   app.put<{ Params: { id: string } }>('/api/projects/:id/timeline', async (req) => {
     const id = req.params.id;
-    await ensure(id);
+    await ensureIdle(id);
     let t;
     try {
       t = markEdited(parseTimeline(req.body));
@@ -147,25 +155,27 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/confirm', async (req) => {
     const id = req.params.id;
-    await ensure(id);
-    const t = (await store.loadTimeline(id))!;
+    await ensureIdle(id);
+    const t = await store.loadTimeline(id);
+    if (!t) throw new HttpError(409, '아직 초안이 없어요');
     await store.saveTimeline(id, { ...t, confirmed: true });
     return detail(id);
   });
 
   app.post<{ Params: { id: string }; Body: { rule: GuardrailRule } }>('/api/projects/:id/override', async (req) => {
     const id = req.params.id;
-    await ensure(id);
+    await ensureIdle(id);
     const rule = req.body?.rule;
     if (!GUARDRAIL_RULES.includes(rule)) throw new HttpError(400, '알 수 없는 규칙이에요');
-    const t = (await store.loadTimeline(id))!;
+    const t = await store.loadTimeline(id);
+    if (!t) throw new HttpError(409, '아직 초안이 없어요');
     await store.saveTimeline(id, { ...t, overrides: [...new Set([...t.overrides, rule])] });
     return detail(id);
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/render', async (req, reply) => {
     const id = req.params.id;
-    await ensure(id);
+    await ensureIdle(id);
     const d = await detail(id);
     if (!d.timeline || !d.canRender) return reply.status(409).send({ message: '확정 전이거나 해결되지 않은 차단 항목이 있어요', issues: d.issues });
     await store.saveTimeline(id, d.timeline);

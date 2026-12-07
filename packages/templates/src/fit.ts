@@ -90,3 +90,23 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
   }
   return cues;
 }
+
+const LAYOUT = {
+  'story-recap': { title: [92, 60], work: [72, 48], sub: 64 },
+  'movie-message': { title: [84, 56], work: null, sub: 60 },
+} as const;
+const strip = (s: string) => s.replace(/\[([^\[\]]+)\]/g, '$1');
+
+/** 레이아웃 크기 기준으로 최소 글자 크기에서도 넘치는 텍스트의 이름 목록. */
+export function findTextOverflow(t: Timeline, cues: Cue[]): string[] {
+  const L = LAYOUT[t.format];
+  const out: string[] = [];
+  t.title.forEach((line, i) => {
+    if (fitLines(strip(line), { maxWidth: 980, base: L.title[0], min: L.title[1], maxLines: 1 }).overflow) out.push(`제목 ${i + 1}줄`);
+  });
+  if (L.work && fitLines(t.workTitle, { maxWidth: 980, base: L.work[0], min: L.work[1], maxLines: 1 }).overflow) out.push('작품명');
+  for (const c of cues) {
+    if (fitLines(strip(c.text), { maxWidth: 960, base: L.sub, min: 44, maxLines: 2 }).overflow) out.push(`자막 ${c.start.toFixed(1)}초`);
+  }
+  return out;
+}

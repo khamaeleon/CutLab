@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Timeline } from '@cutlab/core';
 import { preprocess } from '../src/media/preprocess';
@@ -36,6 +37,27 @@ describe('render', () => {
     expect(j.streams[0].height).toBe(1920);
     expect(Number(j.format.duration)).toBeGreaterThan(3.8);
     expect(Number(j.format.duration)).toBeLessThan(4.3);
+    expect((await store.getProject(p.id)).status).toBe('done');
+  }, 600000);
+
+  it('re-renders after a new narration audio file is added', async () => {
+    useTempHome();
+    const p = await store.createProject({ file: makeLetterboxClip(12), prompt: 'x', work });
+    const pre = await preprocess(p.id);
+    const t: Timeline = {
+      version: 2, format: 'movie-message', title: ['다시', '[렌더]'], workTitle: 'W',
+      source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
+      segments: [{ id: 's1', type: 'narrate', src: [0, 2], narration: '첫 문장' }],
+      confirmed: true, overrides: [],
+    };
+    await store.saveTimeline(p.id, t);
+    await render(p.id);
+    const dir = store.projectDir(p.id);
+    mkdirSync(join(dir, 'audio'), { recursive: true });
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=880:duration=1.5', join(dir, 'audio', 's1-new.mp3')]);
+    await store.saveTimeline(p.id, { ...t, segments: [{ ...t.segments[0], audio: { file: 'audio/s1-new.mp3', durationMs: 1500, textHash: 'n' } } as any] });
+    const out = await render(p.id);
+    const vol = execFileSync('ffmpeg', ['-i', out, '-af', 'volumedetect', '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
     expect((await store.getProject(p.id)).status).toBe('done');
   }, 600000);
 });

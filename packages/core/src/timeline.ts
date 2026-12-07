@@ -9,7 +9,10 @@ export type GuardrailRule =
   | 'length'
   | 'format-repeat'
   | 'banned-words'
-  | 'narration-overflow';
+  | 'narration-overflow'
+  | 'missing-audio'
+  | 'untranslated-dialogue'
+  | 'text-overflow';
 export const GUARDRAIL_RULES = [
   'narration-coverage',
   'raw-audio-run',
@@ -17,6 +20,9 @@ export const GUARDRAIL_RULES = [
   'format-repeat',
   'banned-words',
   'narration-overflow',
+  'missing-audio',
+  'untranslated-dialogue',
+  'text-overflow',
 ] as const;
 
 /** STT result line (seconds, relative to clip start). */

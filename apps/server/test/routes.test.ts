@@ -53,6 +53,7 @@ describe('REST API', () => {
     writeFileSync(src, 'x');
     id = (await store.createProject({ file: src, prompt: 'x', work })).id;
     await store.saveTimeline(id, tl());
+    await store.updateProject(id, { status: 'draft' });
   });
 
   it('rejects clips shorter than 10s', async () => {
@@ -90,6 +91,14 @@ describe('REST API', () => {
     const res = (await app().inject({ method: 'GET', url: `/api/projects/${id}` })).json();
     expect(res.utterances).toEqual([{ start: 1, end: 2, text: '대사' }]);
     expect(res.recentFormats).toEqual([]);
+  });
+
+  it('refuses timeline changes while the pipeline is busy', async () => {
+    await store.updateProject(id, { status: 'voicing' });
+    const a = app();
+    expect((await a.inject({ method: 'PUT', url: `/api/projects/${id}/timeline`, payload: tl() })).statusCode).toBe(409);
+    expect((await a.inject({ method: 'POST', url: `/api/projects/${id}/confirm` })).statusCode).toBe(409);
+    expect((await a.inject({ method: 'POST', url: `/api/projects/${id}/override`, payload: { rule: 'length' } })).statusCode).toBe(409);
   });
 
   it('unconfirms on timeline edit', async () => {

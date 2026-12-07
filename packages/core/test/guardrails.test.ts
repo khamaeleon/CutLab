@@ -69,3 +69,25 @@ describe('render gate', () => {
     expect(canRender({ ...t, confirmed: true, overrides: ['narration-coverage'] }, issues)).toBe(true));
   it('markEdited resets confirmation', () => expect(markEdited({ ...t, confirmed: true }).confirmed).toBe(false));
 });
+
+describe('review fixes', () => {
+  it('blocks rendering when a narration line has no audio, even if overridden', () => {
+    const t = base([narr('a', 0, 40, 40), { id: 'b', type: 'narrate', src: [40, 60], narration: '음성 없음' }], {
+      confirmed: true,
+      overrides: ['missing-audio' as any, 'narration-coverage'],
+    });
+    const issues = checkGuardrails(t, { recentFormats: [] });
+    const miss = issues.find((i) => i.rule === 'missing-audio');
+    expect(miss?.severity).toBe('block');
+    expect(miss?.segmentIds).toEqual(['b']);
+    expect(canRender(t, issues)).toBe(false);
+  });
+
+  it('warns about foreign dialogue without a Korean caption', () => {
+    const t = base([narr('a', 0, 50, 50), dlg('d', 50, 54)]);
+    const en = checkGuardrails(t, { recentFormats: [], utterances: [{ start: 50.5, end: 53, text: 'Hello', lang: 'english' }] });
+    expect(en.find((i) => i.rule === 'untranslated-dialogue')?.segmentIds).toEqual(['d']);
+    const ko = checkGuardrails(t, { recentFormats: [], utterances: [{ start: 50.5, end: 53, text: '안녕', lang: 'korean' }] });
+    expect(ko.find((i) => i.rule === 'untranslated-dialogue')).toBeUndefined();
+  });
+});

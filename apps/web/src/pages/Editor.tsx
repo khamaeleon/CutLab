@@ -5,7 +5,7 @@ import {
   type FormatId, type GuardrailRule, type Segment, type Timeline,
 } from '@cutlab/core';
 import { Short } from '@cutlab/templates/src/Short';
-import { buildSubtitles } from '@cutlab/templates/src/fit';
+import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
 import { api, BUSY, fileUrl, STATUS_LABEL, type Detail } from '../api';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
@@ -19,6 +19,8 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const player = useRef<PlayerRef>(null);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
 
   const apply = useCallback((d: Detail) => {
     setDetail(d);
@@ -35,17 +37,19 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   useEffect(() => {
     if (!status || !BUSY.includes(status) || dirty) return;
     const t = setInterval(() => {
-      api.get(id).then((d) => (d.project.status !== status || status === 'rendering' ? apply(d) : setDetail(d))).catch(() => undefined);
+      api
+        .get(id)
+        .then((d) => {
+          if (dirtyRef.current) return; // 편집 중에 도착한 응답이 편집을 덮어쓰지 않게
+          if (d.project.status !== status || status === 'rendering') apply(d);
+          else setDetail(d);
+        })
+        .catch(() => undefined);
     }, 2000);
     return () => clearInterval(t);
   }, [id, status, dirty, apply]);
 
   const fitted = useMemo(() => (draft ? fitToNarration(draft) : null), [draft]);
-  const issues = useMemo(
-    () => (fitted ? checkGuardrails(fitted.timeline, { recentFormats: detail?.recentFormats ?? [], overflow: fitted.overflow }) : []),
-    [fitted, detail?.recentFormats],
-  );
-
   const props: ShortProps | null = useMemo(() => {
     if (!fitted) return null;
     const t = fitted.timeline;
@@ -53,6 +57,19 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     for (const s of t.segments) if (s.type !== 'dialogue' && s.audio) audioSrcs[s.id] = fileUrl(id, s.audio.file);
     return { timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []) };
   }, [fitted, id, detail?.utterances]);
+
+  const issues = useMemo(
+    () =>
+      fitted && props
+        ? checkGuardrails(fitted.timeline, {
+            recentFormats: detail?.recentFormats ?? [],
+            overflow: fitted.overflow,
+            utterances: detail?.utterances ?? [],
+            textOverflow: findTextOverflow(fitted.timeline, props.subtitles),
+          })
+        : [],
+    [fitted, props, detail?.recentFormats, detail?.utterances],
+  );
 
   const run = async (fn: () => Promise<Detail | unknown>) => {
     setError('');
@@ -101,7 +118,8 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const t = fitted.timeline;
   const total = totalDuration(t);
   const coverage = total ? narrationSeconds(t) / total : 0;
-  const renderable = !dirty && canRender(t, issues) && p.status !== 'rendering';
+  const busy = BUSY.includes(p.status);
+  const renderable = !dirty && !busy && canRender(t, issues);
   const starts = t.segments.reduce<number[]>((acc, s, i) => [...acc, i ? acc[i - 1] + segmentDuration(t.segments[i - 1]) : 0], []);
 
   return (
@@ -161,16 +179,22 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
           timeline={t}
           coverage={coverage}
           onOverride={(rule: GuardrailRule) => run(() => api.override(id, rule))}
+          disabled={dirty || busy}
         />
 
         {error ? <p className="error">{error}</p> : null}
         {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
 
         <div className="actions">
-          <button type="button" onClick={save} disabled={!dirty || saving}>
+          {p.status === 'error' && !dirty ? (
+            <button type="button" onClick={() => run(async () => (await api.retry(id), api.get(id)))}>
+              다시 시도
+            </button>
+          ) : null}
+          <button type="button" onClick={save} disabled={!dirty || saving || busy}>
             {saving ? '저장·음성 생성 중…' : '변경 저장'}
           </button>
-          <button type="button" onClick={() => run(() => api.confirm(id))} disabled={dirty || draft.confirmed}>
+          <button type="button" onClick={() => run(() => api.confirm(id))} disabled={dirty || busy || draft.confirmed}>
             확정
           </button>
           <button

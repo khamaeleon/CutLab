@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Timeline } from '@cutlab/core';
-import { buildSubtitles, fitLines } from '../src/fit';
+import { buildSubtitles, findTextOverflow, fitLines } from '../src/fit';
 
 describe('fitLines', () => {
   it('wraps a long title into two lines without exceeding base size', () => {
@@ -57,5 +57,22 @@ describe('buildSubtitles', () => {
   it('uses dialogue caption override when present', () => {
     const t2 = { ...t, segments: [t.segments[0], { ...t.segments[1], caption: '번역된 대사' }] } as Timeline;
     expect(buildSubtitles(t2, utterances).at(-1)?.text).toBe('번역된 대사');
+  });
+});
+
+describe('findTextOverflow', () => {
+  const t = (title: [string, string]): Timeline => ({
+    version: 2, format: 'story-recap', title, workTitle: '작품',
+    source: { width: 1920, height: 1080, duration: 60, crop: [0, 0, 1920, 1080] },
+    segments: [], confirmed: false, overrides: [],
+  });
+  it('flags a title line too long for one line', () => {
+    expect(findTextOverflow(t(['가'.repeat(30), '짧음']), [])).toEqual(['제목 1줄']);
+  });
+  it('flags subtitles that do not fit two lines', () => {
+    expect(findTextOverflow(t(['짧음', '짧음']), [{ start: 0, end: 1, text: '가'.repeat(80) }])).toEqual(['자막 0.0초']);
+  });
+  it('returns nothing for normal text', () => {
+    expect(findTextOverflow(t(['짧은 제목', '둘째 [줄]']), [{ start: 0, end: 1, text: '보통 자막' }])).toEqual([]);
   });
 });

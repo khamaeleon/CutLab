@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { parseCropdetect, parseScenes, preprocess, validateClip } from '../src/media/preprocess';
 import * as store from '../src/store';
 import { useTempHome, work } from './helpers';
@@ -34,7 +37,19 @@ describe('preprocess', () => {
     expect(r.crop[3]).toBeGreaterThan(700);
     expect(r.keyframes.length).toBeGreaterThanOrEqual(6);
     expect(existsSync(r.proxy)).toBe(true);
-    expect(existsSync(r.audio)).toBe(true);
+    expect(existsSync(r.audio!)).toBe(true);
     expect(r.duration).toBeCloseTo(12, 0);
+  }, 120000);
+});
+
+describe('preprocess without audio', () => {
+  it('skips audio and records an empty transcript', async () => {
+    useTempHome();
+    const silent = join(tmpdir(), 'cutlab-noaudio.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=11', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', silent]);
+    const p = await store.createProject({ file: silent, prompt: 'x', work });
+    const r = await preprocess(p.id);
+    expect(r.audio).toBeNull();
+    expect(await store.loadJson(p.id, 'utterances.json')).toEqual([]);
   }, 120000);
 });

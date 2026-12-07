@@ -43,4 +43,15 @@ describe('store', () => {
     await store.addCost(p.id, 0.02);
     expect((await store.getProject(p.id)).costUsd).toBeCloseTo(0.03);
   });
+
+  it('marks projects left in a busy status as interrupted errors', async () => {
+    const a = await store.createProject({ file: src, prompt: 'x', work });
+    await store.updateProject(a.id, { status: 'rendering' });
+    const b = await store.createProject({ file: src, prompt: 'x', work });
+    await store.updateProject(b.id, { status: 'draft' });
+    await store.recoverInterrupted();
+    expect((await store.getProject(a.id)).status).toBe('error');
+    expect((await store.getProject(a.id)).error).toBe('작업이 중단됐어요. 다시 시도해 주세요');
+    expect((await store.getProject(b.id)).status).toBe('draft');
+  });
 });

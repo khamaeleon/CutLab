@@ -111,3 +111,14 @@ export async function recentTitles(n = 5, excludeId?: string): Promise<string[]>
     .slice(0, n)
     .map((p) => p.titles!.join(' / '));
 }
+
+export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'analyzing', 'voicing', 'rendering'];
+
+/** 서버가 작업 중에 꺼졌던 프로젝트를 오류로 바꿔 다시 시도할 수 있게 한다(서버 시작 시 호출). */
+export async function recoverInterrupted(): Promise<void> {
+  for (const p of await listProjects()) {
+    if (BUSY_STATUSES.includes(p.status)) {
+      await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요' });
+    }
+  }
+}

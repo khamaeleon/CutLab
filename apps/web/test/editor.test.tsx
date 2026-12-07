@@ -19,15 +19,15 @@ const timeline = (extra: Partial<Timeline> = {}): Timeline => ({
   segments: [
     { id: 's1', type: 'narrate', src: [0, 58], narration: '긴 내레이션', caption: 'auto', audio: { file: 'audio/s1.mp3', durationMs: 58000, textHash: 'h' } },
     { id: 's2', type: 'dialogue', src: [58, 62] },
-    { id: 's3', type: 'narrate', src: [62, 100], narration: '음성 없는 문장', caption: 'auto' },
+    { id: 's3', type: 'narrate', src: [62, 100], narration: '짧은 음성 문장', caption: 'auto', audio: { file: 'audio/s3.mp3', durationMs: 0, textHash: 'h' } },
   ],
   confirmed: false,
   overrides: [],
   ...extra,
 });
 
-const detail = (t: Timeline) => ({
-  project: { id: 'p1', status: 'draft', costUsd: 0.02, work: { title: '테스트 작품' }, prompt: 'x', createdAt: '', sourceFile: 'source.mp4' },
+const detail = (t: Timeline, status = 'draft') => ({
+  project: { id: 'p1', status, error: status === 'error' ? '음성 생성 실패: s3' : undefined, costUsd: 0.02, work: { title: '테스트 작품' }, prompt: 'x', createdAt: '', sourceFile: 'source.mp4' },
   timeline: t,
   utterances: [],
   metadata: { title: '제목', description: '설명', hashtags: ['a'] },
@@ -82,6 +82,25 @@ describe('Editor', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: '렌더링' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.change(screen.getAllByLabelText('내레이션')[0], { target: { value: '고친 문장' } });
     expect((screen.getByRole('button', { name: '렌더링' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Editor recovery', () => {
+  it('offers retry when the project is in error with a timeline', async () => {
+    responses.push(() => detail(timeline(), 'error'));
+    responses.push((url) => (expect(url).toBe('/api/projects/p1/retry'), { ok: true }));
+    responses.push(() => detail(timeline()));
+    render(<Editor id="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull());
+  });
+
+  it('disables override while there are unsaved edits', async () => {
+    responses.push(() => detail(timeline()));
+    render(<Editor id="p1" />);
+    await screen.findByRole('button', { name: '무시하고 진행' });
+    fireEvent.change(screen.getAllByLabelText('내레이션')[0], { target: { value: '고친 문장' } });
+    expect((screen.getByRole('button', { name: '무시하고 진행' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

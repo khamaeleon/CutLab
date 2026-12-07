@@ -13,7 +13,9 @@ const browserExecutable = process.env.CUTLAB_BROWSER || null;
 export function getBundle(publicDir: string): Promise<string> {
   let b = bundles.get(publicDir);
   if (!b) {
-    b = bundle({ entryPoint, publicDir, webpackOverride: (c) => c });
+    // symlink: 번들 이후에 생긴 파일(새 내레이션 음성 등)도 보이게 하고, 큰 원본을 복사하지 않는다.
+    b = bundle({ entryPoint, publicDir, symlinkPublicDir: true, webpackOverride: (c) => c });
+    b.catch(() => bundles.delete(publicDir));
     bundles.set(publicDir, b);
   }
   return b;

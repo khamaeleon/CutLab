@@ -1,12 +1,14 @@
 import React from 'react';
-import type { GuardrailIssue, GuardrailRule, Timeline } from '@cutlab/core';
+import { HARD_BLOCKS, type GuardrailIssue, type GuardrailRule, type Timeline } from '@cutlab/core';
 
 export const GuardrailPanel: React.FC<{
   issues: GuardrailIssue[];
   timeline: Timeline;
   coverage: number;
   onOverride: (rule: GuardrailRule) => void;
-}> = ({ issues, timeline, coverage, onOverride }) => {
+  /** 저장하지 않은 편집이 있거나 작업 중이면 무시 버튼을 잠근다. */
+  disabled?: boolean;
+}> = ({ issues, timeline, coverage, onOverride, disabled }) => {
   const pct = Math.round(coverage * 100);
   return (
     <section className="card guard">
@@ -25,8 +27,8 @@ export const GuardrailPanel: React.FC<{
           return (
             <li key={i.rule} className={`${i.severity} ${overridden ? 'overridden' : ''}`}>
               <span>{i.severity === 'block' ? '⛔' : '⚠️'} {i.message}</span>
-              {i.severity === 'block' && !overridden ? (
-                <button type="button" onClick={() => onOverride(i.rule)}>
+              {i.severity === 'block' && !overridden && !HARD_BLOCKS.includes(i.rule) ? (
+                <button type="button" onClick={() => onOverride(i.rule)} disabled={disabled} title={disabled ? '변경 저장 후에 할 수 있어요' : undefined}>
                   무시하고 진행
                 </button>
               ) : null}
