@@ -3,8 +3,13 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** .env 값을 셸 환경 변수보다 우선한다(셸에 빈 OPENAI_API_KEY가 있어도 .env가 이긴다). */
+export function loadEnvFile(path: string): void {
+  loadEnv({ path, override: true, quiet: true });
+}
+
 // 어느 폴더에서 실행하든 저장소 루트의 .env를 읽는다.
-loadEnv({ path: join(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
+loadEnvFile(join(dirname(fileURLToPath(import.meta.url)), '../../../.env'));
 import type { FormatId } from '@cutlab/core';
 
 export type Config = {
