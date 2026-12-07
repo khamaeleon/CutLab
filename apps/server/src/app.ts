@@ -111,7 +111,6 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         throw new HttpError(400, '작품 정보를 읽지 못했어요');
       }
       if (!work.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
-      if (!fields.prompt?.trim()) throw new HttpError(400, '프롬프트를 입력해 주세요');
       if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
       const targetSec = parseTarget(fields.targetSec ?? '60');
       let meta;
@@ -135,7 +134,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
           `클립(${Math.round(meta.duration)}초)이 목표 길이(${targetLabel(targetSec)})보다 너무 짧아요. ${need}초 이상 녹화하거나 더 짧은 길이를 골라 주세요`,
         );
       }
-      const project = await store.createProject({ file: upload, prompt: fields.prompt.trim(), work, targetSec });
+      const project = await store.createProject({ file: upload, prompt: (fields.prompt ?? '').trim(), work, targetSec });
       void runPipeline(project.id);
       return reply.status(201).send(project);
     } finally {

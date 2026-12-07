@@ -56,6 +56,13 @@ describe('analyze', () => {
     expect((await store.getProject(id)).formatReason).toBe('긴장감 있는 대립 장면');
   });
 
+  it('asks the AI to find the story itself when there is no prompt', async () => {
+    await store.updateProject(id, { prompt: '' });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    expect(JSON.stringify(client.calls[0].input)).toContain('사용자 요청 없음');
+  });
+
   it('passes the target length to the prompt and the timeline', async () => {
     await store.updateProject(id, { targetSec: 120 });
     const client = fakeClient([JSON.stringify(good)]);

@@ -24,7 +24,6 @@ export const Upload: React.FC<{ onCreated: (id: string) => void }> = ({ onCreate
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!f.title.trim()) return setError('작품명을 입력해 주세요');
-    if (!f.prompt.trim()) return setError('프롬프트를 입력해 주세요');
     if (!file) return setError('클립 파일을 선택해 주세요');
     const work: WorkInfo = {
       title: f.title.trim(),
@@ -95,7 +94,7 @@ export const Upload: React.FC<{ onCreated: (id: string) => void }> = ({ onCreate
       </div>
       {field('등장인물 (한 줄에 "이름: 설명")', 'characters', '배리: 슬럼프에 빠진 극작가\n피터: 마음을 닫은 셋째 아들', true)}
       {field('줄거리 메모', 'synopsis', '이 장면 전후 상황을 짧게 적어 주면 내레이션이 정확해져요', true)}
-      {field('프롬프트 *', 'prompt', '예: 피터가 마음을 여는 순간을 중심으로 감동적으로', true)}
+      {field('프롬프트 (선택)', 'prompt', '비워 두면 AI가 장면을 분석해서 알아서 구성해요. 예: 피터가 마음을 여는 순간을 중심으로 감동적으로', true)}
       {error ? <p className="error">{error}</p> : null}
       <button className="primary" type="submit" disabled={busy}>
         {busy ? '올리는 중…' : '초안 만들기'}

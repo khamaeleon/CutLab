@@ -101,6 +101,14 @@ describe('REST API', () => {
     expect(res.json().targetSec).toBe(60);
   });
 
+  it('accepts an upload without a prompt', async () => {
+    const clip = makeLetterboxClip(50, 'long.mp4');
+    const m = multipart({ prompt: '', targetSec: '60', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().prompt).toBe('');
+  });
+
   it('rejects a clip much shorter than the target', async () => {
     const clip = makeLetterboxClip(50, 'long.mp4');
     const m = multipart({ prompt: '해설', targetSec: '120', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });

@@ -113,7 +113,7 @@ describe('Length choice', () => {
     const created: string[] = [];
     render(<Upload onCreated={(id) => created.push(id)} />);
     fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '작품' } });
-    fireEvent.change(screen.getByLabelText('프롬프트 *'), { target: { value: '해설' } });
+    fireEvent.change(screen.getByLabelText('프롬프트 (선택)'), { target: { value: '해설' } });
     fireEvent.click(screen.getByRole('radio', { name: '3분' }));
     fireEvent.change(screen.getByLabelText('클립 파일'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
@@ -136,9 +136,22 @@ describe('Length choice', () => {
 });
 
 describe('Upload', () => {
+  it('sends without a prompt', async () => {
+    responses.push((_url, init) => {
+      expect((init!.body as FormData).get('prompt')).toBe('');
+      return { id: 'new' };
+    });
+    const created: string[] = [];
+    render(<Upload onCreated={(id) => created.push(id)} />);
+    fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '작품' } });
+    fireEvent.change(screen.getByLabelText('클립 파일'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
+    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
+    await waitFor(() => expect(created).toEqual(['new']));
+  });
+
   it('requires a work title before sending', async () => {
     render(<Upload onCreated={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('프롬프트 *'), { target: { value: '해설' } });
+    fireEvent.change(screen.getByLabelText('프롬프트 (선택)'), { target: { value: '해설' } });
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
     expect(await screen.findByText('작품명을 입력해 주세요')).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
