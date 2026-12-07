@@ -1,0 +1,31 @@
+import { analyze } from './ai/analyze';
+import { generateMetadata } from './ai/metadata';
+import { preprocess } from './media/preprocess';
+import * as store from './store';
+import { transcribe } from './stt/transcribe';
+import { narrateAll } from './tts/narrate';
+import type { VoiceProvider } from './tts/types';
+
+/** 업로드 후 초안까지: 전처리 → 대사 인식 → 분석 → 음성 → 설명란. 이미 끝난 단계는 건너뛴다(재시도용). */
+export async function runPipeline(id: string, voice: VoiceProvider): Promise<void> {
+  const step = async (status: store.ProjectStatus, label: string, fn: () => Promise<unknown>) => {
+    await store.updateProject(id, { status, error: undefined });
+    try {
+      await fn();
+    } catch (e) {
+      const p = await store.getProject(id);
+      if (p.status !== 'error') await store.updateProject(id, { status: 'error', error: `${label} 실패: ${(e as Error).message}` });
+      throw e;
+    }
+  };
+  try {
+    if (!(await store.loadJson(id, 'preprocess.json'))) await step('preprocessing', '전처리', () => preprocess(id));
+    if (!(await store.loadJson(id, 'utterances.json'))) await step('transcribing', '대사 인식', () => transcribe(id));
+    if (!(await store.loadTimeline(id))) await step('analyzing', '장면 분석', () => analyze(id));
+    await step('voicing', '음성 생성', () => narrateAll(id, voice));
+    await generateMetadata(id);
+    await store.updateProject(id, { status: 'draft' });
+  } catch {
+    // 상태와 오류 메시지는 프로젝트에 기록되어 있다.
+  }
+}

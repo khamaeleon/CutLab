@@ -1,0 +1,197 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import multipart from '@fastify/multipart';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { pipeline as streamPipeline } from 'node:stream/promises';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize, sep } from 'node:path';
+import {
+  GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
+  narrationSeconds, type GuardrailRule, type Utterance, type WorkInfo,
+} from '@cutlab/core';
+import { buildSubtitles } from '@cutlab/templates/src/fit';
+import { probe } from './media/probe';
+import { validateClip } from './media/preprocess';
+import { runPipeline as realPipeline } from './pipeline';
+import { render as realRender } from './render/render';
+import * as store from './store';
+import { narrateAll } from './tts/narrate';
+import { openaiVoice } from './tts/openai';
+import type { VoiceProvider } from './tts/types';
+
+export type AppDeps = {
+  runPipeline?: (id: string) => Promise<void>;
+  voice?: VoiceProvider;
+  render?: (id: string) => Promise<string>;
+};
+
+const MIME: Record<string, string> = {
+  '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json',
+};
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export function buildApp(deps: AppDeps = {}): FastifyInstance {
+  const voice = deps.voice ?? openaiVoice();
+  const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
+  const render = deps.render ?? realRender;
+
+  const app = Fastify({ bodyLimit: 10 * 1024 * 1024 });
+  app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
+  app.setErrorHandler((err, _req, reply) => {
+    const status = err instanceof HttpError ? err.status : (err as any).statusCode ?? 500;
+    reply.status(status).send({ message: err.message });
+  });
+
+  async function detail(id: string) {
+    const project = await store.getProject(id);
+    const saved = await store.loadTimeline(id);
+    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null };
+    const { timeline, overflow } = fitToNarration(saved);
+    const recentFormats = await store.recentFormats(2, id);
+    const issues = checkGuardrails(timeline, { recentFormats, overflow });
+    const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
+    const total = totalDuration(timeline);
+    return {
+      project,
+      timeline,
+      issues,
+      canRender: canRender(timeline, issues),
+      subtitles: buildSubtitles(timeline, utterances),
+      stats: { total, narration: narrationSeconds(timeline), coverage: total ? narrationSeconds(timeline) / total : 0 },
+      metadata: await store.loadJson(id, 'metadata.json'),
+    };
+  }
+
+  const ensure = async (id: string) => {
+    try {
+      return await store.getProject(id);
+    } catch {
+      throw new HttpError(404, '프로젝트를 찾을 수 없어요');
+    }
+  };
+
+  app.post('/api/projects', async (req, reply) => {
+    const fields: Record<string, string> = {};
+    let upload: string | null = null;
+    const tmp = await mkdtemp(join(tmpdir(), 'cutlab-up-'));
+    try {
+      for await (const part of req.parts()) {
+        if (part.type === 'file') {
+          upload = join(tmp, `upload${extname(part.filename).toLowerCase() || '.mp4'}`);
+          await streamPipeline(part.file, createWriteStream(upload));
+        } else fields[part.fieldname] = String(part.value);
+      }
+      let work: WorkInfo;
+      try {
+        work = JSON.parse(fields.work ?? '{}');
+      } catch {
+        throw new HttpError(400, '작품 정보를 읽지 못했어요');
+      }
+      if (!work.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
+      if (!fields.prompt?.trim()) throw new HttpError(400, '프롬프트를 입력해 주세요');
+      if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
+      let meta;
+      try {
+        meta = await probe(upload);
+      } catch {
+        throw new HttpError(400, '영상 파일을 읽지 못했어요');
+      }
+      const invalid = validateClip(meta);
+      if (invalid) throw new HttpError(400, invalid);
+      const project = await store.createProject({ file: upload, prompt: fields.prompt.trim(), work });
+      void runPipeline(project.id);
+      return reply.status(201).send(project);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  app.get('/api/projects', async () => store.listProjects());
+
+  app.get<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
+    await ensure(req.params.id);
+    return detail(req.params.id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/retry', async (req, reply) => {
+    await ensure(req.params.id);
+    void runPipeline(req.params.id);
+    return reply.status(202).send({ ok: true });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/projects/:id/timeline', async (req) => {
+    const id = req.params.id;
+    await ensure(id);
+    let t;
+    try {
+      t = markEdited(parseTimeline(req.body));
+    } catch (e) {
+      throw new HttpError(400, `타임라인 형식 오류: ${(e as Error).message}`);
+    }
+    await store.saveTimeline(id, t);
+    try {
+      await narrateAll(id, voice);
+    } catch {
+      // 실패 정보는 프로젝트 상태에 남는다.
+    }
+    return detail(id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/confirm', async (req) => {
+    const id = req.params.id;
+    await ensure(id);
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, { ...t, confirmed: true });
+    return detail(id);
+  });
+
+  app.post<{ Params: { id: string }; Body: { rule: GuardrailRule } }>('/api/projects/:id/override', async (req) => {
+    const id = req.params.id;
+    await ensure(id);
+    const rule = req.body?.rule;
+    if (!GUARDRAIL_RULES.includes(rule)) throw new HttpError(400, '알 수 없는 규칙이에요');
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, { ...t, overrides: [...new Set([...t.overrides, rule])] });
+    return detail(id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/render', async (req, reply) => {
+    const id = req.params.id;
+    await ensure(id);
+    const d = await detail(id);
+    if (!d.timeline || !d.canRender) return reply.status(409).send({ message: '확정 전이거나 해결되지 않은 차단 항목이 있어요', issues: d.issues });
+    await store.saveTimeline(id, d.timeline);
+    void render(id).catch(() => undefined);
+    return reply.status(202).send({ ok: true });
+  });
+
+  app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
+    const id = req.params.id;
+    await ensure(id);
+    const root = store.projectDir(id);
+    const file = normalize(join(root, req.params['*']));
+    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
+      return reply.status(404).send({ message: '파일이 없어요' });
+    }
+    const size = statSync(file).size;
+    reply.header('Accept-Ranges', 'bytes').type(MIME[extname(file)] ?? 'application/octet-stream');
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (m) {
+      const start = m[1] ? Number(m[1]) : size - Number(m[2]);
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return reply.status(416).header('Content-Range', `bytes */${size}`).send();
+      reply.status(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1);
+      return reply.send(createReadStream(file, { start, end }));
+    }
+    reply.header('Content-Length', size);
+    return reply.send(createReadStream(file));
+  });
+
+  return app;
+}

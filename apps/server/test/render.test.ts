@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import type { Timeline } from '@cutlab/core';
+import { preprocess } from '../src/media/preprocess';
+import { render } from '../src/render/render';
+import * as store from '../src/store';
+import { useTempHome, work } from './helpers';
+import { makeLetterboxClip } from '../../../packages/templates/test/fixtures';
+
+describe('render', () => {
+  it('renders a 1080x1920 mp4 whose length matches the timeline', async () => {
+    useTempHome();
+    const p = await store.createProject({ file: makeLetterboxClip(12), prompt: 'x', work });
+    const pre = await preprocess(p.id);
+    const t: Timeline = {
+      version: 2,
+      format: 'story-recap',
+      title: ['렌더 [테스트]', '둘째 줄'],
+      workTitle: '테스트 작품',
+      source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
+      segments: [
+        { id: 's1', type: 'narrate', src: [0, 2], narration: '짧은 내레이션', caption: 'auto' },
+        { id: 's2', type: 'dialogue', src: [2, 3] },
+        { id: 's3', type: 'freeze', src: 3, dur: 1 },
+      ],
+      confirmed: true,
+      overrides: [],
+    };
+    await store.saveTimeline(p.id, t);
+    const out = await render(p.id);
+    expect(out).toBe(join(store.projectDir(p.id), 'output.mp4'));
+    const info = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', out]).toString();
+    const j = JSON.parse(info);
+    expect(j.streams[0].width).toBe(1080);
+    expect(j.streams[0].height).toBe(1920);
+    expect(Number(j.format.duration)).toBeGreaterThan(3.8);
+    expect(Number(j.format.duration)).toBeLessThan(4.3);
+    expect((await store.getProject(p.id)).status).toBe('done');
+  }, 600000);
+});

@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import type { Timeline } from '@cutlab/core';
+import { buildApp } from '../src/app';
+import * as store from '../src/store';
+import { buildDescription } from '../src/ai/metadata';
+import { useTempHome, work } from './helpers';
+import { makeLetterboxClip } from '../../../packages/templates/test/fixtures';
+
+function multipart(fields: Record<string, string>, file?: { name: string; data: Buffer }) {
+  const boundary = '----cutlab' + Math.random().toString(16).slice(2);
+  const parts: Buffer[] = [];
+  for (const [k, v] of Object.entries(fields)) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+  }
+  if (file) {
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: video/mp4\r\n\r\n`));
+    parts.push(file.data, Buffer.from('\r\n'));
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return { payload: Buffer.concat(parts), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
+}
+
+const tl = (): Timeline => ({
+  version: 2,
+  format: 'movie-message',
+  title: ['a', 'b'],
+  workTitle: '테스트 작품',
+  source: { width: 1920, height: 770, duration: 60, crop: [0, 154, 1920, 770] },
+  segments: [
+    { id: 's1', type: 'narrate', src: [0, 20], narration: '하나', caption: 'auto', audio: { file: 'a.mp3', durationMs: 10000, textHash: 'x' } },
+    { id: 's2', type: 'dialogue', src: [20, 40] },
+  ],
+  confirmed: false,
+  overrides: [],
+});
+
+describe('REST API', () => {
+  let rendered: string[] = [];
+  const app = () =>
+    buildApp({
+      runPipeline: async () => undefined,
+      voice: { synthesize: async (_t, o) => (writeFileSync(o.outFile, 'x'), { durationMs: 1000 }) },
+      render: async (id) => (rendered.push(id), 'output.mp4'),
+    });
+  let id = '';
+  beforeEach(async () => {
+    useTempHome();
+    rendered = [];
+    const src = join(tmpdir(), 'c.mov');
+    writeFileSync(src, 'x');
+    id = (await store.createProject({ file: src, prompt: 'x', work })).id;
+    await store.saveTimeline(id, tl());
+  });
+
+  it('rejects clips shorter than 10s', async () => {
+    const short = makeLetterboxClip(5, 'short.mp4');
+    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(short) });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('10초 이상 클립을 올려 주세요');
+  });
+
+  it('requires a work title', async () => {
+    const m = multipart({ prompt: '해설', work: JSON.stringify({ title: '' }) }, { name: 'a.mp4', data: Buffer.from('x') });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('작품명을 입력해 주세요');
+  });
+
+  it('creates a project from a valid upload', async () => {
+    const clip = makeLetterboxClip(12);
+    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().status).toBe('uploaded');
+  });
+
+  it('returns guardrail issues with the project', async () => {
+    const res = await app().inject({ method: 'GET', url: `/api/projects/${id}` });
+    const rules = res.json().issues.map((i: any) => i.rule);
+    expect(rules).toContain('narration-coverage');
+    expect(rules).toContain('raw-audio-run');
+  });
+
+  it('unconfirms on timeline edit', async () => {
+    const a = app();
+    await a.inject({ method: 'POST', url: `/api/projects/${id}/confirm` });
+    const res = await a.inject({ method: 'PUT', url: `/api/projects/${id}/timeline`, payload: { ...tl(), confirmed: true } });
+    expect(res.json().timeline.confirmed).toBe(false);
+  });
+
+  it('refuses to render unconfirmed or blocked timelines and renders after overrides', async () => {
+    const a = app();
+    expect((await a.inject({ method: 'POST', url: `/api/projects/${id}/render` })).statusCode).toBe(409);
+    await a.inject({ method: 'POST', url: `/api/projects/${id}/confirm` });
+    expect((await a.inject({ method: 'POST', url: `/api/projects/${id}/render` })).statusCode).toBe(409);
+    for (const rule of ['narration-coverage', 'raw-audio-run']) {
+      await a.inject({ method: 'POST', url: `/api/projects/${id}/override`, payload: { rule } });
+    }
+    const res = await a.inject({ method: 'POST', url: `/api/projects/${id}/render` });
+    expect(res.statusCode).toBe(202);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rendered).toEqual([id]);
+  });
+
+  it('serves project files with range support', async () => {
+    writeFileSync(join(store.projectDir(id), 'proxy.mp4'), '0123456789');
+    const res = await app().inject({ method: 'GET', url: `/api/projects/${id}/files/proxy.mp4`, headers: { range: 'bytes=2-5' } });
+    expect(res.statusCode).toBe(206);
+    expect(res.body).toBe('2345');
+  });
+
+  it('does not serve files outside the project', async () => {
+    const res = await app().inject({ method: 'GET', url: `/api/projects/${id}/files/..%2F..%2Fsecret` });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('buildDescription', () => {
+  it('omits lines for missing fields in movie-message', () => {
+    const d = buildDescription('movie-message', { title: '네버랜드를 찾아서', year: '2004', cast: ['조니 뎁'] }, '극작가가 소년을 만난다.');
+    expect(d).toContain('네버랜드를 찾아서 (2004)');
+    expect(d).toContain('출연: 조니 뎁');
+    expect(d).not.toContain('감독');
+    expect(d).not.toContain('시청가능플랫폼');
+    expect(d).toContain('극작가가 소년을 만난다.');
+  });
+  it('adds cast hashtags for story-recap', () => {
+    const d = buildDescription('story-recap', { title: '메이드 인 코리아', platforms: ['디즈니+'], cast: ['현빈', '정우성'] }, '한 줄');
+    expect(d.split('\n')[0]).toBe('메이드 인 코리아');
+    expect(d).toContain('#현빈 #정우성');
+  });
+});
