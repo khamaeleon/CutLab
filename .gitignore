@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+*.mp4
+*.mov
+out/
+.superpowers/
+.DS_Store
