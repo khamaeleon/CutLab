@@ -1,0 +1,32 @@
+import 'dotenv/config';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import type { FormatId } from '@cutlab/core';
+
+export type Config = {
+  home: string;
+  openaiKey?: string;
+  analysisModel: string;
+  sttModel: string;
+  ttsModel: string;
+  voices: Record<FormatId, string>;
+  port: number;
+};
+
+const expand = (p: string) => (p.startsWith('~') ? join(homedir(), p.slice(1)) : p);
+
+/** 환경 변수는 호출할 때마다 읽는다(테스트에서 CUTLAB_HOME을 바꿀 수 있게). */
+export function loadConfig(): Config {
+  const e = process.env;
+  return {
+    home: expand(e.CUTLAB_HOME || '~/ShortsMaker'),
+    openaiKey: e.OPENAI_API_KEY || undefined,
+    analysisModel: e.ANALYSIS_MODEL || 'gpt-5.4-mini',
+    sttModel: e.STT_MODEL || 'whisper-1',
+    ttsModel: e.TTS_MODEL || 'gpt-4o-mini-tts',
+    voices: { 'story-recap': e.TTS_VOICE_RECAP || 'onyx', 'movie-message': e.TTS_VOICE_MESSAGE || 'nova' },
+    port: Number(e.PORT || 5178),
+  };
+}
+
+export const NO_KEY_MESSAGE = 'OPENAI_API_KEY가 설정되지 않았어요';

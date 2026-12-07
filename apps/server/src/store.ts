@@ -1,0 +1,113 @@
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { parseTimeline, type FormatId, type Timeline, type WorkInfo } from '@cutlab/core';
+import { loadConfig } from './config';
+
+export type ProjectStatus =
+  | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+
+export type Project = {
+  id: string;
+  createdAt: string;
+  prompt: string;
+  work: WorkInfo;
+  sourceFile: string;
+  status: ProjectStatus;
+  error?: string;
+  costUsd: number;
+  format?: FormatId;
+  titles?: [string, string];
+  formatReason?: string;
+  renderProgress?: number;
+};
+
+const projectsRoot = () => join(loadConfig().home, 'projects');
+export const projectDir = (id: string) => {
+  if (!/^[\w가-힣.-]+$/.test(id)) throw new Error('잘못된 프로젝트 id');
+  return join(projectsRoot(), id);
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const slug = (s: string) => s.replace(/[^\w가-힣]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'clip';
+
+export async function createProject(input: { file: string; prompt: string; work: WorkInfo }): Promise<Project> {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const id = `${stamp}-${slug(input.work.title)}-${randomBytes(2).toString('hex')}`;
+  const dir = projectDir(id);
+  await mkdir(dir, { recursive: true });
+  const sourceFile = `source${extname(input.file).toLowerCase() || '.mp4'}`;
+  await copyFile(input.file, join(dir, sourceFile));
+  const p: Project = {
+    id, createdAt: d.toISOString(), prompt: input.prompt, work: input.work, sourceFile, status: 'uploaded', costUsd: 0,
+  };
+  await writeFile(join(dir, 'project.json'), JSON.stringify(p, null, 2));
+  return p;
+}
+
+export async function getProject(id: string): Promise<Project> {
+  return JSON.parse(await readFile(join(projectDir(id), 'project.json'), 'utf8'));
+}
+
+// 같은 프로젝트에 대한 동시 갱신을 순서대로 처리한다.
+const locks = new Map<string, Promise<unknown>>();
+export function updateProject(id: string, patch: Partial<Project>): Promise<Project> {
+  const prev = locks.get(id) ?? Promise.resolve();
+  const next = prev.then(async () => {
+    const p = { ...(await getProject(id)), ...patch };
+    await writeFile(join(projectDir(id), 'project.json'), JSON.stringify(p, null, 2));
+    return p;
+  });
+  locks.set(id, next.catch(() => undefined));
+  return next;
+}
+
+export async function addCost(id: string, usd: number): Promise<void> {
+  const prev = locks.get(id) ?? Promise.resolve();
+  const next = prev.then(async () => {
+    const p = await getProject(id);
+    p.costUsd = Math.round((p.costUsd + usd) * 1e6) / 1e6;
+    await writeFile(join(projectDir(id), 'project.json'), JSON.stringify(p, null, 2));
+  });
+  locks.set(id, next.catch(() => undefined));
+  await next;
+}
+
+export async function listProjects(): Promise<Project[]> {
+  const root = projectsRoot();
+  if (!existsSync(root)) return [];
+  const ids = await readdir(root);
+  const all = await Promise.all(
+    ids.filter((id) => existsSync(join(root, id, 'project.json'))).map((id) => getProject(id)),
+  );
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveJson(id: string, name: string, data: unknown): Promise<void> {
+  await writeFile(join(projectDir(id), name), JSON.stringify(data, null, 2));
+}
+export async function loadJson<T = unknown>(id: string, name: string): Promise<T | null> {
+  const f = join(projectDir(id), name);
+  return existsSync(f) ? (JSON.parse(await readFile(f, 'utf8')) as T) : null;
+}
+
+export async function saveTimeline(id: string, t: Timeline): Promise<void> {
+  await saveJson(id, 'timeline.json', parseTimeline(t));
+  await updateProject(id, { format: t.format, titles: t.title });
+}
+export async function loadTimeline(id: string): Promise<Timeline | null> {
+  const raw = await loadJson(id, 'timeline.json');
+  return raw ? parseTimeline(raw) : null;
+}
+
+export async function recentFormats(n = 5, excludeId?: string): Promise<FormatId[]> {
+  return (await listProjects()).filter((p) => p.format && p.id !== excludeId).slice(0, n).map((p) => p.format!);
+}
+export async function recentTitles(n = 5, excludeId?: string): Promise<string[]> {
+  return (await listProjects())
+    .filter((p) => p.titles && p.id !== excludeId)
+    .slice(0, n)
+    .map((p) => p.titles!.join(' / '));
+}
