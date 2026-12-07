@@ -109,8 +109,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       let meta;
       try {
         meta = await probe(upload);
-      } catch {
-        throw new HttpError(400, '영상 파일을 읽지 못했어요');
+      } catch (e) {
+        const err = e as { code?: string; stderr?: string; message: string };
+        if (err.code === 'ENOENT') {
+          throw new HttpError(500, 'ffmpeg(ffprobe)를 찾을 수 없어요. 터미널에서 brew install ffmpeg 를 실행한 뒤 서버를 다시 켜 주세요');
+        }
+        const detail = (err.stderr || err.message).trim().split('\n').filter(Boolean).pop() ?? '알 수 없는 오류';
+        req.log.warn({ err: detail, file: upload }, 'ffprobe failed');
+        throw new HttpError(400, `영상 파일을 읽지 못했어요: ${detail}`);
       }
       const invalid = validateClip(meta);
       if (invalid) throw new HttpError(400, invalid);

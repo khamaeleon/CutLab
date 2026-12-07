@@ -71,6 +71,27 @@ describe('REST API', () => {
     expect(res.json().message).toBe('작품명을 입력해 주세요');
   });
 
+  it('explains why an unreadable video failed', async () => {
+    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mov', data: Buffer.from('not a video') });
+    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/^영상 파일을 읽지 못했어요: .+/);
+  });
+
+  it('tells the user to install ffmpeg when ffprobe is missing', async () => {
+    const clip = makeLetterboxClip(12);
+    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+    const path = process.env.PATH;
+    process.env.PATH = '/nonexistent';
+    try {
+      const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+      expect(res.statusCode).toBe(500);
+      expect(res.json().message).toContain('brew install ffmpeg');
+    } finally {
+      process.env.PATH = path;
+    }
+  });
+
   it('creates a project from a valid upload', async () => {
     const clip = makeLetterboxClip(12);
     const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
