@@ -1,6 +1,10 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// 어느 폴더에서 실행하든 저장소 루트의 .env를 읽는다.
+loadEnv({ path: join(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 import type { FormatId } from '@cutlab/core';
 
 export type Config = {

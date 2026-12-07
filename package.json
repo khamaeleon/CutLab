@@ -7,11 +7,17 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w @cutlab/server\" \"npm run dev -w @cutlab/web\"",
     "test": "vitest run",
-    "dev": "npm run dev -w apps/server & npm run dev -w apps/web"
+    "typecheck": "tsc -p tsconfig.json",
+    "studio": "remotion studio packages/templates/src/Root.tsx",
+    "e2e": "tsx scripts/e2e.ts"
   },
   "devDependencies": {
+    "@remotion/cli": "^4.0.549",
     "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
