@@ -1,0 +1,61 @@
+import React from 'react';
+import { AbsoluteFill, Img } from 'remotion';
+import { FORMATS } from '@cutlab/core';
+import { RichText } from '../components/RichLine';
+import { Subtitle } from '../components/Subtitle';
+import { VideoBox, resolveSrc } from '../components/VideoBox';
+import type { ShortProps } from '../types';
+
+/** 기본 극장풍 프레임(이미지가 없을 때): 어두운 바탕 + 상단 붉은 조명 + 하단 객석 실루엣. */
+const DefaultFrame: React.FC = () => (
+  <AbsoluteFill
+    style={{
+      background:
+        'radial-gradient(ellipse 120% 40% at 50% 0%, rgba(150,20,30,0.85) 0%, rgba(60,8,12,0.9) 45%, #0b0507 75%), #0b0507',
+    }}
+  >
+    <div
+      style={{
+        position: 'absolute', bottom: 0, left: 0, right: 0, height: 300,
+        background:
+          'repeating-radial-gradient(circle at 50% 140%, #150a0c 0 34px, #1f0f12 34px 40px)',
+        opacity: 0.9,
+      }}
+    />
+  </AbsoluteFill>
+);
+
+/** 명작 메시지: 극장풍 배경, 상단 2줄 제목(노랑 강조), 정사각 영상, 워터마크, 노란 자막. */
+export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audioSrcs, subtitles, frameImage }) => {
+  const accent = FORMATS['movie-message'].accent;
+  return (
+    <AbsoluteFill style={{ background: '#000' }}>
+      {frameImage ? <Img src={resolveSrc(frameImage)} style={{ width: 1080, height: 1920 }} /> : <DefaultFrame />}
+      <div style={{ position: 'absolute', top: 200, left: 40, right: 40 }}>
+        {t.title.map((line, i) => (
+          <RichText
+            key={i}
+            text={i === 1 && !line.includes('[') ? `[${line}]` : line}
+            accent={accent}
+            base={84}
+            min={56}
+            maxLines={1}
+            font="Black Han Sans"
+            stroke={10}
+          />
+        ))}
+      </div>
+      <VideoBox t={t} x={0} y={520} W={1080} H={1080} videoSrc={videoSrc} audioSrcs={audioSrcs}>
+        <div
+          style={{
+            position: 'absolute', top: 24, right: 28, fontFamily: 'Black Han Sans', fontSize: 40,
+            color: 'rgba(255,255,255,0.75)', WebkitTextStroke: '2px rgba(0,0,0,0.5)', paintOrder: 'stroke fill',
+          }}
+        >
+          CutLab
+        </div>
+      </VideoBox>
+      <Subtitle cues={subtitles} y={1420} base={60} />
+    </AbsoluteFill>
+  );
+};

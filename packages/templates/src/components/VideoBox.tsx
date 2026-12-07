@@ -1,0 +1,76 @@
+import React from 'react';
+import { Audio, Freeze, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, Easing } from 'remotion';
+import { segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
+import { FPS } from '../types';
+
+export const resolveSrc = (s: string) => (/^(https?:|blob:|data:|\/)/.test(s) ? s : staticFile(s));
+
+const ORIGINAL_VOLUME = { narrate: 0.15, dialogue: 1, freeze: 0 } as const;
+
+/** 크롭된 원본(cw×ch)을 box(W×H)에 cover로 넣고, rect가 있으면 그 영역으로 확대한다. */
+function coverTransform(cw: number, ch: number, W: number, H: number, rect?: Rect) {
+  const [rx, ry, rw, rh] = rect ?? [0, 0, cw, ch];
+  const scale = Math.max(W / rw, H / rh);
+  const tx = W / 2 - (rx + rw / 2) * scale;
+  const ty = H / 2 - (ry + rh / 2) * scale;
+  return { scale, tx, ty };
+}
+
+const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; videoSrc: string; audioSrc?: string }> = ({
+  seg, t, W, H, videoSrc, audioSrc,
+}) => {
+  const frame = useCurrentFrame();
+  const cw = t.source.crop[2];
+  const ch = t.source.crop[3];
+  const from = coverTransform(cw, ch, W, H);
+  const to = seg.effect?.zoomTo ? coverTransform(cw, ch, W, H, seg.effect.zoomTo) : from;
+  const p = interpolate(frame, [0, FPS * 0.5], [0, 1], {
+    extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.sin),
+  });
+  const k = { scale: from.scale + (to.scale - from.scale) * p, tx: from.tx + (to.tx - from.tx) * p, ty: from.ty + (to.ty - from.ty) * p };
+  const startSec = seg.type === 'freeze' ? seg.src : seg.src[0];
+  const video = (
+    <OffthreadVideo
+      src={resolveSrc(videoSrc)}
+      startFrom={Math.round(startSec * FPS)}
+      volume={ORIGINAL_VOLUME[seg.type]}
+      muted={seg.type === 'freeze'}
+      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+    />
+  );
+  return (
+    <>
+      <div
+        style={{
+          position: 'absolute', left: 0, top: 0, width: cw, height: ch, transformOrigin: '0 0',
+          transform: `translate(${k.tx}px, ${k.ty}px) scale(${k.scale})`,
+        }}
+      >
+        {seg.type === 'freeze' ? <Freeze frame={0}>{video}</Freeze> : video}
+      </div>
+      {audioSrc ? <Audio src={resolveSrc(audioSrc)} /> : null}
+    </>
+  );
+};
+
+export const VideoBox: React.FC<{
+  t: Timeline; x: number; y: number; W: number; H: number; videoSrc: string; audioSrcs: Record<string, string>;
+  children?: React.ReactNode;
+}> = ({ t, x, y, W, H, videoSrc, audioSrcs, children }) => {
+  let cursor = 0;
+  return (
+    <div style={{ position: 'absolute', left: x, top: y, width: W, height: H, overflow: 'hidden', background: '#000' }}>
+      {t.segments.map((seg) => {
+        const frames = Math.max(1, Math.round(segmentDuration(seg) * FPS));
+        const from = cursor;
+        cursor += frames;
+        return (
+          <Sequence key={seg.id} from={from} durationInFrames={frames} layout="none">
+            <SegmentView seg={seg} t={t} W={W} H={H} videoSrc={videoSrc} audioSrc={audioSrcs[seg.id]} />
+          </Sequence>
+        );
+      })}
+      {children}
+    </div>
+  );
+};

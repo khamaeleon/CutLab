@@ -1,0 +1,38 @@
+import React from 'react';
+import { Composition, registerRoot } from 'remotion';
+import { totalDuration } from '@cutlab/core';
+import { Short } from './Short';
+import { FPS, HEIGHT, WIDTH, type ShortProps } from './types';
+
+export const durationInFrames = (p: ShortProps) => Math.max(1, Math.ceil(totalDuration(p.timeline) * FPS));
+
+const defaultProps: ShortProps = {
+  timeline: {
+    version: 2,
+    format: 'story-recap',
+    title: ['제목 첫 줄', '제목 [둘째] 줄'],
+    workTitle: '작품명',
+    source: { width: 1920, height: 1080, duration: 10, crop: [0, 0, 1920, 1080] },
+    segments: [{ id: 's1', type: 'narrate', src: [0, 5], narration: '미리보기용 내레이션' }],
+    confirmed: false,
+    overrides: [],
+  },
+  videoSrc: 'proxy.mp4',
+  audioSrcs: {},
+  subtitles: [{ start: 0, end: 5, text: '미리보기용 내레이션' }],
+};
+
+const RemotionRoot: React.FC = () => (
+  <Composition
+    id="Short"
+    component={Short as unknown as React.FC<Record<string, unknown>>}
+    width={WIDTH}
+    height={HEIGHT}
+    fps={FPS}
+    durationInFrames={300}
+    defaultProps={defaultProps as unknown as Record<string, unknown>}
+    calculateMetadata={({ props }) => ({ durationInFrames: durationInFrames(props as unknown as ShortProps) })}
+  />
+);
+
+registerRoot(RemotionRoot);

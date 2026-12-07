@@ -1,0 +1,18 @@
+import type { Timeline } from '@cutlab/core';
+import type { Cue } from './fit';
+
+export type ShortProps = {
+  timeline: Timeline;
+  /** 크롭된 프록시 영상. 상대 경로면 staticFile, http(s)/절대 경로면 그대로 쓴다. */
+  videoSrc: string;
+  /** segment id → 내레이션 음성 파일 */
+  audioSrcs: Record<string, string>;
+  subtitles: Cue[];
+  /** 명작 메시지 배경 이미지(선택) */
+  frameImage?: string;
+};
+
+export const FPS = 30;
+export const WIDTH = 1080;
+export const HEIGHT = 1920;
+export const SUB_YELLOW = '#FFD600';

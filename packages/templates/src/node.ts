@@ -1,0 +1,51 @@
+import { bundle } from '@remotion/bundler';
+import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import type { ShortProps } from './types';
+
+const entryPoint = join(dirname(fileURLToPath(import.meta.url)), 'Root.tsx');
+const bundles = new Map<string, Promise<string>>();
+/** 기본은 Remotion이 크롬 헤드리스를 자동 설치한다. 이미 있는 브라우저를 쓰려면 CUTLAB_BROWSER로 경로를 지정한다. */
+const browserExecutable = process.env.CUTLAB_BROWSER || null;
+
+/** publicDir별로 번들을 한 번만 만든다(staticFile 경로 기준 폴더). */
+export function getBundle(publicDir: string): Promise<string> {
+  let b = bundles.get(publicDir);
+  if (!b) {
+    b = bundle({ entryPoint, publicDir, webpackOverride: (c) => c });
+    bundles.set(publicDir, b);
+  }
+  return b;
+}
+
+async function prepare(props: ShortProps, publicDir: string) {
+  const serveUrl = await getBundle(publicDir);
+  const inputProps = props as unknown as Record<string, unknown>;
+  const composition = await selectComposition({ serveUrl, id: 'Short', inputProps, browserExecutable });
+  return { serveUrl, inputProps, composition };
+}
+
+export async function renderStillFrame(o: { props: ShortProps; frame: number; output: string; publicDir: string }) {
+  const { serveUrl, inputProps, composition } = await prepare(o.props, o.publicDir);
+  await renderStill({ serveUrl, composition, inputProps, frame: o.frame, output: o.output, browserExecutable });
+}
+
+export async function renderVideo(o: {
+  props: ShortProps;
+  output: string;
+  publicDir: string;
+  onProgress?: (p: number) => void;
+}) {
+  const { serveUrl, inputProps, composition } = await prepare(o.props, o.publicDir);
+  await renderMedia({
+    serveUrl,
+    composition,
+    inputProps,
+    codec: 'h264',
+    crf: 20,
+    browserExecutable,
+    outputLocation: o.output,
+    onProgress: ({ progress }) => o.onProgress?.(progress),
+  });
+}

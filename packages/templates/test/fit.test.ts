@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import type { Timeline } from '@cutlab/core';
+import { buildSubtitles, fitLines } from '../src/fit';
+
+describe('fitLines', () => {
+  it('wraps a long title into two lines without exceeding base size', () => {
+    const r = fitLines('현실이 버거울수록 동심을 잃지 말아야 하는 진짜 이유를 아시나요', {
+      maxWidth: 980, base: 92, min: 60, maxLines: 2,
+    });
+    expect(r.lines.length).toBe(2);
+    expect(r.fontSize).toBeLessThanOrEqual(92);
+    expect(r.overflow).toBe(false);
+  });
+  it('keeps a short title on one line at base size', () => {
+    const r = fitLines('핏줄이 웬수다', { maxWidth: 980, base: 92, min: 60, maxLines: 2 });
+    expect(r).toEqual({ lines: ['핏줄이 웬수다'], fontSize: 92, overflow: false });
+  });
+  it('flags overflow when text cannot fit at minimum size', () => {
+    const r = fitLines('가'.repeat(120), { maxWidth: 980, base: 64, min: 48, maxLines: 2 });
+    expect(r.overflow).toBe(true);
+    expect(r.lines.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('buildSubtitles', () => {
+  const t: Timeline = {
+    version: 2,
+    format: 'story-recap',
+    title: ['a', 'b'],
+    workTitle: 'W',
+    source: { width: 1920, height: 1080, duration: 60, crop: [0, 0, 1920, 1080] },
+    segments: [
+      {
+        id: 'n', type: 'narrate', src: [10, 16], caption: 'auto',
+        narration: '첫 문장입니다. 두 번째 문장은 조금 더 깁니다.',
+        audio: { file: 'f', durationMs: 6000, textHash: 'h' },
+      },
+      { id: 'd', type: 'dialogue', src: [16, 19] },
+    ],
+    confirmed: false,
+    overrides: [],
+  };
+  const utterances = [{ start: 16.2, end: 18.5, text: '비밀번호는 50 71 16' }];
+
+  it('splits narration into contiguous sentence cues on output time', () => {
+    const subs = buildSubtitles(t, utterances);
+    const narr = subs.filter((s) => s.end <= 6.0001);
+    expect(narr.map((s) => s.text)).toEqual(['첫 문장입니다.', '두 번째 문장은 조금 더 깁니다.']);
+    expect(narr[0].start).toBe(0);
+    expect(narr[1].start).toBeCloseTo(narr[0].end);
+  });
+  it('maps dialogue utterances to output time', () => {
+    const d = buildSubtitles(t, utterances).find((s) => s.text.startsWith('비밀번호'));
+    expect(d?.start).toBeCloseTo(6.2);
+    expect(d?.end).toBeCloseTo(8.5);
+  });
+  it('uses dialogue caption override when present', () => {
+    const t2 = { ...t, segments: [t.segments[0], { ...t.segments[1], caption: '번역된 대사' }] } as Timeline;
+    expect(buildSubtitles(t2, utterances).at(-1)?.text).toBe('번역된 대사');
+  });
+});
