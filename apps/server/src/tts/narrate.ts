@@ -1,0 +1,56 @@
+import { createHash } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { FORMATS, fitToNarration, type Segment, type Timeline } from '@cutlab/core';
+import { loadConfig } from '../config';
+import { PER_MINUTE } from '../cost';
+import * as store from '../store';
+import type { VoiceProvider } from './types';
+
+const hash8 = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 8);
+
+/** 음성이 없거나 문장·목소리가 바뀐 구간만 새로 만든다. 일부 실패해도 성공분은 저장한다. */
+export async function narrateAll(id: string, provider: VoiceProvider, only?: string[]): Promise<Timeline> {
+  await store.updateProject(id, { status: 'voicing', error: undefined });
+  const t = (await store.loadTimeline(id))!;
+  const voice = loadConfig().voices[t.format];
+  const instructions = FORMATS[t.format].ttsInstructions;
+  const dir = store.projectDir(id);
+  await mkdir(join(dir, 'audio'), { recursive: true });
+
+  const failed: string[] = [];
+  let spentMs = 0;
+  const segments: Segment[] = [];
+  for (const seg of t.segments) {
+    if (seg.type === 'dialogue' || !seg.narration || (only && !only.includes(seg.id))) {
+      segments.push(seg);
+      continue;
+    }
+    const textHash = hash8(`${voice}|${instructions}|${seg.narration}`);
+    if (seg.audio?.textHash === textHash) {
+      segments.push(seg);
+      continue;
+    }
+    const file = `audio/${seg.id}-${textHash}.mp3`;
+    try {
+      const { durationMs } = await provider.synthesize(seg.narration, { voice, instructions, outFile: join(dir, file) });
+      spentMs += durationMs;
+      segments.push({ ...seg, audio: { file, durationMs, textHash } });
+    } catch (e) {
+      failed.push(`${seg.id} (${(e as Error).message})`);
+      const { audio: _drop, ...rest } = seg;
+      segments.push(rest as Segment);
+    }
+  }
+
+  const { timeline } = fitToNarration({ ...t, segments });
+  await store.saveTimeline(id, timeline);
+  if (spentMs) await store.addCost(id, (spentMs / 60000) * PER_MINUTE.tts);
+  if (failed.length) {
+    const msg = `음성 생성 실패: ${failed.join(', ')}`;
+    await store.updateProject(id, { status: 'error', error: msg });
+    throw new Error(msg);
+  }
+  await store.updateProject(id, { status: 'draft' });
+  return timeline;
+}
