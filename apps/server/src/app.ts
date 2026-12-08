@@ -17,6 +17,10 @@ import { runPipeline as realPipeline } from './pipeline';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
+import { searchArchive } from './pd/archive';
+import { searchCommons } from './pd/commons';
+import { startImport } from './pd/importer';
+import { toEnglishQuery } from './pd/translate';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import type { VoiceProvider } from './tts/types';
@@ -25,6 +29,10 @@ export type AppDeps = {
   runPipeline?: (id: string) => Promise<void>;
   voice?: VoiceProvider;
   render?: (id: string) => Promise<string>;
+  /** 외부 HTTP(퍼블릭 도메인 검색·다운로드) */
+  fetch?: typeof fetch;
+  /** 한글 검색어 → 영어 */
+  translate?: (q: string) => Promise<string>;
 };
 
 const MIME: Record<string, string> = {
@@ -76,6 +84,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const voice = deps.voice ?? openaiVoice();
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
   const render = deps.render ?? realRender;
+  const fetchImpl = deps.fetch ?? fetch;
+  const translate = deps.translate ?? ((q: string) => toEnglishQuery(q));
 
   const app = Fastify({ bodyLimit: 10 * 1024 * 1024 });
   app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
@@ -242,6 +252,31 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
     await ensure(req.params.id);
     return serveFile(reply, store.projectDir(req.params.id), req.params['*'], req.headers.range);
+  });
+
+  // ── 퍼블릭 도메인 ──
+  app.get<{ Querystring: { source?: string; q?: string } }>('/api/pd/search', async (req) => {
+    const { source, q } = req.query;
+    if (source !== 'archive' && source !== 'commons') throw new HttpError(400, '검색 출처는 archive 또는 commons예요');
+    if (!q?.trim()) throw new HttpError(400, '검색어를 입력해 주세요');
+    let englishQuery = q.trim();
+    try {
+      englishQuery = await translate(englishQuery);
+    } catch {
+      // 번역에 실패하면 입력 그대로 찾는다.
+    }
+    const results = source === 'archive' ? await searchArchive(englishQuery, fetchImpl) : await searchCommons(englishQuery, fetchImpl);
+    return { query: q, englishQuery, results };
+  });
+
+  app.post<{ Body: { source: 'archive' | 'commons'; id: string } }>('/api/pd/import', async (req, reply) => {
+    const { source, id } = req.body ?? ({} as any);
+    if ((source !== 'archive' && source !== 'commons') || !id) throw new HttpError(400, '가져올 항목을 골라 주세요');
+    try {
+      return reply.status(202).send(await startImport(source, id, { fetch: fetchImpl }));
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
   });
 
   // ── 소스 라이브러리 ──
