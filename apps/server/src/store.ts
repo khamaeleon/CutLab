@@ -2,7 +2,8 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promi
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { parseTimeline, type FormatId, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
+import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
+import type { Attribution } from './library';
 import { loadConfig } from './config';
 
 export type ProjectStatus =
@@ -23,7 +24,20 @@ export type Project = {
   renderProgress?: number;
   /** 목표 길이(초) */
   targetSec?: TargetSec;
+  /** 라이브러리에서 고른 구간들(이어붙여 source.mp4를 만든다) */
+  clips?: Array<{ libraryId: string; start: number; end: number }>;
+  style?: Style;
+  /** 설명란 출처 표기 */
+  sources?: Attribution[];
 };
+
+type CreateInput = {
+  prompt: string;
+  work: WorkInfo;
+  targetSec?: TargetSec;
+  style?: Style;
+  sources?: Attribution[];
+} & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
 
 const projectsRoot = () => join(loadConfig().home, 'projects');
 export const projectDir = (id: string) => {
@@ -34,17 +48,23 @@ export const projectDir = (id: string) => {
 const pad = (n: number) => String(n).padStart(2, '0');
 const slug = (s: string) => s.replace(/[^\w가-힣]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'clip';
 
-export async function createProject(input: { file: string; prompt: string; work: WorkInfo; targetSec?: TargetSec }): Promise<Project> {
+export async function createProject(input: CreateInput): Promise<Project> {
   const d = new Date();
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
   const id = `${stamp}-${slug(input.work.title)}-${randomBytes(2).toString('hex')}`;
   const dir = projectDir(id);
   await mkdir(dir, { recursive: true });
-  const sourceFile = `source${extname(input.file).toLowerCase() || '.mp4'}`;
-  await copyFile(input.file, join(dir, sourceFile));
+  let sourceFile = 'source.mp4';
+  if (input.file) {
+    sourceFile = `source${extname(input.file).toLowerCase() || '.mp4'}`;
+    await copyFile(input.file, join(dir, sourceFile));
+  }
   const p: Project = {
     id, createdAt: d.toISOString(), prompt: input.prompt, work: input.work, sourceFile, status: 'uploaded', costUsd: 0,
     targetSec: input.targetSec ?? 60,
+    style: input.style ?? DEFAULT_STYLE,
+    ...(input.clips && { clips: input.clips }),
+    ...(input.sources?.length && { sources: input.sources }),
   };
   await writeFile(join(dir, 'project.json'), JSON.stringify(p, null, 2));
   return p;

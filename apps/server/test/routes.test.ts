@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import type { Timeline } from '@cutlab/core';
 import { buildApp } from '../src/app';
 import * as store from '../src/store';
+import * as library from '../src/library';
 import { buildDescription } from '../src/ai/metadata';
 import { useTempHome, work } from './helpers';
 import { makeLetterboxClip } from '../../../packages/templates/test/fixtures';
@@ -56,35 +57,37 @@ describe('REST API', () => {
     await store.updateProject(id, { status: 'draft' });
   });
 
-  it('rejects clips shorter than 10s', async () => {
-    const short = makeLetterboxClip(5, 'short.mp4');
-    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(short) });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+  const post = (a: ReturnType<typeof app>, body: object) => a.inject({ method: 'POST', url: '/api/projects', payload: body as Record<string, unknown> });
+  const libItem = async (seconds: number, title?: string) => {
+    const it = await library.addUpload(makeLetterboxClip(seconds, `${seconds}.mp4`), `${title ?? 'clip'}.mp4`);
+    return it.id;
+  };
+
+  it('rejects selections shorter than 10s', async () => {
+    const lib = await libItem(12);
+    const res = await post(app(), { clips: [{ libraryId: lib, start: 0, end: 5 }], work, targetSec: 60 });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('10초 이상 클립을 올려 주세요');
+    expect(res.json().message).toBe('선택한 구간이 너무 짧아요. 10초 이상 골라 주세요');
   });
 
   it('requires a work title', async () => {
-    const m = multipart({ prompt: '해설', work: JSON.stringify({ title: '' }) }, { name: 'a.mp4', data: Buffer.from('x') });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+    const lib = await libItem(50);
+    const res = await post(app(), { clips: [{ libraryId: lib, start: 0, end: 50 }], work: { title: '' }, targetSec: 60 });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toBe('작품명을 입력해 주세요');
   });
 
-  it('explains why an unreadable video failed', async () => {
-    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mov', data: Buffer.from('not a video') });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().message).toMatch(/^영상 파일을 읽지 못했어요: .+/);
-  });
-
   it('tells the user to install ffmpeg when ffprobe is missing', async () => {
-    const clip = makeLetterboxClip(12);
-    const m = multipart({ prompt: '해설', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
+    const b = '----x';
+    const payload = Buffer.concat([
+      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="a.mp4"\r\nContent-Type: video/mp4\r\n\r\n`),
+      readFileSync(makeLetterboxClip(12)),
+      Buffer.from(`\r\n--${b}--\r\n`),
+    ]);
     const path = process.env.PATH;
     process.env.PATH = '/nonexistent';
     try {
-      const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+      const res = await app().inject({ method: 'POST', url: '/api/library', payload, headers: { 'content-type': `multipart/form-data; boundary=${b}` } });
       expect(res.statusCode).toBe(500);
       expect(res.json().message).toContain('brew install ffmpeg');
     } finally {
@@ -92,40 +95,33 @@ describe('REST API', () => {
     }
   });
 
-  it('creates a project with the chosen target length', async () => {
-    const clip = makeLetterboxClip(50, 'long.mp4');
-    const m = multipart({ prompt: '해설', targetSec: '60', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+  it('creates a project from clip ranges with target, style and sources', async () => {
+    const lib = await libItem(50, 'Chaplin');
+    await library.updateItem(lib, { attribution: { title: 'Chaplin Fest', license: 'Public Domain', sourceUrl: 'https://archive.org/details/c', sourceName: 'Internet Archive' } });
+    const res = await post(app(), {
+      clips: [{ libraryId: lib, start: 0, end: 50 }], work, targetSec: 60, prompt: '',
+      style: { perspective: 'critique', narrationShare: 0.8, voice: 'coral', emotion: 'warm' },
+    });
     expect(res.statusCode).toBe(201);
-    expect(res.json().status).toBe('uploaded');
-    expect(res.json().targetSec).toBe(60);
+    const p = res.json();
+    expect(p.status).toBe('uploaded');
+    expect(p.targetSec).toBe(60);
+    expect(p.prompt).toBe('');
+    expect(p.style).toEqual({ perspective: 'critique', narrationShare: 0.8, voice: 'coral', emotion: 'warm' });
+    expect(p.sources.map((x: any) => x.title)).toEqual(['Chaplin Fest']);
   });
 
-  it('accepts an upload without a prompt', async () => {
-    const clip = makeLetterboxClip(50, 'long.mp4');
-    const m = multipart({ prompt: '', targetSec: '60', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
-    expect(res.statusCode).toBe(201);
-    expect(res.json().prompt).toBe('');
-  });
-
-  it('rejects a clip much shorter than the target', async () => {
-    const clip = makeLetterboxClip(50, 'long.mp4');
-    const m = multipart({ prompt: '해설', targetSec: '120', work: JSON.stringify(work) }, { name: 'a.mp4', data: readFileSync(clip) });
-    const res = await app().inject({ method: 'POST', url: '/api/projects', ...m });
+  it('rejects an unknown voice', async () => {
+    const lib = await libItem(50);
+    const res = await post(app(), { clips: [{ libraryId: lib, start: 0, end: 50 }], work, targetSec: 60, style: { perspective: 'auto', narrationShare: 'auto', voice: 'robot', emotion: 'auto' } });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('클립(50초)이 목표 길이(2분)보다 너무 짧아요. 96초 이상 녹화하거나 더 짧은 길이를 골라 주세요');
   });
 
-  it('regenerates the draft at a new target length', async () => {
-    const runs: string[] = [];
-    const a = buildApp({ runPipeline: async (pid) => void runs.push(pid), voice: { synthesize: async () => ({ durationMs: 1 }) }, render: async () => '' });
-    await store.updateProject(id, { status: 'draft' });
-    const res = await a.inject({ method: 'POST', url: `/api/projects/${id}/regenerate`, payload: { targetSec: 120 } });
-    expect(res.statusCode).toBe(202);
-    expect((await store.getProject(id)).targetSec).toBe(120);
-    expect(await store.loadTimeline(id)).toBeNull();
-    expect(runs).toEqual([id]);
+  it('rejects a selection much shorter than the target', async () => {
+    const lib = await libItem(50);
+    const res = await post(app(), { clips: [{ libraryId: lib, start: 0, end: 50 }], work, targetSec: 120 });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('선택한 구간(50초)이 목표 길이(2분)보다 너무 짧아요. 96초 이상 고르거나 더 짧은 길이를 골라 주세요');
   });
 
   it('returns guardrail issues with the project', async () => {

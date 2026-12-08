@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, targetLabel, type GuardrailRule, type TargetSec, type Utterance, type WorkInfo,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, isVoice,
+  type GuardrailRule, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
-import { validateClip } from './media/preprocess';
+import { assemble, validateClips, type Clip } from './media/assemble';
 import { runPipeline as realPipeline } from './pipeline';
 import { render as realRender } from './render/render';
 import * as store from './store';
@@ -117,6 +118,15 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     };
   }
 
+  const parseStyle = (v: Partial<Style> | undefined): Style => {
+    const s = { ...DEFAULT_STYLE, ...(v ?? {}) };
+    if (!(s.perspective in PERSPECTIVES)) throw new HttpError(400, '알 수 없는 해설 시각이에요');
+    if (!['auto', 0.6, 0.7, 0.8, 0.9].includes(s.narrationShare as never)) throw new HttpError(400, '나레이션 비중은 자동·60~90% 중에서 골라 주세요');
+    if (!(s.emotion in EMOTIONS)) throw new HttpError(400, '알 수 없는 감정이에요');
+    if (s.voice !== undefined && !isVoice(s.voice)) throw new HttpError(400, '알 수 없는 성우예요');
+    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }) };
+  };
+
   const parseTarget = (v: unknown): TargetSec => {
     const n = Number(v);
     const t = TARGETS.find((x) => x.sec === n);
@@ -139,43 +149,26 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     }
   };
 
-  app.post('/api/projects', async (req, reply) => {
-    const fields: Record<string, string> = {};
-    let upload: string | null = null;
-    const tmp = await mkdtemp(join(tmpdir(), 'cutlab-up-'));
-    try {
-      for await (const part of req.parts()) {
-        if (part.type === 'file') {
-          upload = join(tmp, `upload${extname(part.filename).toLowerCase() || '.mp4'}`);
-          await streamPipeline(part.file, createWriteStream(upload));
-        } else fields[part.fieldname] = String(part.value);
-      }
-      let work: WorkInfo;
-      try {
-        work = JSON.parse(fields.work ?? '{}');
-      } catch {
-        throw new HttpError(400, '작품 정보를 읽지 못했어요');
-      }
-      if (!work.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
-      if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
-      const targetSec = parseTarget(fields.targetSec ?? '60');
-      const meta = await probeOrThrow(upload, req.log);
-      const invalid = validateClip(meta);
+  app.post<{ Body: { clips?: Clip[]; work?: WorkInfo; prompt?: string; targetSec?: number; style?: Partial<Style> } }>(
+    '/api/projects',
+    async (req, reply) => {
+      const b = req.body ?? {};
+      const work = b.work;
+      if (!work?.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
+      const targetSec = parseTarget(b.targetSec ?? 60);
+      const style = parseStyle(b.style);
+      const clips = (b.clips ?? []).map((c) => ({ libraryId: String(c.libraryId), start: Number(c.start), end: Number(c.end) }));
+      const items = await library.listLibrary();
+      const invalid = validateClips(clips, items, targetSec);
       if (invalid) throw new HttpError(400, invalid);
-      const need = Math.ceil(targetSec * 0.8);
-      if (meta.duration < need) {
-        throw new HttpError(
-          400,
-          `클립(${Math.round(meta.duration)}초)이 목표 길이(${targetLabel(targetSec)})보다 너무 짧아요. ${need}초 이상 녹화하거나 더 짧은 길이를 골라 주세요`,
-        );
-      }
-      const project = await store.createProject({ file: upload, prompt: (fields.prompt ?? '').trim(), work, targetSec });
+      const sources = [...new Map(
+        clips.map((c) => items.find((i) => i.id === c.libraryId)?.attribution).filter((a): a is library.Attribution => !!a).map((a) => [a.sourceUrl, a]),
+      ).values()];
+      const project = await store.createProject({ clips, prompt: (b.prompt ?? '').trim(), work: { ...work, title: work.title.trim() }, targetSec, style, sources });
       void runPipeline(project.id);
       return reply.status(201).send(project);
-    } finally {
-      await rm(tmp, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   app.get('/api/projects', async () => store.listProjects());
 

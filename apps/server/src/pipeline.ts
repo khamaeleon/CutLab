@@ -1,5 +1,8 @@
 import { analyze } from './ai/analyze';
 import { generateMetadata } from './ai/metadata';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { assemble } from './media/assemble';
 import { preprocess } from './media/preprocess';
 import * as store from './store';
 import { transcribe } from './stt/transcribe';
@@ -19,6 +22,10 @@ export async function runPipeline(id: string, voice: VoiceProvider): Promise<voi
     }
   };
   try {
+    const p = await store.getProject(id);
+    if (p.clips?.length && !existsSync(join(store.projectDir(id), p.sourceFile))) {
+      await step('preprocessing', '클립 이어붙이기', () => assemble(id));
+    }
     if (!(await store.loadJson(id, 'preprocess.json'))) await step('preprocessing', '전처리', () => preprocess(id));
     if (!(await store.loadJson(id, 'utterances.json'))) await step('transcribing', '대사 인식', () => transcribe(id));
     if (!(await store.loadTimeline(id))) await step('analyzing', '장면 분석', () => analyze(id));
