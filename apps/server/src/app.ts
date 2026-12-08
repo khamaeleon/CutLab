@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import multipart from '@fastify/multipart';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import { validateClip } from './media/preprocess';
 import { runPipeline as realPipeline } from './pipeline';
 import { render as realRender } from './render/render';
 import * as store from './store';
+import * as library from './library';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import type { VoiceProvider } from './tts/types';
@@ -33,6 +34,41 @@ const MIME: Record<string, string> = {
 class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
+  }
+}
+
+/** 저장소 폴더 안의 파일만 Range 지원으로 보낸다. */
+function serveFile(reply: FastifyReply, root: string, rel: string, range?: string) {
+  const file = normalize(join(root, rel));
+  if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
+    return reply.status(404).send({ message: '파일이 없어요' });
+  }
+  const size = statSync(file).size;
+  reply.header('Accept-Ranges', 'bytes').type(MIME[extname(file)] ?? 'application/octet-stream');
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
+  if (m) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end || start >= size) return reply.status(416).header('Content-Range', `bytes */${size}`).send();
+    reply.status(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1);
+    return reply.send(createReadStream(file, { start, end }));
+  }
+  reply.header('Content-Length', size);
+  return reply.send(createReadStream(file));
+}
+
+/** ffprobe로 읽어 보고, 못 읽으면 원인을 담은 오류를 던진다. */
+async function probeOrThrow(file: string, log: { warn: (o: object, m: string) => void }) {
+  try {
+    return await probe(file);
+  } catch (e) {
+    const err = e as { code?: string; stderr?: string; message: string };
+    if (err.code === 'ENOENT') {
+      throw new HttpError(500, 'ffmpeg(ffprobe)를 찾을 수 없어요. 터미널에서 brew install ffmpeg 를 실행한 뒤 서버를 다시 켜 주세요');
+    }
+    const detail = (err.stderr || err.message).trim().split('\n').filter(Boolean).pop() ?? '알 수 없는 오류';
+    log.warn({ err: detail, file }, 'ffprobe failed');
+    throw new HttpError(400, `영상 파일을 읽지 못했어요: ${detail}`);
   }
 }
 
@@ -113,18 +149,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       if (!work.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
       if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
       const targetSec = parseTarget(fields.targetSec ?? '60');
-      let meta;
-      try {
-        meta = await probe(upload);
-      } catch (e) {
-        const err = e as { code?: string; stderr?: string; message: string };
-        if (err.code === 'ENOENT') {
-          throw new HttpError(500, 'ffmpeg(ffprobe)를 찾을 수 없어요. 터미널에서 brew install ffmpeg 를 실행한 뒤 서버를 다시 켜 주세요');
-        }
-        const detail = (err.stderr || err.message).trim().split('\n').filter(Boolean).pop() ?? '알 수 없는 오류';
-        req.log.warn({ err: detail, file: upload }, 'ffprobe failed');
-        throw new HttpError(400, `영상 파일을 읽지 못했어요: ${detail}`);
-      }
+      const meta = await probeOrThrow(upload, req.log);
       const invalid = validateClip(meta);
       if (invalid) throw new HttpError(400, invalid);
       const need = Math.ceil(targetSec * 0.8);
@@ -215,25 +240,49 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
-    const id = req.params.id;
-    await ensure(id);
-    const root = store.projectDir(id);
-    const file = normalize(join(root, req.params['*']));
-    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
-      return reply.status(404).send({ message: '파일이 없어요' });
+    await ensure(req.params.id);
+    return serveFile(reply, store.projectDir(req.params.id), req.params['*'], req.headers.range);
+  });
+
+  // ── 소스 라이브러리 ──
+  const ensureItem = async (id: string) => {
+    try {
+      return await library.getItem(id);
+    } catch {
+      throw new HttpError(404, '라이브러리 항목을 찾을 수 없어요');
     }
-    const size = statSync(file).size;
-    reply.header('Accept-Ranges', 'bytes').type(MIME[extname(file)] ?? 'application/octet-stream');
-    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-    if (m) {
-      const start = m[1] ? Number(m[1]) : size - Number(m[2]);
-      const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-      if (start > end || start >= size) return reply.status(416).header('Content-Range', `bytes */${size}`).send();
-      reply.status(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1);
-      return reply.send(createReadStream(file, { start, end }));
+  };
+
+  app.post('/api/library', async (req, reply) => {
+    const tmp = await mkdtemp(join(tmpdir(), 'cutlab-lib-'));
+    try {
+      let upload: string | null = null;
+      let name = '';
+      for await (const part of req.parts()) {
+        if (part.type === 'file') {
+          name = part.filename;
+          upload = join(tmp, `upload${extname(part.filename).toLowerCase() || '.mp4'}`);
+          await streamPipeline(part.file, createWriteStream(upload));
+        }
+      }
+      if (!upload) throw new HttpError(400, '클립 파일을 올려 주세요');
+      await probeOrThrow(upload, req.log);
+      return reply.status(201).send(await library.addUpload(upload, name));
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
     }
-    reply.header('Content-Length', size);
-    return reply.send(createReadStream(file));
+  });
+
+  app.get('/api/library', async () => library.listLibrary());
+  app.get<{ Params: { id: string } }>('/api/library/:id', async (req) => ensureItem(req.params.id));
+  app.delete<{ Params: { id: string } }>('/api/library/:id', async (req) => {
+    await ensureItem(req.params.id);
+    await library.deleteItem(req.params.id);
+    return { ok: true };
+  });
+  app.get<{ Params: { id: string; '*': string } }>('/api/library/:id/files/*', async (req, reply) => {
+    await ensureItem(req.params.id);
+    return serveFile(reply, library.libraryDir(req.params.id), req.params['*'], req.headers.range);
   });
 
   return app;
