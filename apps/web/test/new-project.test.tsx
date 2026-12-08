@@ -95,6 +95,17 @@ describe('NewProject', () => {
     });
   });
 
+  it('offers to re-download a failed import', async () => {
+    handler = ((prev) => (c: Call) => {
+      if (c.url === '/api/library') return [lib({ status: 'error', error: '가져오기 실패: boom', origin: { source: 'archive', id: 'c' } })];
+      if (c.url === '/api/library/L1/reimport') return lib({ id: 'L9', status: 'downloading' });
+      return prev(c);
+    })(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 받기' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/library/L1/reimport' && c.method === 'POST')).toBe(true));
+  });
+
   it('requires a work title', async () => {
     handler = ((prev) => (c: Call) => (c.url === '/api/library' ? [lib({ attribution: undefined, kind: 'upload', title: '내 클립', duration: 120 })] : prev(c)))(handler);
     render(<NewProject onCreated={() => undefined} />);

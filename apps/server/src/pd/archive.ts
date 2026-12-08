@@ -41,14 +41,19 @@ export async function searchArchive(q: string, fetchImpl: typeof fetch = fetch):
 
 export type ArchiveFile = { name: string; format?: string; height?: string; size?: string; length?: string };
 
-/** 720p 이하 H.264/MPEG4 중 가장 큰 파일. 없으면 가장 작은 영상 파일. */
+const MAX_BYTES = 1.5e9;
+
+/** 720p 이하·1.5GB 이하 H.264 파생본 중 가장 큰 것. 없으면 1.5GB 이하 영상 중 가장 작은 것, 그것도 없으면 가장 작은 영상. */
 export function pickArchiveFile(files: ArchiveFile[]): ArchiveFile | undefined {
   const video = files.filter((f) => /\.(mp4|m4v|ogv|webm|mpeg|mpg|avi|mov|mkv)$/i.test(f.name));
+  const size = (f: ArchiveFile) => Number(f.size ?? 0) || Infinity;
+  const h = (f: ArchiveFile) => Number(f.height ?? 0);
   const good = video
-    .filter((f) => /h\.?264|mpeg4/i.test(f.format ?? '') && Number(f.height ?? 0) <= 720)
-    .sort((a, b) => Number(b.height ?? 0) - Number(a.height ?? 0) || Number(b.size ?? 0) - Number(a.size ?? 0));
+    .filter((f) => /h\.?264/i.test(f.format ?? '') && h(f) > 0 && h(f) <= 720 && size(f) <= MAX_BYTES)
+    .sort((x, y) => h(y) - h(x) || size(y) - size(x));
   if (good.length) return good[0];
-  return video.sort((a, b) => Number(a.size ?? 0) - Number(b.size ?? 0))[0];
+  const bySize = [...video].sort((x, y) => size(x) - size(y));
+  return bySize.find((f) => size(f) <= MAX_BYTES) ?? bySize[0];
 }
 
 export async function archiveItem(id: string, fetchImpl: typeof fetch = fetch) {

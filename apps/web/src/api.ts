@@ -18,6 +18,7 @@ export type Project = {
   targetSec?: number;
   style?: Style;
   clips?: Clip[];
+  sources?: Attribution[];
 };
 
 export type Clip = { libraryId: string; start: number; end: number };
@@ -37,6 +38,7 @@ export type LibraryItem = {
   progress?: number;
   error?: string;
   attribution?: Attribution;
+  origin?: { source: 'archive' | 'commons'; id: string };
 };
 
 export type PdResult = { source: 'archive' | 'commons'; id: string; title: string; year?: string; creator?: string; license: string; thumb?: string; duration?: number; sourceUrl: string };
@@ -90,6 +92,7 @@ export const api = {
     form.append('file', file);
     return call<LibraryItem>('/api/library', { method: 'POST', body: form });
   },
+  reimport: (id: string) => call<LibraryItem>(`/api/library/${id}/reimport`, json('POST')),
   deleteFromLibrary: (id: string) => call<{ ok: true }>(`/api/library/${id}`, json('DELETE')),
   pdSearch: (source: 'archive' | 'commons', q: string) =>
     call<{ englishQuery: string; results: PdResult[] }>(`/api/pd/search?source=${source}&q=${encodeURIComponent(q)}`),

@@ -283,7 +283,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
           ) : null}
         </div>
 
-        <MetadataPanel metadata={detail.metadata} />
+        <MetadataPanel metadata={detail.metadata} sources={p.sources} />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { execa } from 'execa';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { targetLabel } from '@cutlab/core';
 import * as library from '../library';
@@ -48,17 +48,25 @@ export async function assemble(id: string): Promise<string> {
     const meta = await probe(src);
     const out = join(parts, `part${i}.mp4`);
     const vf = 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30';
-    const args = ['-v', 'error', '-y', '-ss', String(c.start), '-to', String(c.end), '-i', src];
+    const dur = c.end - c.start;
+    const args = ['-v', 'error', '-y', '-ss', String(c.start), '-i', src];
     if (!meta.hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
     args.push('-vf', vf, '-map', '0:v:0', '-map', meta.hasAudio ? '0:a:0' : '1:a:0');
-    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k', '-shortest', out);
+    // 소리가 영상보다 짧아도 영상 길이를 지키도록 소리를 무음으로 채우고, 길이는 -t로 정한다.
+    if (meta.hasAudio) args.push('-af', 'apad');
+    args.push('-t', String(dur));
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k', out);
     await execa('ffmpeg', args);
+    const got = (await probe(out)).duration;
+    if (!(got >= dur * 0.9)) throw new Error(`클립 구간을 자르지 못했어요 (${it.title} ${c.start}~${c.end}초, ${got.toFixed(1)}초만 나옴)`);
     list.push(`file '${out.replace(/'/g, "'\\''")}'`);
   }
   const listFile = join(parts, 'list.txt');
   await writeFile(listFile, list.join('\n'));
   const source = join(dir, 'source.mp4');
-  await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', source]);
+  const tmp = join(dir, 'source.tmp.mp4');
+  await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', tmp]);
+  await rename(tmp, source); // 중간에 꺼져도 반쯤 만든 파일을 완성본으로 착각하지 않게
   await rm(parts, { recursive: true, force: true });
   return source;
 }

@@ -44,9 +44,24 @@ const LibraryList: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryItem) => 
                 {it.status === 'error' ? <span className="error small"> · {it.error}</span> : null}
               </div>
               <div className="row-actions">
-                <button type="button" onClick={() => onUse(it)} disabled={!usable}>
-                  + 사용
-                </button>
+                {it.status === 'error' && it.origin ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await api.reimport(it.id);
+                      } finally {
+                        onChanged();
+                      }
+                    }}
+                  >
+                    다시 받기
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => onUse(it)} disabled={!usable}>
+                    + 사용
+                  </button>
+                )}
                 <button
                   type="button"
                   className="ghost"

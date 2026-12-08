@@ -21,7 +21,7 @@ import * as store from './store';
 import * as library from './library';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
-import { startImport } from './pd/importer';
+import { abortImport, reimport, startImport } from './pd/importer';
 import { toEnglishQuery } from './pd/translate';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
@@ -342,8 +342,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Params: { id: string } }>('/api/library/:id', async (req) => ensureItem(req.params.id));
   app.delete<{ Params: { id: string } }>('/api/library/:id', async (req) => {
     await ensureItem(req.params.id);
+    abortImport(req.params.id);
     await library.deleteItem(req.params.id);
     return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/library/:id/reimport', async (req, reply) => {
+    await ensureItem(req.params.id);
+    try {
+      return reply.status(202).send(await reimport(req.params.id, { fetch: fetchImpl }));
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
   });
   app.get<{ Params: { id: string; '*': string } }>('/api/library/:id/files/*', async (req, reply) => {
     await ensureItem(req.params.id);

@@ -31,6 +31,8 @@ export type LibraryItem = {
   progress?: number;
   error?: string;
   attribution?: Attribution;
+  /** 퍼블릭 도메인 가져오기 출처(다시 받기용) */
+  origin?: { source: 'archive' | 'commons'; id: string };
 };
 
 const root = () => join(loadConfig().home, 'library');
@@ -48,8 +50,10 @@ async function write(item: LibraryItem) {
 export async function getItem(id: string): Promise<LibraryItem> {
   return JSON.parse(await readFile(join(libraryDir(id), 'item.json'), 'utf8'));
 }
-export function updateItem(id: string, patch: Partial<LibraryItem>): Promise<LibraryItem> {
+/** 항목이 이미 지워졌으면 아무것도 하지 않고 null을 돌려준다(백그라운드 작업 보호). */
+export function updateItem(id: string, patch: Partial<LibraryItem>): Promise<LibraryItem | null> {
   const next = (locks.get(id) ?? Promise.resolve()).then(async () => {
+    if (!existsSync(join(libraryDir(id), 'item.json'))) return null;
     const it = { ...(await getItem(id)), ...patch };
     await write(it);
     return it;
@@ -88,7 +92,7 @@ async function makePreview(id: string, src: string) {
 }
 
 /** 원본 파일이 자리에 있는 항목을 마무리: 길이 측정 → 미리보기 → ready. 실패하면 error. */
-export async function finalize(id: string, fileName: string): Promise<LibraryItem> {
+export async function finalize(id: string, fileName: string): Promise<LibraryItem | null> {
   try {
     await updateItem(id, { status: 'processing', file: fileName, progress: undefined });
     const src = join(libraryDir(id), fileName);
@@ -97,7 +101,7 @@ export async function finalize(id: string, fileName: string): Promise<LibraryIte
     await makePreview(id, src);
     return await updateItem(id, { status: 'ready' });
   } catch (e) {
-    return updateItem(id, { status: 'error', error: `영상 처리 실패: ${(e as Error).message.split('\n').pop()}` });
+    return updateItem(id, { status: 'error', error: `영상 처리 실패: ${(e as Error).message.split('\n').pop()}` }).catch(() => null);
   }
 }
 
@@ -108,12 +112,28 @@ export async function addUpload(tmpFile: string, originalName: string): Promise<
   const fileName = `source${extname(originalName).toLowerCase() || '.mp4'}`;
   await copyFile(tmpFile, join(libraryDir(item.id), fileName));
   const meta = await probe(join(libraryDir(item.id), fileName));
-  const it = await updateItem(item.id, { file: fileName, duration: meta.duration, width: meta.width, height: meta.height });
+  const it = (await updateItem(item.id, { file: fileName, duration: meta.duration, width: meta.width, height: meta.height }))!;
   void finalize(item.id, fileName);
   return it;
 }
 
 /** 퍼블릭 도메인 가져오기용 빈 항목(downloading). */
-export function createPending(kind: 'archive' | 'commons', title: string, attribution: Attribution): Promise<LibraryItem> {
-  return create(kind, title, 'downloading', attribution);
+export async function createPending(
+  kind: 'archive' | 'commons', title: string, attribution: Attribution, origin?: LibraryItem['origin'],
+): Promise<LibraryItem> {
+  const it = await create(kind, title, 'downloading', attribution);
+  return origin ? ((await updateItem(it.id, { origin })) as LibraryItem) : it;
+}
+
+/** 서버가 작업 중에 꺼졌던 항목 정리(서버 시작 시): 받던 것은 오류로, 처리 중이던 것은 다시 처리. */
+export async function recoverLibrary(): Promise<void> {
+  for (const it of await listLibrary()) {
+    if (it.status === 'downloading') {
+      for (const f of await readdir(libraryDir(it.id))) if (f.startsWith('download.')) await rm(join(libraryDir(it.id), f), { force: true });
+      await updateItem(it.id, { status: 'error', error: '가져오기가 중단됐어요. 다시 받기를 눌러 주세요' });
+    } else if (it.status === 'processing') {
+      if (it.file && existsSync(join(libraryDir(it.id), it.file))) void finalize(it.id, it.file);
+      else await updateItem(it.id, { status: 'error', error: '처리가 중단됐어요. 다시 올려 주세요' });
+    }
+  }
 }

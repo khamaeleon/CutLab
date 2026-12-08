@@ -119,6 +119,17 @@ describe('Length choice', () => {
   });
 });
 
+describe('Editor sources', () => {
+  it('warns when a public domain source has no creator', async () => {
+    responses.push(() => {
+      const d = detail(timeline());
+      return { ...d, project: { ...d.project, sources: [{ title: 'Old Film', license: 'Public Domain', sourceUrl: 'u', sourceName: 'Internet Archive' }] } };
+    });
+    render(<Editor id="p1" />);
+    expect(await screen.findByText(/원작자\(감독·제작사\)가 비어 있어요/)).toBeTruthy();
+  });
+});
+
 describe('Editor voice', () => {
   it('applies a new voice and emotion', async () => {
     responses.push(() => ({ ...detail(timeline()), voices: undefined }));
