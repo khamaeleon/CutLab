@@ -1,4 +1,4 @@
-import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo } from '@cutlab/core';
+import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style } from '@cutlab/core';
 
 export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
@@ -16,7 +16,32 @@ export type Project = {
   formatReason?: string;
   renderProgress?: number;
   targetSec?: number;
+  style?: Style;
+  clips?: Clip[];
 };
+
+export type Clip = { libraryId: string; start: number; end: number };
+
+export type Attribution = { title: string; creator?: string; year?: string; license: string; licenseUrl?: string; sourceUrl: string; sourceName: string };
+
+export type LibraryItem = {
+  id: string;
+  createdAt: string;
+  kind: 'upload' | 'archive' | 'commons';
+  title: string;
+  file?: string;
+  duration: number;
+  width: number;
+  height: number;
+  status: 'downloading' | 'processing' | 'ready' | 'error';
+  progress?: number;
+  error?: string;
+  attribution?: Attribution;
+};
+
+export type PdResult = { source: 'archive' | 'commons'; id: string; title: string; year?: string; creator?: string; license: string; thumb?: string; duration?: number; sourceUrl: string };
+
+export type VoiceOptions = { voices: Array<{ id: string; label: string }>; emotions: Array<{ id: string; label: string }>; perspectives: Array<{ id: string; label: string }> };
 
 export type Metadata = { title: string; description: string; hashtags: string[] };
 
@@ -58,7 +83,19 @@ const json = (method: string, body?: unknown): RequestInit => ({
 export const api = {
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
-  create: (form: FormData) => call<Project>('/api/projects', { method: 'POST', body: form }),
+  create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
+  library: () => call<LibraryItem[]>('/api/library'),
+  uploadToLibrary: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return call<LibraryItem>('/api/library', { method: 'POST', body: form });
+  },
+  deleteFromLibrary: (id: string) => call<{ ok: true }>(`/api/library/${id}`, json('DELETE')),
+  pdSearch: (source: 'archive' | 'commons', q: string) =>
+    call<{ englishQuery: string; results: PdResult[] }>(`/api/pd/search?source=${source}&q=${encodeURIComponent(q)}`),
+  pdImport: (source: 'archive' | 'commons', id: string) => call<LibraryItem>('/api/pd/import', json('POST', { source, id })),
+  voices: () => call<VoiceOptions>('/api/voices'),
+  updateStyle: (id: string, style: Partial<Style>) => call<Detail>(`/api/projects/${id}/style`, json('PUT', style)),
   saveTimeline: (id: string, t: Timeline) => call<Detail>(`/api/projects/${id}/timeline`, json('PUT', t)),
   confirm: (id: string) => call<Detail>(`/api/projects/${id}/confirm`, json('POST')),
   override: (id: string, rule: GuardrailRule) => call<Detail>(`/api/projects/${id}/override`, json('POST', { rule })),
@@ -68,3 +105,11 @@ export const api = {
 };
 
 export const fileUrl = (id: string, path: string) => `/api/projects/${id}/files/${path}`;
+
+export const libraryFileUrl = (id: string, path: string) => `/api/library/${id}/files/${path}`;
+export const voiceSampleUrl = (voice: string, emotion: string) => `/api/voices/${voice}/sample?emotion=${emotion}`;
+export const mmss = (sec: number) => {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return m ? `${m}분${s ? ` ${s}초` : ''}` : `${s}초`;
+};

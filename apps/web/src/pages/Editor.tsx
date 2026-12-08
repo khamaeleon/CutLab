@@ -7,7 +7,9 @@ import {
 import { Short } from '@cutlab/templates/src/Short';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
-import { api, BUSY, fileUrl, STATUS_LABEL, type Detail } from '../api';
+import { api, BUSY, fileUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
+import { StylePanel } from '../new/StylePanel';
+import { DEFAULT_STYLE, type Style } from '@cutlab/core';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
@@ -19,6 +21,9 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState<number | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceOptions, setVoiceOptions] = useState<VoiceOptions | null>(null);
+  const [voiceStyle, setVoiceStyle] = useState<Style | null>(null);
   const player = useRef<PlayerRef>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -192,6 +197,45 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
             <span>제목 2줄 ([강조])</span>
             <input aria-label="제목 2줄" value={draft.title[1]} onChange={(e) => edit({ title: [draft.title[0], e.target.value] })} />
           </label>
+        </section>
+
+        <section className="card">
+          {!voiceOpen ? (
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={async () => {
+                setVoiceOpen(true);
+                setVoiceStyle(p.style ?? DEFAULT_STYLE);
+                setVoiceOptions(await api.voices().catch(() => null));
+              }}
+            >
+              🎙️ 성우·감정 바꾸기
+            </button>
+          ) : voiceStyle ? (
+            <>
+              <h3>성우·감정</h3>
+              <StylePanel style={voiceStyle} options={voiceOptions} onChange={setVoiceStyle} showGeneration={false} />
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={busy || dirty}
+                  title={dirty ? '먼저 변경 저장을 눌러 주세요' : undefined}
+                  onClick={() =>
+                    run(async () => {
+                      const d = await api.updateStyle(id, { voice: voiceStyle.voice ?? null, emotion: voiceStyle.emotion } as Partial<Style>);
+                      setVoiceOpen(false);
+                      return d;
+                    })
+                  }
+                >
+                  성우 적용
+                </button>
+                <span className="muted small">적용하면 내레이션 음성을 새 목소리로 다시 만들어요</span>
+              </div>
+            </>
+          ) : null}
         </section>
 
         <SegmentList

@@ -199,7 +199,10 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.put<{ Params: { id: string }; Body: Partial<Style> }>('/api/projects/:id/style', async (req) => {
     const id = req.params.id;
     const p = await ensureIdle(id);
-    const style = parseStyle({ ...(p.style ?? DEFAULT_STYLE), ...(req.body ?? {}) });
+    const body = { ...(req.body ?? {}) } as Partial<Style> & { voice?: string | null };
+    const merged = { ...(p.style ?? DEFAULT_STYLE), ...body } as Partial<Style> & { voice?: string | null };
+    if (merged.voice === null) delete merged.voice; // 기본(포맷별) 목소리로 되돌리기
+    const style = parseStyle(merged as Partial<Style>);
     await store.updateProject(id, { style });
     const t = await store.loadTimeline(id);
     if (t) {

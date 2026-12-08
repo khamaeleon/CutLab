@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Editor } from './pages/Editor';
 import { Projects } from './pages/Projects';
-import { Upload } from './pages/Upload';
+import { NewProject } from './pages/NewProject';
 import './styles.css';
 
 type Route = { page: 'new' } | { page: 'list' } | { page: 'edit'; id: string };
@@ -32,7 +32,7 @@ const App: React.FC = () => {
         </nav>
       </header>
       <main>
-        {route.page === 'new' && <Upload onCreated={open} />}
+        {route.page === 'new' && <NewProject onCreated={open} />}
         {route.page === 'list' && <Projects onOpen={open} />}
         {route.page === 'edit' && <Editor key={route.id} id={route.id} />}
       </main>

@@ -34,10 +34,18 @@ async function waitFor(id: string, done: string[]) {
 }
 
 const form = new FormData();
-form.append('prompt', prompt);
-form.append('work', JSON.stringify({ title }));
 form.append('file', new Blob([await readFile(clip)]), basename(clip));
-const project = await call('/api/projects', { method: 'POST', body: form });
+let item = await call('/api/library', { method: 'POST', body: form });
+while (item.status === 'processing') {
+  await sleep(1000);
+  item = await call(`/api/library/${item.id}`);
+}
+if (item.status !== 'ready') throw new Error(item.error ?? '라이브러리 처리 실패');
+const project = await call('/api/projects', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ clips: [{ libraryId: item.id, start: 0, end: Math.min(item.duration, 600) }], work: { title }, prompt, targetSec: 60 }),
+});
 console.log('프로젝트:', project.id);
 
 let d = await waitFor(project.id, ['draft']);

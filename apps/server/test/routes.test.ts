@@ -207,6 +207,12 @@ describe('style and voices', () => {
     expect(calls).toBe(1);
   });
 
+  it('resets to the default voice with voice: null', async () => {
+    await store.updateProject(id, { style: { perspective: 'auto', narrationShare: 'auto', voice: 'coral', emotion: 'auto' } });
+    await app().inject({ method: 'PUT', url: `/api/projects/${id}/style`, payload: { voice: null, emotion: 'auto' } });
+    expect((await store.getProject(id)).style?.voice).toBeUndefined();
+  });
+
   it('lists voices and emotions', async () => {
     const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
     expect(res.voices).toHaveLength(13);

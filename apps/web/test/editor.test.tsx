@@ -8,7 +8,6 @@ import type { Timeline } from '@cutlab/core';
 vi.mock('@remotion/player', () => ({ Player: () => <div data-testid="player" /> }));
 
 import { Editor } from '../src/pages/Editor';
-import { Upload } from '../src/pages/Upload';
 
 const timeline = (extra: Partial<Timeline> = {}): Timeline => ({
   version: 2,
@@ -105,21 +104,6 @@ describe('Editor recovery', () => {
 });
 
 describe('Length choice', () => {
-  it('sends the chosen length on upload', async () => {
-    responses.push((_url, init) => {
-      expect((init!.body as FormData).get('targetSec')).toBe('180');
-      return { id: 'new' };
-    });
-    const created: string[] = [];
-    render(<Upload onCreated={(id) => created.push(id)} />);
-    fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '작품' } });
-    fireEvent.change(screen.getByLabelText('프롬프트 (선택)'), { target: { value: '해설' } });
-    fireEvent.click(screen.getByRole('radio', { name: '3분' }));
-    fireEvent.change(screen.getByLabelText('클립 파일'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
-    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
-    await waitFor(() => expect(created).toEqual(['new']));
-  });
-
   it('regenerates the draft at another length from the editor', async () => {
     responses.push(() => detail(timeline({ targetSec: 60 })));
     responses.push((url, init) => {
@@ -135,25 +119,21 @@ describe('Length choice', () => {
   });
 });
 
-describe('Upload', () => {
-  it('sends without a prompt', async () => {
-    responses.push((_url, init) => {
-      expect((init!.body as FormData).get('prompt')).toBe('');
-      return { id: 'new' };
+describe('Editor voice', () => {
+  it('applies a new voice and emotion', async () => {
+    responses.push(() => ({ ...detail(timeline()), voices: undefined }));
+    responses.push(() => ({ voices: [{ id: 'onyx', label: 'Onyx' }, { id: 'coral', label: 'Coral' }], emotions: [{ id: 'auto', label: '자동' }, { id: 'warm', label: '따뜻' }], perspectives: [] }));
+    responses.push((url, init) => {
+      expect(url).toBe('/api/projects/p1/style');
+      expect(JSON.parse(String(init!.body))).toEqual({ voice: 'coral', emotion: 'warm' });
+      // 기본 목소리로 되돌릴 때는 voice: null을 보낸다
+      return detail(timeline());
     });
-    const created: string[] = [];
-    render(<Upload onCreated={(id) => created.push(id)} />);
-    fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '작품' } });
-    fireEvent.change(screen.getByLabelText('클립 파일'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
-    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
-    await waitFor(() => expect(created).toEqual(['new']));
-  });
-
-  it('requires a work title before sending', async () => {
-    render(<Upload onCreated={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('프롬프트 (선택)'), { target: { value: '해설' } });
-    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
-    expect(await screen.findByText('작품명을 입력해 주세요')).toBeTruthy();
-    expect(fetch).not.toHaveBeenCalled();
+    render(<Editor id="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: '🎙️ 성우·감정 바꾸기' }));
+    fireEvent.change(await screen.findByLabelText('성우'), { target: { value: 'coral' } });
+    fireEvent.change(screen.getByLabelText('감정'), { target: { value: 'warm' } });
+    fireEvent.click(screen.getByRole('button', { name: '성우 적용' }));
+    await waitFor(() => expect(responses).toHaveLength(0));
   });
 });
