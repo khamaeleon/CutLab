@@ -71,8 +71,8 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
   );
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // 입력칸에서 Enter를 눌러도 만들기가 시작되지 않도록, 버튼 클릭으로만 시작한다.
+  const submit = async () => {
     if (problem) return setError(problem);
     if (!f.title.trim()) return setError('작품명을 입력해 주세요');
     const work: WorkInfo = {
@@ -107,7 +107,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
   );
 
   return (
-    <form className="new-project" onSubmit={submit}>
+    <form className="new-project" onSubmit={(e) => e.preventDefault()}>
       <SourcePicker items={items} onUse={use} onChanged={refresh} />
 
       <section className="card">
@@ -147,7 +147,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
           예상 비용 약 {cost.krw.toLocaleString()}원 <span className="muted small">(실제 사용량으로 기록돼요)</span>
         </p>
         {error ? <p className="error">{error}</p> : null}
-        <button className="primary" type="submit" disabled={busy || !!problem}>
+        <button className="primary" type="button" onClick={() => void submit()} disabled={busy || !!problem}>
           {busy ? '시작하는 중…' : '초안 만들기'}
         </button>
       </section>

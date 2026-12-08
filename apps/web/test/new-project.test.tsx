@@ -57,6 +57,23 @@ describe('NewProject', () => {
     expect((screen.getByRole('button', { name: '초안 만들기' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('does not nest forms (the browser would submit the outer form on Enter)', async () => {
+    const { container } = render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /퍼블릭 도메인/ }));
+    expect(container.querySelectorAll('form form').length).toBe(0);
+  });
+
+  it('searches when Enter is pressed in the search box', async () => {
+    handler = ((prev) => (c: Call) =>
+      c.url.startsWith('/api/pd/search') ? { englishQuery: 'chaplin', results: [{ source: 'archive', id: 'c1', title: 'Chaplin Short', license: 'Public Domain', sourceUrl: 'u' }] } : prev(c))(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /퍼블릭 도메인/ }));
+    const box = screen.getByLabelText('영화 검색');
+    fireEvent.change(box, { target: { value: '채플린' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByText('Chaplin Short')).toBeTruthy();
+  });
+
   it('searches public domain films and starts an import', async () => {
     handler = ((prev) => (c: Call) => {
       if (c.url.startsWith('/api/pd/search')) return { englishQuery: 'chaplin', results: [{ source: 'archive', id: 'c1', title: 'Chaplin Short', year: '1915', license: 'Public Domain', sourceUrl: 'https://archive.org/details/c1' }] };
@@ -104,6 +121,16 @@ describe('NewProject', () => {
     render(<NewProject onCreated={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: '다시 받기' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/library/L1/reimport' && c.method === 'POST')).toBe(true));
+  });
+
+  it('does not start a project when Enter is pressed in a text field', async () => {
+    handler = ((prev) => (c: Call) => (c.url === '/api/projects' ? { id: 'P1' } : prev(c)))(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    const title = screen.getByLabelText('작품명 *');
+    fireEvent.keyDown(title, { key: 'Enter' });
+    fireEvent.submit(title.closest('form')!, {});
+    expect(calls.some((c) => c.url === '/api/projects')).toBe(false);
   });
 
   it('requires a work title', async () => {

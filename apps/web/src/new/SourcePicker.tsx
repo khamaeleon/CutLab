@@ -89,9 +89,8 @@ const PdSearch: React.FC<{ onImported: () => void }> = ({ onImported }) => {
   const [english, setEnglish] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const search = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!q.trim()) return;
+  const search = async () => {
+    if (!q.trim() || busy) return;
     setBusy(true);
     setMsg('');
     try {
@@ -110,10 +109,22 @@ const PdSearch: React.FC<{ onImported: () => void }> = ({ onImported }) => {
         <button type="button" className={source === 'archive' ? 'on' : ''} onClick={() => setSource('archive')}>🏛️ 인터넷 아카이브</button>
         <button type="button" className={source === 'commons' ? 'on' : ''} onClick={() => setSource('commons')}>🌐 위키미디어 공용</button>
       </div>
-      <form className="search" onSubmit={search}>
-        <input aria-label="영화 검색" value={q} onChange={(e) => setQ(e.target.value)} placeholder="영화 제목·인물·장르 (한글도 돼요 · 예: 찰리 채플린, 셜록 홈즈)" />
-        <button type="submit" disabled={busy}>{busy ? '찾는 중…' : '검색'}</button>
-      </form>
+      {/* 바깥 「새로 만들기」 양식 안에 있으므로 form을 쓰지 않는다(중첩 form은 Enter 시 바깥 양식이 제출됨). */}
+      <div className="search">
+        <input
+          aria-label="영화 검색"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void search();
+            }
+          }}
+          placeholder="영화 제목·인물·장르 (한글도 돼요 · 예: 찰리 채플린, 셜록 홈즈)"
+        />
+        <button type="button" onClick={() => void search()} disabled={busy}>{busy ? '찾는 중…' : '검색'}</button>
+      </div>
       <p className="muted small">
         퍼블릭 도메인·CC0·CC BY·CC BY-SA 영화만 보여요. 가져오면 출처가 설명란에 자동으로 붙어요. 위키미디어는 올린 사람이 적은 라이선스라, 완성본은 먼저 비공개로 올려 저작권 표시가 뜨는지 확인해 주세요.
       </p>
