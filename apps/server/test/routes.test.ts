@@ -6,7 +6,7 @@ import type { Timeline } from '@cutlab/core';
 import { buildApp } from '../src/app';
 import * as store from '../src/store';
 import * as library from '../src/library';
-import { buildDescription } from '../src/ai/metadata';
+import { AI_DISCLOSURE, buildDescription } from '../src/ai/metadata';
 import { useTempHome, work } from './helpers';
 import { makeLetterboxClip } from '../../../packages/templates/test/fixtures';
 
@@ -180,6 +180,50 @@ describe('REST API', () => {
   });
 });
 
+describe('style and voices', () => {
+  let id = '';
+  let calls = 0;
+  const app = () =>
+    buildApp({
+      runPipeline: async () => undefined,
+      voice: { synthesize: async (_t, o) => (calls++, writeFileSync(o.outFile, 'x'), { durationMs: 1000 }) },
+      render: async () => '',
+    });
+  beforeEach(async () => {
+    useTempHome();
+    calls = 0;
+    const src = join(tmpdir(), 'c.mov');
+    writeFileSync(src, 'x');
+    id = (await store.createProject({ file: src, prompt: 'x', work })).id;
+    await store.saveTimeline(id, { ...tl(), confirmed: true });
+    await store.updateProject(id, { status: 'draft' });
+  });
+
+  it('saves a new voice and re-voices the narration', async () => {
+    const res = await app().inject({ method: 'PUT', url: `/api/projects/${id}/style`, payload: { voice: 'coral', emotion: 'calm' } });
+    expect(res.statusCode).toBe(200);
+    expect((await store.getProject(id)).style).toMatchObject({ voice: 'coral', emotion: 'calm' });
+    expect(res.json().timeline.confirmed).toBe(false);
+    expect(calls).toBe(1);
+  });
+
+  it('lists voices and emotions', async () => {
+    const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
+    expect(res.voices).toHaveLength(13);
+    expect(res.emotions.map((e: any) => e.id)).toContain('warm');
+  });
+
+  it('caches voice samples', async () => {
+    const a = app();
+    const r1 = await a.inject({ method: 'GET', url: '/api/voices/nova/sample?emotion=warm' });
+    const r2 = await a.inject({ method: 'GET', url: '/api/voices/nova/sample?emotion=warm' });
+    expect(r1.statusCode).toBe(200);
+    expect(r2.statusCode).toBe(200);
+    expect(calls).toBe(1);
+    expect((await a.inject({ method: 'GET', url: '/api/voices/robot/sample' })).statusCode).toBe(400);
+  });
+});
+
 describe('buildDescription', () => {
   it('omits lines for missing fields in movie-message', () => {
     const d = buildDescription('movie-message', { title: '네버랜드를 찾아서', year: '2004', cast: ['조니 뎁'] }, '극작가가 소년을 만난다.');
@@ -189,6 +233,20 @@ describe('buildDescription', () => {
     expect(d).not.toContain('시청가능플랫폼');
     expect(d).toContain('극작가가 소년을 만난다.');
   });
+  it('appends public domain sources and the AI disclosure last', () => {
+    const d = buildDescription('movie-message', { title: '찰리 채플린' }, '요약', [
+      { title: 'Chaplin Fest', year: '1938', creator: 'Charlie Chaplin', license: 'Public Domain', sourceUrl: 'https://archive.org/details/c', sourceName: 'Internet Archive' },
+    ]);
+    expect(d).toContain('원본 영화: Chaplin Fest (1938) · Charlie Chaplin');
+    expect(d).toContain('출처: Internet Archive · https://archive.org/details/c');
+    expect(d).toContain('라이선스: Public Domain');
+    expect(d.trim().split('\n').at(-1)).toBe(AI_DISCLOSURE);
+  });
+
+  it('always ends with the AI disclosure', () => {
+    expect(buildDescription('story-recap', { title: 'W' }, '요약').trim().split('\n').at(-1)).toBe(AI_DISCLOSURE);
+  });
+
   it('adds cast hashtags for story-recap', () => {
     const d = buildDescription('story-recap', { title: '메이드 인 코리아', platforms: ['디즈니+'], cast: ['현빈', '정우성'] }, '한 줄');
     expect(d.split('\n')[0]).toBe('메이드 인 코리아');

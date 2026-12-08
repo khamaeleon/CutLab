@@ -63,6 +63,15 @@ describe('analyze', () => {
     expect(JSON.stringify(client.calls[0].input)).toContain('사용자 요청 없음');
   });
 
+  it('adds the chosen perspective and narration share to the prompt', async () => {
+    await store.updateProject(id, { style: { perspective: 'critique', narrationShare: 0.8, emotion: 'auto' } });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    const text = JSON.stringify(client.calls[0].input);
+    expect(text).toContain('해설 시각: 비평');
+    expect(text).toContain('내레이션 목표 비중: 80%');
+  });
+
   it('passes the target length to the prompt and the timeline', async () => {
     await store.updateProject(id, { targetSec: 120 });
     const client = fakeClient([JSON.stringify(good)]);

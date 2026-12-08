@@ -5,10 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, sep } from 'node:path';
+import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  type Emotion,
   type GuardrailRule, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
@@ -24,6 +25,7 @@ import { startImport } from './pd/importer';
 import { toEnglishQuery } from './pd/translate';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
+import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 
 export type AppDeps = {
@@ -192,6 +194,38 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await store.updateProject(id, { targetSec, status: 'analyzing', error: undefined });
     void runPipeline(id);
     return reply.status(202).send({ ok: true });
+  });
+
+  app.put<{ Params: { id: string }; Body: Partial<Style> }>('/api/projects/:id/style', async (req) => {
+    const id = req.params.id;
+    const p = await ensureIdle(id);
+    const style = parseStyle({ ...(p.style ?? DEFAULT_STYLE), ...(req.body ?? {}) });
+    await store.updateProject(id, { style });
+    const t = await store.loadTimeline(id);
+    if (t) {
+      await store.saveTimeline(id, markEdited(t));
+      try {
+        await narrateAll(id, voice);
+      } catch {
+        // 실패 정보는 프로젝트 상태에 남는다.
+      }
+    }
+    return detail(id);
+  });
+
+  app.get('/api/voices', async () => ({
+    voices: VOICES,
+    emotions: Object.entries(EMOTIONS).map(([id, e]) => ({ id, label: e.label })),
+    perspectives: Object.entries(PERSPECTIVES).map(([id, x]) => ({ id, label: x.label })),
+  }));
+
+  app.get<{ Params: { voice: string }; Querystring: { emotion?: string } }>('/api/voices/:voice/sample', async (req, reply) => {
+    const v = req.params.voice;
+    const emotion = (req.query.emotion ?? 'auto') as Emotion;
+    if (!isVoice(v)) throw new HttpError(400, '알 수 없는 성우예요');
+    if (!(emotion in EMOTIONS)) throw new HttpError(400, '알 수 없는 감정이에요');
+    const file = await voiceSample(v, emotion, voice);
+    return serveFile(reply, dirname(file), basename(file), req.headers.range);
   });
 
   app.put<{ Params: { id: string } }>('/api/projects/:id/timeline', async (req) => {

@@ -3,6 +3,23 @@ import { loadConfig } from '../config';
 import { textCost } from '../cost';
 import { openaiClient } from '../stt/transcribe';
 import * as store from '../store';
+import type { Attribution } from '../library';
+
+export const AI_DISCLOSURE = '이 영상은 크리에이터가 직접 기획·구성했으며, 내레이션·자막 일부에 AI 도구를 보조로 사용했습니다.';
+
+function sourcesBlock(sources: Attribution[]): string[] {
+  if (!sources.length) return [];
+  const lines = ['', '──────────'];
+  for (const s of sources) {
+    lines.push(`원본 영화: ${s.title}${s.year ? ` (${s.year})` : ''}${s.creator ? ` · ${s.creator}` : ''}`);
+    lines.push(`출처: ${s.sourceName} · ${s.sourceUrl}`);
+    lines.push(`라이선스: ${s.license}${s.licenseUrl ? ` (${s.licenseUrl})` : ''}`);
+  }
+  lines.push('원본 영상을 편집하고 한국어 해설을 더해 새로 구성했습니다.');
+  if (sources.some((s) => /BY-SA/i.test(s.license))) lines.push('이 영상도 원본과 같은 CC BY-SA 라이선스로 공개합니다.');
+  lines.push('──────────');
+  return lines;
+}
 
 export type Metadata = { title: string; description: string; hashtags: string[] };
 type ResponsesClient = { responses: { create: (args: any) => Promise<{ output_text?: string; usage?: any }> } };
@@ -10,7 +27,7 @@ type ResponsesClient = { responses: { create: (args: any) => Promise<{ output_te
 const tag = (s: string) => `#${s.replace(/\s+/g, '')}`;
 
 /** 참고 채널 설명란 형식. 입력이 없는 줄은 뺀다. */
-export function buildDescription(format: FormatId, w: WorkInfo, summary: string): string {
+export function buildDescription(format: FormatId, w: WorkInfo, summary: string, sources: Attribution[] = []): string {
   const cast = w.cast?.filter(Boolean) ?? [];
   if (format === 'story-recap') {
     return [
@@ -20,6 +37,9 @@ export function buildDescription(format: FormatId, w: WorkInfo, summary: string)
       summary,
       cast.length ? '' : null,
       cast.length ? cast.map(tag).join(' ') : null,
+      ...sourcesBlock(sources),
+      '',
+      AI_DISCLOSURE,
     ]
       .filter((l) => l !== null)
       .join('\n');
@@ -32,6 +52,9 @@ export function buildDescription(format: FormatId, w: WorkInfo, summary: string)
     w.platforms?.length ? `시청가능플랫폼: ${w.platforms.join(', ')}` : null,
     '',
     summary,
+    ...sourcesBlock(sources),
+    '',
+    AI_DISCLOSURE,
   ]
     .filter((l) => l !== null)
     .join('\n');
@@ -73,7 +96,7 @@ export async function generateMetadata(id: string, deps: { client?: ResponsesCli
   }
   const m: Metadata = {
     title: t.title.join(' ').replace(/[\[\]]/g, ''),
-    description: buildDescription(t.format, p.work, summary),
+    description: buildDescription(t.format, p.work, summary, p.sources ?? []),
     hashtags: [...new Set([...hashtags, p.work.title, '쇼츠'].map((h) => h.replace(/^#/, '').replace(/\s+/g, '')))],
   };
   await store.saveJson(id, 'metadata.json', m);

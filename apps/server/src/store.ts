@@ -1,10 +1,11 @@
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
 import type { Attribution } from './library';
 import { loadConfig } from './config';
+import { writeJsonAtomic } from './util/fs';
 
 export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
@@ -66,7 +67,7 @@ export async function createProject(input: CreateInput): Promise<Project> {
     ...(input.clips && { clips: input.clips }),
     ...(input.sources?.length && { sources: input.sources }),
   };
-  await writeFile(join(dir, 'project.json'), JSON.stringify(p, null, 2));
+  await writeJsonAtomic(join(dir, 'project.json'), p);
   return p;
 }
 
@@ -80,7 +81,7 @@ export function updateProject(id: string, patch: Partial<Project>): Promise<Proj
   const prev = locks.get(id) ?? Promise.resolve();
   const next = prev.then(async () => {
     const p = { ...(await getProject(id)), ...patch };
-    await writeFile(join(projectDir(id), 'project.json'), JSON.stringify(p, null, 2));
+    await writeJsonAtomic(join(projectDir(id), 'project.json'), p);
     return p;
   });
   locks.set(id, next.catch(() => undefined));
@@ -92,7 +93,7 @@ export async function addCost(id: string, usd: number): Promise<void> {
   const next = prev.then(async () => {
     const p = await getProject(id);
     p.costUsd = Math.round((p.costUsd + usd) * 1e6) / 1e6;
-    await writeFile(join(projectDir(id), 'project.json'), JSON.stringify(p, null, 2));
+    await writeJsonAtomic(join(projectDir(id), 'project.json'), p);
   });
   locks.set(id, next.catch(() => undefined));
   await next;
@@ -109,7 +110,7 @@ export async function listProjects(): Promise<Project[]> {
 }
 
 export async function saveJson(id: string, name: string, data: unknown): Promise<void> {
-  await writeFile(join(projectDir(id), name), JSON.stringify(data, null, 2));
+  await writeJsonAtomic(join(projectDir(id), name), data);
 }
 export async function loadJson<T = unknown>(id: string, name: string): Promise<T | null> {
   const f = join(projectDir(id), name);

@@ -77,6 +77,23 @@ describe('narrateAll', () => {
     expect(p.error).toContain('s3');
   });
 
+  it('uses the project voice and emotion and re-voices when the voice changes', async () => {
+    const seen: Array<{ voice: string; instructions: string }> = [];
+    const provider: VoiceProvider = {
+      async synthesize(_t, o) {
+        seen.push({ voice: o.voice, instructions: o.instructions });
+        writeFileSync(o.outFile, 'mp3');
+        return { durationMs: 1000 };
+      },
+    };
+    await store.updateProject(id, { style: { perspective: 'auto', narrationShare: 'auto', voice: 'coral', emotion: 'warm' } });
+    await narrateAll(id, provider);
+    expect(seen.every((s) => s.voice === 'coral' && s.instructions.includes('따뜻'))).toBe(true);
+    await store.updateProject(id, { style: { perspective: 'auto', narrationShare: 'auto', voice: 'onyx', emotion: 'warm' } });
+    await narrateAll(id, provider);
+    expect(seen).toHaveLength(6);
+  });
+
   it('records TTS cost by audio minutes', async () => {
     await narrateAll(id, fakeProvider());
     // 3 × 4s = 12s = 0.2min × $0.015

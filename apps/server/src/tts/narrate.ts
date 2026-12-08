@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FORMATS, fitToNarration, type Segment, type Timeline } from '@cutlab/core';
+import { DEFAULT_STYLE, EMOTIONS, FORMATS, fitToNarration, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
@@ -13,8 +13,9 @@ const hash8 = (s: string) => createHash('sha1').update(s).digest('hex').slice(0,
 export async function narrateAll(id: string, provider: VoiceProvider, only?: string[]): Promise<Timeline> {
   await store.updateProject(id, { status: 'voicing', error: undefined });
   const t = (await store.loadTimeline(id))!;
-  const voice = loadConfig().voices[t.format];
-  const instructions = FORMATS[t.format].ttsInstructions;
+  const style = (await store.getProject(id)).style ?? DEFAULT_STYLE;
+  const voice = style.voice ?? loadConfig().voices[t.format];
+  const instructions = [FORMATS[t.format].ttsInstructions, EMOTIONS[style.emotion].instruction].filter(Boolean).join(' ');
   const dir = store.projectDir(id);
   await mkdir(join(dir, 'audio'), { recursive: true });
 

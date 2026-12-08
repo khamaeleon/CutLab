@@ -1,9 +1,10 @@
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { execa } from 'execa';
 import { loadConfig } from './config';
+import { writeJsonAtomic } from './util/fs';
 import { probe } from './media/probe';
 
 export type Attribution = {
@@ -42,7 +43,7 @@ const newId = () => `${Date.now().toString(36)}-${randomBytes(3).toString('hex')
 
 const locks = new Map<string, Promise<unknown>>();
 async function write(item: LibraryItem) {
-  await writeFile(join(libraryDir(item.id), 'item.json'), JSON.stringify(item, null, 2));
+  await writeJsonAtomic(join(libraryDir(item.id), 'item.json'), item);
 }
 export async function getItem(id: string): Promise<LibraryItem> {
   return JSON.parse(await readFile(join(libraryDir(id), 'item.json'), 'utf8'));

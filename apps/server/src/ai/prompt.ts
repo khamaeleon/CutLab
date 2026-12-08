@@ -1,4 +1,4 @@
-import { FORMATS, LIMITS, type FormatId, type Utterance, type WorkInfo } from '@cutlab/core';
+import { FORMATS, LIMITS, PERSPECTIVES, DEFAULT_STYLE, type FormatId, type Style, type Utterance, type WorkInfo } from '@cutlab/core';
 
 const fmt = (n: number) => n.toFixed(1);
 
@@ -38,7 +38,13 @@ export function userPrompt(o: {
   recentFormats: FormatId[];
   recentTitles: string[];
   targetSec: number;
+  style?: Style;
 }): string {
+  const style = o.style ?? DEFAULT_STYLE;
+  const share =
+    style.narrationShare === 'auto'
+      ? '내레이션 목표 비중: 포맷 기본값(위 포맷 설명 참고)'
+      : `내레이션 목표 비중: ${Math.round(style.narrationShare * 100)}% (±2%, 최소 60%)`;
   const w = o.work;
   const chars = (w.characters ?? []).map((c) => `- ${c.name}: ${c.note}`).join('\n') || '(입력 없음)';
   const lines = o.utterances.map((u) => `[${fmt(u.start)}~${fmt(u.end)}] ${u.text}`).join('\n') || '(대사 없음)';
@@ -47,6 +53,10 @@ export function userPrompt(o: {
     FORMATS['story-recap'].promptGuide,
     '',
     FORMATS['movie-message'].promptGuide,
+    '',
+    '## 해설 스타일',
+    PERSPECTIVES[style.perspective].guide,
+    share,
     '',
     `최근 업로드 포맷(최신순): ${o.recentFormats.join(', ') || '없음'} — 같은 포맷이 3편 연속되지 않게 고려하세요.`,
     `최근 제목(최신순):\n${o.recentTitles.map((t) => `- ${t}`).join('\n') || '- 없음'}`,

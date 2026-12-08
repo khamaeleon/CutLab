@@ -23,6 +23,7 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     recentFormats: await store.recentFormats(5, id),
     recentTitles: await store.recentTitles(5, id),
     targetSec: p.targetSec ?? 60,
+    style: p.style,
   });
   const content: any[] = [{ type: 'input_text', text }];
   for (const k of pre.keyframes) {
