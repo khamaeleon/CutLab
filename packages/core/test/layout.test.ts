@@ -25,3 +25,26 @@ describe('text layout', () => {
     expect(() => TimelineSchema.parse({ ...base, layout: { background: 'red; x' } })).toThrow();
   });
 });
+
+describe('video focus', () => {
+  it('centres by default and slides to the chosen side without leaving black edges', async () => {
+    const { coverRect } = await import('../src');
+    // 1920x770 원본을 1080x1240 칸에 채움 → 가로로 많이 남음
+    const c = coverRect(1920, 770, 1080, 1240);
+    expect(c.scale).toBeCloseTo(1240 / 770);
+    expect(c.tx).toBeCloseTo(1080 / 2 - 960 * c.scale);
+    expect(coverRect(1920, 770, 1080, 1240, 0, 0.5).tx).toBe(0);
+    expect(coverRect(1920, 770, 1080, 1240, 1, 0.5).tx).toBeCloseTo(1080 - 1920 * c.scale);
+    expect(coverRect(1920, 770, 1080, 1240, 0.5, 0).ty).toBe(0); // 세로는 남는 게 없어 그대로
+    expect(c.visible).toEqual({ w: expect.any(Number), h: 1 });
+    expect(c.visible.w).toBeCloseTo(1080 / (1920 * c.scale));
+  });
+  it('stores a global focus and a per-segment focus', async () => {
+    const { TimelineSchema } = await import('../src');
+    const base = { version: 2, format: 'story-recap', title: ['a', 'b'], workTitle: 'w', source: { width: 1, height: 1, duration: 9, crop: [0, 0, 1, 1] }, confirmed: false, overrides: [] };
+    const t = TimelineSchema.parse({ ...base, layout: { focusX: 0.3 }, segments: [{ id: 's1', type: 'dialogue', src: [0, 2], effect: { focus: [0.7, 0.4] } }] });
+    expect(t.layout?.focusX).toBe(0.3);
+    expect((t.segments[0] as any).effect.focus).toEqual([0.7, 0.4]);
+    expect(() => TimelineSchema.parse({ ...base, layout: { focusX: 2 }, segments: [] })).toThrow();
+  });
+});

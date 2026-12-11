@@ -217,6 +217,7 @@ describe('NewProject', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: '자막 위치' }), { key: 'ArrowUp', shiftKey: true });
     fireEvent.keyDown(screen.getByRole('slider', { name: '영상 위치' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('radio', { name: '배경색 남색' }));
+    fireEvent.keyDown(screen.getByRole('slider', { name: '영상 포커스' }), { key: 'ArrowLeft' });
     await toStep2();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Chaplin Fest'), { timeout: 5000 });
@@ -224,7 +225,7 @@ describe('NewProject', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
     await waitFor(() => expect(created).toEqual(['P1']));
-    expect(calls.find((c) => c.url === '/api/projects/P1/start')?.body.style.layout).toEqual({ titleDy: 30, subtitleDy: -50, videoDy: 10, background: '#0b1f3a' });
+    expect(calls.find((c) => c.url === '/api/projects/P1/start')?.body.style.layout).toEqual({ titleDy: 30, subtitleDy: -50, videoDy: 10, background: '#0b1f3a', focusX: 0.45 });
   }, 15000);
 
   it('resets text positions to the default', async () => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Audio, Freeze, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, Easing } from 'remotion';
-import { segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
+import { coverRect, segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
 import { fxStyle } from '../fx';
 import { FPS } from '../types';
 
@@ -23,14 +23,16 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
   const frame = useCurrentFrame();
   const cw = t.source.crop[2];
   const ch = t.source.crop[3];
-  const from = coverTransform(cw, ch, W, H);
+  // 구간 포커스 > 전체 포커스 > 가운데
+  const [fx, fy] = seg.effect?.focus ?? [t.layout?.focusX ?? 0.5, t.layout?.focusY ?? 0.5];
+  const from = coverRect(cw, ch, W, H, fx, fy);
   const to = seg.effect?.zoomTo ? coverTransform(cw, ch, W, H, seg.effect.zoomTo) : from;
   const p = interpolate(frame, [0, FPS * 0.5], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.sin),
   });
   const k = { scale: from.scale + (to.scale - from.scale) * p, tx: from.tx + (to.tx - from.tx) * p, ty: from.ty + (to.ty - from.ty) * p };
   const startSec = seg.type === 'freeze' ? seg.src : seg.src[0];
-  const fx = fxStyle(seg.fx, frame / FPS);
+  const fxs = fxStyle(seg.fx, frame / FPS);
   const video = (
     <OffthreadVideo
       src={resolveSrc(videoSrc)}
@@ -45,12 +47,12 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
       <div
         style={{
           position: 'absolute', left: 0, top: 0, width: cw, height: ch, transformOrigin: '0 0',
-          transform: `translate(${W / 2 + fx.x}px, ${H / 2 + fx.y}px) scale(${fx.scale}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
+          transform: `translate(${W / 2 + fxs.x}px, ${H / 2 + fxs.y}px) scale(${fxs.scale}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
         }}
       >
         {seg.type === 'freeze' ? <Freeze frame={0}>{video}</Freeze> : video}
       </div>
-      {fx.flash > 0 ? <div style={{ position: 'absolute', inset: 0, background: '#fff', opacity: fx.flash }} /> : null}
+      {fxs.flash > 0 ? <div style={{ position: 'absolute', inset: 0, background: '#fff', opacity: fxs.flash }} /> : null}
       {audioSrc ? <Audio src={resolveSrc(audioSrc)} /> : null}
     </>
   );

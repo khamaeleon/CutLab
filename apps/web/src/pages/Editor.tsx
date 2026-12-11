@@ -9,12 +9,14 @@ import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
 import { api, BUSY, fileUrl, sfxUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
 import { StylePanel } from '../new/StylePanel';
-import { DEFAULT_STYLE, type Style } from '@cutlab/core';
+import { DEFAULT_STYLE, layoutY, type Layout, type Style } from '@cutlab/core';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
 import { ExtrasPanel } from '../editor/ExtrasPanel';
 import { LayoutMock } from '../new/LayoutMock';
+import { FocusPicker } from '../new/FocusPicker';
+
 import { QaPanel } from '../editor/QaPanel';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
@@ -276,6 +278,11 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
               <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본 위치로</button>
             </div>
           </div>
+          <FocusEditor
+            t={draft}
+            videoSrc={fileUrl(id, 'proxy.mp4')}
+            onChange={edit}
+          />
         </section>
 
         <ExtrasPanel t={draft} onChange={edit} disabled={busy} />
@@ -329,6 +336,63 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
         <TranslatePanel id={id} disabled={busy || dirty} from={p.translatedFrom} />
 
         <MetadataPanel metadata={detail.metadata} sources={p.sources} />
+      </div>
+    </div>
+  );
+};
+
+/** 전체 포커스 + 구간별 포커스(구간 포커스가 있으면 그 구간은 그것을 쓴다). */
+const FocusEditor: React.FC<{ t: Timeline; videoSrc: string; onChange: (patch: Partial<Timeline>) => void }> = ({ t, videoSrc, onChange }) => {
+  const [segId, setSegId] = React.useState('');
+  const [cw, ch] = [t.source.crop[2], t.source.crop[3]];
+  const H = layoutY(t.format, t.layout).videoH;
+  const global: [number, number] = [t.layout?.focusX ?? 0.5, t.layout?.focusY ?? 0.5];
+  const seg = t.segments.find((s) => s.id === segId);
+  const setGlobal = ([x, y]: [number, number]) => {
+    const next: Layout = { ...(t.layout ?? {}), focusX: x, focusY: y };
+    if (x === 0.5) delete next.focusX;
+    if (y === 0.5) delete next.focusY;
+    onChange({ layout: Object.keys(next).length ? next : undefined });
+  };
+  const setSeg = (focus: [number, number] | undefined) =>
+    onChange({
+      segments: t.segments.map((s) => {
+        if (s.id !== segId) return s;
+        const effect = { ...(s.effect ?? {}) };
+        if (focus) effect.focus = focus;
+        else delete effect.focus;
+        const { effect: _e, ...rest } = s;
+        return (Object.keys(effect).length ? { ...rest, effect } : rest) as Segment;
+      }),
+    });
+  const startOf = (s: Segment) => (s.type === 'freeze' ? s.src : s.src[0]);
+  return (
+    <div className="focus-edit">
+      <div>
+        <p className="small"><strong>영상 포커스</strong> <span className="muted">— 영상 전체에 적용</span></p>
+        <FocusPicker label="영상 포커스" src={videoSrc} time={startOf(t.segments[0] ?? ({ type: 'freeze', src: 0 } as Segment))} cw={cw} ch={ch} W={1080} H={H} focus={global} onChange={setGlobal} width={220} />
+      </div>
+      <div>
+        <label className="field">
+          <span>구간별 포커스</span>
+          <select aria-label="포커스 구간" value={segId} onChange={(e) => setSegId(e.target.value)}>
+            <option value="">구간 고르기</option>
+            {t.segments.map((s, i) => (
+              <option key={s.id} value={s.id}>
+                {i + 1}. {s.type === 'dialogue' ? '대사' : s.type === 'freeze' ? '정지' : '내레이션'}
+                {s.effect?.focus ? ' · 포커스 지정' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {seg ? (
+          <>
+            <FocusPicker key={seg.id} label="구간 포커스" src={videoSrc} time={startOf(seg)} cw={cw} ch={ch} W={1080} H={H} focus={seg.effect?.focus ?? global} onChange={setSeg} width={220} />
+            <button type="button" className="ghost" disabled={!seg.effect?.focus} onClick={() => setSeg(undefined)}>전체 포커스 따르기</button>
+          </>
+        ) : (
+          <p className="muted small">인물이 구간마다 다른 쪽에 있으면 구간을 골라 따로 맞춰요.</p>
+        )}
       </div>
     </div>
   );

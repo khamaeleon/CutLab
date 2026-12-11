@@ -79,6 +79,18 @@ describe('Editor rev3 panels', () => {
     expect((screen.getByRole('radio', { name: '배경색 흰색' }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it('sets a focus for one segment that overrides the whole-video focus', async () => {
+    responses.push(() => detail());
+    render(<Editor id="p1" />);
+    fireEvent.change(await screen.findByLabelText('포커스 구간'), { target: { value: 's2' } });
+    const f = screen.getByRole('slider', { name: '구간 포커스' });
+    fireEvent.keyDown(f, { key: 'ArrowRight' });
+    expect(f.getAttribute('aria-valuetext')).toContain('가로 55%');
+    fireEvent.click(screen.getByRole('button', { name: '전체 포커스 따르기' }));
+    expect(screen.getByRole('slider', { name: '구간 포커스' }).getAttribute('aria-valuetext')).toContain('가로 50%');
+    expect((screen.getByRole('button', { name: '변경 저장' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('uploads to YouTube in the next free slot', async () => {
     responses.push(() => detail({ status: 'done' }));
     responses.push(() => ({ configured: true, connected: true }));
