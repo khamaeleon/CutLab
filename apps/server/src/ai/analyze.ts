@@ -93,6 +93,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       confirmed: false,
       overrides: [],
       ...(card && { commentCard: card }),
+      ...(p.style?.layout && { layout: p.style.layout }),
       ...(thumb && { thumbnail: thumb }),
     });
     await store.saveTimeline(id, timeline);

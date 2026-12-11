@@ -117,6 +117,8 @@ describe('prepare and start', () => {
     expect(ok.statusCode).toBe(202);
     expect(runs).toEqual([id]);
     expect((await store.getProject(id)).work.title).toBe('네버랜드');
+    const st = (await store.getProject(id)).style!;
+    expect(st.layout).toBeUndefined();
     expect((await app.inject({ method: 'POST', url: `/api/projects/${id}/start`, payload: { work: { title: 'x' }, targetSec: 60 } })).statusCode).toBe(409);
   });
 
@@ -239,5 +241,19 @@ describe('API key name', () => {
     const app = buildApp({ runPipeline: async () => undefined, render: async () => '', fetch: f });
     expect((await app.inject({ method: 'GET', url: '/api/youtube/search?q=x' })).statusCode).toBe(200);
     delete process.env.YOUTUBE_API_KEY;
+  });
+});
+
+describe('text layout from the wizard', () => {
+  beforeEach(() => useTempHome());
+  it('keeps the chosen text positions and rejects nonsense', async () => {
+    const app = buildApp({ runPipeline: async () => undefined, render: async () => '' });
+    const id = await preparedProject();
+    await store.updateProject(id, { status: 'setup' });
+    const bad = await app.inject({ method: 'POST', url: `/api/projects/${id}/start`, payload: { work: { title: 't' }, targetSec: 60, style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto', layout: { titleDy: 'x' } } } });
+    expect(bad.statusCode).toBe(400);
+    const ok = await app.inject({ method: 'POST', url: `/api/projects/${id}/start`, payload: { work: { title: 't' }, targetSec: 60, style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto', layout: { titleDy: 120, subtitleDy: -60 } } } });
+    expect(ok.statusCode).toBe(202);
+    expect((await store.getProject(id)).style!.layout).toEqual({ titleDy: 120, subtitleDy: -60 });
   });
 });

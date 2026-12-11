@@ -66,6 +66,17 @@ describe('Editor rev3 panels', () => {
     expect((screen.getByRole('button', { name: '변경 저장' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('moves the title in the editor and marks the script changed', async () => {
+    responses.push(() => detail());
+    render(<Editor id="p1" />);
+    const slider = await screen.findByRole('slider', { name: '상단 제목 위치' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('110');
+    fireEvent.keyDown(slider, { key: 'ArrowDown', shiftKey: true });
+    expect(slider.getAttribute('aria-valuenow')).toBe('160');
+    expect((screen.getByRole('button', { name: '변경 저장' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('slider', { name: '하단 제목 위치' })).toBeTruthy();
+  });
+
   it('uploads to YouTube in the next free slot', async () => {
     responses.push(() => detail({ status: 'done' }));
     responses.push(() => ({ configured: true, connected: true }));

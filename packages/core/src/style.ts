@@ -1,6 +1,7 @@
 import { FORMATS } from './formats';
 import type { FormatId } from './timeline';
 import type { Extras } from './settings';
+import type { Layout } from './layout';
 
 export type Perspective = 'auto' | 'empathy' | 'critique' | 'psychology' | 'foreshadow' | 'viewpoint' | 'playbyplay';
 export type NarrationShareChoice = 'auto' | 0.6 | 0.7 | 0.8 | 0.9;
@@ -14,6 +15,8 @@ export type Style = {
   emotion: Emotion;
   /** 댓글 카드·효과음·강조 효과 사용 여부. 없으면 채널 설정 기본값 */
   extras?: Extras;
+  /** 제목·자막·하단 제목 위치(만들기 화면에서 정함) */
+  layout?: Layout;
 };
 
 export const DEFAULT_STYLE: Style = { perspective: 'auto', narrationShare: 'auto', emotion: 'auto' };

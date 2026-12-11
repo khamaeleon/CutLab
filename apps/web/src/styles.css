@@ -332,3 +332,25 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
   .wizard-preview { position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .pv-phone { display: none; }
 }
+
+/* rev6: 글자 위치 + 큰 미리보기 */
+.wizard-layout { grid-template-columns: minmax(0, 1fr) 340px; }
+.pv-layout { display: grid; justify-items: center; gap: 8px; }
+.pv-fmt { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); }
+.pv-fmt button { border: 0; background: none; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; color: var(--graphite); }
+.pv-fmt button.on { background: var(--ink); color: #fff; }
+.pv-layout-foot { display: flex; justify-content: space-between; align-items: center; width: 260px; gap: 8px; }
+.layout-mock { position: relative; border-radius: 18px; overflow: hidden; background: #000; border: 5px solid var(--ink); box-sizing: content-box; user-select: none; }
+.lm-cover { position: absolute; inset: 0; opacity: 0.35; filter: blur(1px); }
+.lm-video { position: absolute; left: 0; right: 0; background: rgba(255, 255, 255, 0.08); border-top: 1px dashed rgba(255, 255, 255, 0.25); border-bottom: 1px dashed rgba(255, 255, 255, 0.25); pointer-events: none; }
+.lm-part { position: absolute; left: 6px; right: 6px; display: grid; justify-items: center; padding: 2px 4px; border-radius: 6px; cursor: ns-resize; touch-action: none; outline: 1px dashed transparent; transition: outline-color 0.15s; text-align: center; }
+.lm-part:hover, .lm-part:focus-visible { outline: 1px dashed rgba(255, 255, 255, 0.8); background: rgba(224, 51, 107, 0.18); }
+.lm-part:focus-visible { outline: 2px solid var(--magenta); }
+.lm-title span { font-family: var(--display); color: #fff; font-size: 17px; line-height: 1.15; -webkit-text-stroke: 3px #000; paint-order: stroke fill; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.lm-title .accent { color: #ff3b30; }
+.layout-mock .movie-message ~ .lm-title .accent { color: #ffd600; }
+.lm-sub span { color: var(--caption); font-weight: 800; font-size: 12px; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+.lm-bottom span { font-family: var(--display); color: #fff; font-size: 14px; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+.layout-edit { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .pv-layout { grid-column: 1 / -1; } }
+.pv-layout-foot .link { white-space: nowrap; }
