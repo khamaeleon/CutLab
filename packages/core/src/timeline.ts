@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FX_TYPES, LANG_IDS, SFX_NAMES } from './extras';
 
 export type FormatId = 'story-recap' | 'movie-message';
 export const FORMAT_IDS = ['story-recap', 'movie-message'] as const;
@@ -12,7 +13,8 @@ export type GuardrailRule =
   | 'narration-overflow'
   | 'missing-audio'
   | 'untranslated-dialogue'
-  | 'text-overflow';
+  | 'text-overflow'
+  | 'sfx-density';
 export const GUARDRAIL_RULES = [
   'narration-coverage',
   'raw-audio-run',
@@ -23,6 +25,7 @@ export const GUARDRAIL_RULES = [
   'missing-audio',
   'untranslated-dialogue',
   'text-overflow',
+  'sfx-density',
 ] as const;
 
 /** STT result line (seconds, relative to clip start). */
@@ -38,6 +41,8 @@ const Range = z.tuple([num.nonnegative(), num.nonnegative()]).refine(([a, b]) =>
 
 const Audio = z.object({ file: z.string(), durationMs: num.nonnegative(), textHash: z.string() });
 const Effect = z.object({ zoomTo: RectSchema.optional() }).strict();
+const FxList = z.array(z.object({ type: z.enum(FX_TYPES), at: num.nonnegative() })).optional();
+const SfxList = z.array(z.object({ name: z.enum(SFX_NAMES), at: num.nonnegative() })).optional();
 
 const Narrate = z.object({
   id: z.string(),
@@ -47,6 +52,8 @@ const Narrate = z.object({
   caption: z.string().optional(),
   effect: Effect.optional(),
   audio: Audio.optional(),
+  fx: FxList,
+  sfx: SfxList,
 });
 const Dialogue = z
   .object({
@@ -55,6 +62,8 @@ const Dialogue = z
     src: Range,
     caption: z.string().optional(),
     effect: Effect.optional(),
+    fx: FxList,
+    sfx: SfxList,
   })
   .strict();
 const Freeze = z.object({
@@ -66,6 +75,8 @@ const Freeze = z.object({
   caption: z.string().optional(),
   effect: Effect.optional(),
   audio: Audio.optional(),
+  fx: FxList,
+  sfx: SfxList,
 });
 
 export const SegmentSchema = z.discriminatedUnion('type', [Narrate, Dialogue, Freeze]);
@@ -83,6 +94,10 @@ export const TimelineSchema = z.object({
   segments: z.array(SegmentSchema),
   /** 목표 길이(초): 1분·2분·3분 */
   targetSec: z.union([z.literal(60), z.literal(120), z.literal(180)]).optional(),
+  /** 내 채널 이름으로 쓴 질문·한마디 카드(출력 시간 기준, 초) */
+  commentCard: z.object({ text: z.string().min(1), at: num.nonnegative(), dur: num.positive() }).optional(),
+  thumbnail: z.object({ frameTime: num.nonnegative(), text: z.tuple([z.string(), z.string()]) }).optional(),
+  language: z.enum(LANG_IDS).optional(),
   confirmed: z.boolean(),
   overrides: z.array(z.enum(GUARDRAIL_RULES)),
 });

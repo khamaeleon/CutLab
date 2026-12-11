@@ -6,3 +6,5 @@ export * from './banned-words';
 export * from './formats';
 export * from './style';
 export * from './cost';
+export * from './extras';
+export * from './settings';
