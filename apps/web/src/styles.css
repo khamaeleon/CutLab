@@ -342,14 +342,14 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .layout-mock.readonly .lm-part, .layout-mock.readonly .lm-video { cursor: default; outline: 0; background: none; }
 .layout-mock.readonly .lm-video { background: #2b2f34; }
 .pv-player { display: grid; gap: 8px; justify-items: center; }
-/* 미리보기 안 재생바: 브라우저 기본 플레이어(2단계 영상)와 같은 모양. 마우스·키보드가 올라오면 보이고, 그동안 자막을 재생바 위로 비켜 준다(손을 떼면 실제 위치 그대로) */
+/* 미리보기 재생바: 휴대폰 화면 맨 아래, 브라우저 기본 플레이어(2단계 영상)와 같은 모양. 마우스·키보드가 올라오면 보이고, 그동안 하단 글자를 바 위로 비켜 준다(손을 떼면 실제 위치 그대로) */
 .pv-ctl { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; gap: 2px; padding: 22px 6px 6px; background: linear-gradient(to top, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0)); color: #fff; opacity: 0; transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1); cursor: default; }
-.lm-video-chrome { position: absolute; left: 0; right: 0; z-index: 6; overflow: hidden; }
-.lm-video-chrome:hover .pv-ctl, .pv-ctl:has(:focus-visible) { opacity: 1; }
+.lm-chrome { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; }
+.layout-mock:hover .pv-ctl, .pv-ctl:has(:focus-visible) { opacity: 1; }
 @media (hover: none) { .pv-ctl { opacity: 1; } }
-.layout-mock .lm-sub { transition: translate 160ms cubic-bezier(0.23, 1, 0.32, 1); }
-.layout-mock:has(.lm-video-chrome:hover) .lm-sub, .layout-mock:has(.pv-ctl :focus-visible) .lm-sub { translate: 0 -40px; }
-@media (prefers-reduced-motion: reduce) { .pv-ctl, .layout-mock .lm-sub { transition: none; } }
+.pv-player .lm-bottom { transition: translate 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.pv-player .layout-mock:hover .lm-bottom, .pv-player .layout-mock:has(.pv-ctl :focus-visible) .lm-bottom { translate: 0 -36px; }
+@media (prefers-reduced-motion: reduce) { .pv-ctl, .pv-player .lm-bottom { transition: none; } }
 .pv-row { display: flex; align-items: center; gap: 2px; }
 .pv-spacer { flex: 1; }
 .pv-btn { flex: none; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 50%; color: #fff; }
