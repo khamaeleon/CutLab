@@ -282,7 +282,19 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
         <>
           <SourcePicker items={items} onUse={use} onChanged={refresh} />
           <ReferencePicker value={reference} onChange={setReference} />
-          <p className="muted small">고른 클립 {clips.length}개{clips.length ? ` · 합계 ${mmss(total)}` : ''}</p>
+          <div className="picked">
+            <p className="muted small" aria-live="polite">고른 클립 {clips.length}개{clips.length ? ` · 합계 ${mmss(total)}` : ''}</p>
+            {clips.length ? (
+              <ul className="picked-chips">
+                {clips.map((c, i) => (
+                  <li key={`${c.libraryId}-${i}`}>
+                    <span>{items.find((x) => x.id === c.libraryId)?.title ?? '(삭제된 항목)'}</span>
+                    <button type="button" className="ghost" aria-label={`${i + 1}번 클립 빼기`} onClick={() => setClips((cs) => cs.filter((_, j) => j !== i))}>✕</button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </>
       ) : null}
 

@@ -66,6 +66,8 @@ export type LibraryItem = {
   error?: string;
   attribution?: Attribution;
   origin?: { source: 'archive' | 'commons'; id: string };
+  /** 내 폴더에서 가져온 원본 경로 */
+  localPath?: string;
 };
 
 export type PdResult = { source: 'archive' | 'commons'; id: string; title: string; year?: string; creator?: string; license: string; thumb?: string; duration?: number; sourceUrl: string };

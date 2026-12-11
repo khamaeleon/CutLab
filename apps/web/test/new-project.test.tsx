@@ -17,7 +17,7 @@ let handler: (c: Call) => unknown;
 beforeEach(() => {
   calls = [];
   handler = (c) => {
-    if (c.url === '/api/library') return [lib()];
+    if (c.url === '/api/library') return c.method === 'POST' ? lib() : [lib()];
     if (c.url === '/api/voices') return { voices: [{ id: 'onyx', label: 'Onyx' }, { id: 'coral', label: 'Coral' }], emotions: [{ id: 'auto', label: '자동' }, { id: 'warm', label: '따뜻' }], perspectives: [{ id: 'auto', label: '자동' }, { id: 'critique', label: '비평' }] };
     return {};
   };
@@ -34,9 +34,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 1단계에서 영상 파일을 고른다(고르면 바로 클립이 된다). */
+async function pickFile() {
+  const input = await screen.findByLabelText('클립 파일');
+  fireEvent.change(input, { target: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] } });
+  await screen.findByText(/고른 클립 1개/);
+}
+
 async function addFirstClip() {
   render(<NewProject onCreated={() => undefined} />);
-  fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+  await pickFile();
   return screen.getByTestId('clip-0');
 }
 
@@ -87,6 +94,34 @@ describe('NewProject', () => {
     await waitFor(() => expect(calls.find((c) => c.url === '/api/pd/import')?.body).toEqual({ source: 'archive', id: 'c1' }));
   });
 
+  it('uses a public domain film as soon as it finishes downloading', async () => {
+    let done = false;
+    handler = ((prev) => (c: Call) => {
+      if (c.url.startsWith('/api/pd/search')) return { englishQuery: 'chaplin', results: [{ source: 'archive', id: 'c1', title: 'Chaplin Short', license: 'Public Domain', sourceUrl: 'u' }] };
+      if (c.url === '/api/pd/import') return lib({ id: 'L2', status: 'downloading', progress: 0, file: undefined });
+      if (c.url === '/api/library' && c.method === 'GET') return calls.some((x) => x.url === '/api/pd/import') ? [lib({ id: 'L2', status: done ? 'ready' : 'downloading', file: done ? 'source.mp4' : undefined, progress: 40 })] : [];
+      return prev(c);
+    })(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /퍼블릭 도메인/ }));
+    fireEvent.change(screen.getByLabelText('영화 검색'), { target: { value: '채플린' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '가져오기' }));
+    expect(await screen.findByText(/받는 중 40%/)).toBeTruthy();
+    expect(screen.getByText(/고른 클립 0개/)).toBeTruthy();
+    done = true;
+    expect(await screen.findByText(/고른 클립 1개/, {}, { timeout: 4000 })).toBeTruthy();
+  }, 10000);
+
+  it('uses a picked file right away and lets you take it back out', async () => {
+    render(<NewProject onCreated={() => undefined} />);
+    expect(screen.queryByRole('button', { name: '+ 사용' })).toBeNull();
+    await pickFile();
+    expect(calls.some((c) => c.url === '/api/library' && c.method === 'POST')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '1번 클립 빼기' }));
+    expect(await screen.findByText(/고른 클립 0개/)).toBeTruthy();
+  });
+
   it('offers to re-download a failed import', async () => {
     handler = ((prev) => (c: Call) => {
       if (c.url === '/api/library') return [lib({ status: 'error', error: '가져오기 실패: boom', origin: { source: 'archive', id: 'c' } })];
@@ -124,7 +159,7 @@ describe('NewProject', () => {
     })(handler);
   }
   async function toStep2() {
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     const clip = await screen.findByTestId('clip-0');
     slideTo(within(clip).getByRole('slider', { name: '구간 시작' }), 10);
@@ -135,7 +170,7 @@ describe('NewProject', () => {
     render(<NewProject onCreated={() => undefined} />);
     const next = await screen.findByRole('button', { name: '다음' });
     expect((next as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     const clip = await screen.findByTestId('clip-0');
     slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 700);
@@ -144,7 +179,7 @@ describe('NewProject', () => {
     slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 90);
     expect(screen.getByTestId('total').textContent).toContain('1분 30초');
     fireEvent.click(screen.getByRole('button', { name: '이전' }));
-    expect(await screen.findByRole('tab', { name: /내 라이브러리/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /파일 올리기/ })).toBeTruthy();
   });
 
   it('prepares after the clip step and fills every input with AI suggestions', async () => {
@@ -179,7 +214,7 @@ describe('NewProject', () => {
   it('lets the user continue by hand when the suggestion fails, and starts with the reviewed inputs', async () => {
     const created: string[] = [];
     withPrepare({ suggestError: 'quota' });
-    handler = ((prev) => (c: Call) => (c.url === '/api/library' ? [lib({ attribution: undefined, kind: 'upload', title: '내 클립', duration: 120 })] : prev(c)))(handler);
+    handler = ((prev) => (c: Call) => { if (c.url !== '/api/library') return prev(c); const it = lib({ attribution: undefined, kind: 'upload', title: '내 클립', duration: 120 }); return c.method === 'POST' ? it : [it]; })(handler);
     render(<NewProject onCreated={(id) => created.push(id)} />);
     await toStep2();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
@@ -263,8 +298,9 @@ describe('NewProject', () => {
     })(handler);
     render(<NewProject onCreated={() => undefined} />);
     fireEvent.click(await screen.findByRole('tab', { name: /내 폴더/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '녹화.mp4 가져오기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '녹화.mp4 사용' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/library/local')?.body).toEqual({ path: '/Users/me/Movies/녹화.mp4' }));
+    expect(await screen.findByText(/고른 클립 1개/)).toBeTruthy();
   });
 
   it('picks a reference short and sends it with prepare', async () => {
@@ -330,7 +366,7 @@ describe('NewProject review fixes', () => {
   it('clears old AI values when a new preparation brings nothing', async () => {
     twoProjects({ p2Error: 'quota' });
     render(<NewProject onCreated={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 5000 });
@@ -345,7 +381,7 @@ describe('NewProject review fixes', () => {
   it('keeps polling after "다시 시도" on a failed preparation', async () => {
     twoProjects({ p1Status: 'error' });
     render(<NewProject onCreated={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }, { timeout: 5000 }));
@@ -362,7 +398,7 @@ describe('selection preview', () => {
     render(<NewProject onCreated={() => undefined} />);
     const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
     expect(within(aside).getByText('아직 고른 클립이 없어요')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     expect(within(aside).getByText('Chaplin Fest')).toBeTruthy();
     expect(within(aside).getByText(/0:00 – 2:00/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('참고 숏츠 검색'), { target: { value: '드라마' } });
@@ -378,9 +414,19 @@ describe('selection preview', () => {
     render(<NewProject onCreated={() => undefined} />);
     const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
     expect((within(aside).getByRole('button', { name: '미리보기 재생' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    await pickFile();
     fireEvent.click(within(aside).getByRole('button', { name: '미리보기 재생' }));
     expect(play).toHaveBeenCalled();
     expect(within(aside).getByRole('button', { name: '미리보기 일시정지' })).toBeTruthy();
+  });
+
+  it('seeks the preview with the in-video bar', async () => {
+    render(<NewProject onCreated={() => undefined} />);
+    const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
+    await pickFile();
+    const bar = within(aside).getByRole('slider', { name: '미리보기 재생 위치' }) as HTMLInputElement;
+    expect(bar.closest('.lm-video')).toBeTruthy();
+    fireEvent.change(bar, { target: { value: '30' } });
+    expect(within(aside).getByText(/^0:30 \//)).toBeTruthy();
   });
 });

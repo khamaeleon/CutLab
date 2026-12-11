@@ -77,7 +77,7 @@ const ClipCard: React.FC<{
 };
 
 export const ClipList: React.FC<{ clips: Clip[]; items: LibraryItem[]; onChange: (c: Clip[]) => void }> = ({ clips, items, onChange }) => {
-  if (!clips.length) return <p className="muted">위에서 「+ 사용」을 눌러 클립을 추가하세요. 여러 개를 이어붙일 수 있어요.</p>;
+  if (!clips.length) return <p className="muted">1단계에서 영상을 고르면 여기에 클립이 생겨요. 여러 개를 이어붙일 수 있어요.</p>;
   const move = (i: number, d: -1 | 1) => {
     const next = [...clips];
     [next[i], next[i + d]] = [next[i + d], next[i]];
