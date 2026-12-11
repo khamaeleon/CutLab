@@ -7,12 +7,17 @@ import {
 import { Short } from '@cutlab/templates/src/Short';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
-import { api, BUSY, fileUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
+import { api, BUSY, fileUrl, sfxUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
 import { StylePanel } from '../new/StylePanel';
 import { DEFAULT_STYLE, type Style } from '@cutlab/core';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
+import { ExtrasPanel } from '../editor/ExtrasPanel';
+import { QaPanel } from '../editor/QaPanel';
+import { ThumbnailPanel } from '../editor/ThumbnailPanel';
+import { UploadPanel } from '../editor/UploadPanel';
+import { TranslatePanel } from '../editor/TranslatePanel';
 
 export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -61,8 +66,13 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     const t = fitted.timeline;
     const audioSrcs: Record<string, string> = {};
     for (const s of t.segments) if (s.type !== 'dialogue' && s.audio) audioSrcs[s.id] = fileUrl(id, s.audio.file);
-    return { timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []) };
-  }, [fitted, id, detail?.utterances]);
+    const sfxSrcs: ShortProps['sfxSrcs'] = {};
+    for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
+    return {
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []),
+      sfxSrcs, channel: detail?.channel,
+    };
+  }, [fitted, id, detail?.utterances, detail?.channel]);
 
   const issues = useMemo(
     () =>
@@ -127,6 +137,14 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const busy = BUSY.includes(p.status);
   const renderable = !dirty && !busy && canRender(t, issues);
   const starts = t.segments.reduce<number[]>((acc, s, i) => [...acc, i ? acc[i - 1] + segmentDuration(t.segments[i - 1]) : 0], []);
+  /** 플레이어의 현재 위치(완성본 시각)를 원본 클립 시각으로 바꾼다. */
+  const sourceTimeNow = () => {
+    const now = (player.current?.getCurrentFrame() ?? 0) / 30;
+    const i = Math.max(0, starts.findIndex((s, k) => now >= s && (k === starts.length - 1 || now < starts[k + 1])));
+    const seg = t.segments[i];
+    if (!seg) return null;
+    return seg.type === 'freeze' ? seg.src : Math.min(seg.src[1], seg.src[0] + (now - (starts[i] ?? 0)));
+  };
 
   return (
     <div className="editor">
@@ -245,6 +263,8 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
           outputStart={(i) => starts[i] ?? 0}
         />
 
+        <ExtrasPanel t={draft} onChange={edit} disabled={busy} />
+
         <GuardrailPanel
           issues={issues}
           timeline={t}
@@ -282,6 +302,16 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
             </a>
           ) : null}
         </div>
+
+        {p.status === 'done' || detail.qa ? (
+          <QaPanel qa={detail.qa} disabled={busy || p.status !== 'done'} onRerun={() => run(async () => (await api.qa(id), api.get(id)))} onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))} />
+        ) : null}
+
+        <ThumbnailPanel id={id} t={t} has={!!detail.hasThumbnail} disabled={busy || dirty} sourceTimeNow={sourceTimeNow} onDone={() => void load()} />
+
+        {p.status === 'done' ? <UploadPanel id={id} metadata={detail.metadata} sources={p.sources} upload={p.upload} onDone={() => void load()} /> : null}
+
+        <TranslatePanel id={id} disabled={busy || dirty} from={p.translatedFrom} />
 
         <MetadataPanel metadata={detail.metadata} sources={p.sources} />
       </div>

@@ -1,0 +1,107 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { Settings as S } from '@cutlab/core';
+import { api, YT_CONNECT_URL, type YtStatus } from '../api';
+
+export const Settings: React.FC = () => {
+  const [s, setS] = useState<S | null>(null);
+  const [yt, setYt] = useState<YtStatus | null>(null);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const poll = useRef<ReturnType<typeof setInterval>>();
+  useEffect(() => {
+    api.settings().then(setS).catch((e) => setError(e.message));
+    api.ytStatus().then(setYt).catch(() => setYt(null));
+    return () => clearInterval(poll.current);
+  }, []);
+  if (!s) return error ? <p className="error">{error}</p> : <p className="muted">불러오는 중…</p>;
+  const set = (patch: Partial<S>) => {
+    setS({ ...s, ...patch });
+    setMsg('');
+  };
+  const save = async () => {
+    setError('');
+    try {
+      setS(await api.saveSettings(s));
+      setMsg('저장했어요');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const connect = () => {
+    window.open(YT_CONNECT_URL, 'cutlab-youtube', 'width=520,height=680');
+    clearInterval(poll.current);
+    poll.current = setInterval(async () => {
+      const st = await api.ytStatus().catch(() => null);
+      setYt(st);
+      if (st?.connected) clearInterval(poll.current);
+    }, 2000);
+  };
+  return (
+    <div className="settings">
+      <h1>설정</h1>
+      <section className="card">
+        <h3>채널</h3>
+        <label className="field">
+          <span>채널 이름 (댓글 카드·썸네일에 표시)</span>
+          <input aria-label="채널 이름" value={s.channelName} maxLength={40} onChange={(e) => set({ channelName: e.target.value })} />
+        </label>
+      </section>
+      <section className="card">
+        <h3>업로드 시간 (한국 시간)</h3>
+        <p className="muted small">예약 공개에서 “다음 빈 업로드 시간”을 고르면 이 중 가장 빠른 빈 시간에 올라가요.</p>
+        <div className="slots">
+          {s.uploadSlots.map((t, i) => (
+            <span key={i} className="slot">
+              <input
+                aria-label={`업로드 시간 ${i + 1}`}
+                type="time"
+                value={t}
+                onChange={(e) => set({ uploadSlots: s.uploadSlots.map((x, k) => (k === i ? e.target.value : x)) })}
+              />
+              <button type="button" className="ghost" aria-label={`업로드 시간 ${i + 1} 빼기`} disabled={s.uploadSlots.length <= 1} onClick={() => set({ uploadSlots: s.uploadSlots.filter((_, k) => k !== i) })}>
+                ×
+              </button>
+            </span>
+          ))}
+          {s.uploadSlots.length < 6 ? (
+            <button type="button" className="ghost" onClick={() => set({ uploadSlots: [...s.uploadSlots, '12:00'] })}>+ 시간 추가</button>
+          ) : null}
+        </div>
+      </section>
+      <section className="card">
+        <h3>AI가 넣을 부가 요소 (새로 만드는 숏츠부터 적용)</h3>
+        <label className="check">
+          <input type="checkbox" aria-label="댓글 카드" checked={s.extras.commentCard} onChange={(e) => set({ extras: { ...s.extras, commentCard: e.target.checked } })} /> 댓글 카드
+        </label>
+        <label className="check">
+          <input type="checkbox" aria-label="효과음" checked={s.extras.sfx} onChange={(e) => set({ extras: { ...s.extras, sfx: e.target.checked } })} /> 효과음
+        </label>
+        <label className="check">
+          <input type="checkbox" aria-label="강조 효과" checked={s.extras.fx} onChange={(e) => set({ extras: { ...s.extras, fx: e.target.checked } })} /> 강조 효과·강조 자막
+        </label>
+      </section>
+      {error ? <p className="error">{error}</p> : null}
+      <div className="actions">
+        <button type="button" className="primary" onClick={save}>설정 저장</button>
+        {msg ? <span className="ok">{msg}</span> : null}
+      </div>
+      <section className="card">
+        <h3>YouTube 연결</h3>
+        {!yt ? (
+          <p className="muted small">상태를 확인하지 못했어요.</p>
+        ) : !yt.configured ? (
+          <p className="small">
+            .env에 <code>YT_CLIENT_ID</code>, <code>YT_CLIENT_SECRET</code>을 넣고 서버를 다시 켜 주세요. 만드는 방법은 README의 “YouTube 연결”에 있어요.
+          </p>
+        ) : yt.connected ? (
+          <div className="row">
+            <span className="ok">연결됨</span>
+            <button type="button" className="ghost" onClick={async () => (await api.ytDisconnect(), setYt(await api.ytStatus()))}>연결 끊기</button>
+          </div>
+        ) : (
+          <button type="button" className="primary" onClick={connect}>YouTube 채널 연결</button>
+        )}
+      </section>
+    </div>
+  );
+};

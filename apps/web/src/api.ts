@@ -1,4 +1,4 @@
-import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style } from '@cutlab/core';
+import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang } from '@cutlab/core';
 
 export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
@@ -19,6 +19,22 @@ export type Project = {
   style?: Style;
   clips?: Clip[];
   sources?: Attribution[];
+  upload?: UploadRecord;
+  translatedFrom?: { id: string; lang: string };
+};
+
+export type UploadRecord = { videoId: string; url: string; privacy: 'public' | 'private' | 'scheduled'; publishAt?: string; at: string; thumbnailError?: string };
+export type QaIssue = { kind: string; severity: 'warn' | 'info'; at?: number; segment?: string; message: string };
+export type QaReport = { at: string; issues: QaIssue[]; costUsd: number };
+export type YtStatus = { configured: boolean; connected: boolean };
+export type UploadBody = {
+  privacy: 'public' | 'private' | 'scheduled';
+  publishAt?: string;
+  nextSlot?: boolean;
+  title: string;
+  description: string;
+  tags: string[];
+  synthetic: boolean;
 };
 
 export type Clip = { libraryId: string; start: number; end: number };
@@ -53,6 +69,9 @@ export type Detail = {
   utterances?: Utterance[];
   recentFormats?: FormatId[];
   metadata?: Metadata | null;
+  qa?: QaReport | null;
+  channel?: { name: string };
+  hasThumbnail?: boolean;
 };
 
 export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'analyzing', 'voicing', 'rendering'];
@@ -105,7 +124,19 @@ export const api = {
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
+  settings: () => call<Settings>('/api/settings'),
+  saveSettings: (s: Partial<Settings>) => call<Settings>('/api/settings', json('PUT', s)),
+  ytStatus: () => call<YtStatus>('/api/youtube/status'),
+  ytDisconnect: () => call<{ ok: true }>('/api/youtube/disconnect', json('POST')),
+  thumbnail: (id: string, body: { frameTime?: number; text?: [string, string]; ai?: boolean }) =>
+    call<{ file: string; cost: number; warning?: string }>(`/api/projects/${id}/thumbnail`, json('POST', body)),
+  qa: (id: string) => call<QaReport>(`/api/projects/${id}/qa`, json('POST')),
+  upload: (id: string, body: UploadBody) => call<UploadRecord>(`/api/projects/${id}/upload`, json('POST', body)),
+  translate: (id: string, lang: Lang) => call<{ id: string }>(`/api/projects/${id}/translate`, json('POST', { lang })),
 };
+
+export const YT_CONNECT_URL = '/api/youtube/connect';
+export const sfxUrl = (name: string) => `/api/sfx/${name}.wav`;
 
 export const fileUrl = (id: string, path: string) => `/api/projects/${id}/files/${path}`;
 

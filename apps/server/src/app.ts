@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
@@ -20,6 +20,7 @@ import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
 import { getSettings, saveSettings } from './settings';
+import { sfxDir } from './sfx';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { runQa, type QaDeps, type QaReport } from './qa';
 import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
@@ -115,7 +116,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
     const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
-    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, qa };
+    const extra = { qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
+    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, ...extra };
     const { timeline, overflow } = fitToNarration(saved);
     const recentFormats = await store.recentFormats(2, id);
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
@@ -132,7 +134,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       subtitles,
       stats: { total, narration: narrationSeconds(timeline), coverage: total ? narrationSeconds(timeline) / total : 0 },
       metadata: await store.loadJson(id, 'metadata.json'),
-      qa,
+      ...extra,
     };
   }
 
@@ -415,6 +417,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } finally {
       uploading.delete(id);
     }
+  });
+
+  app.get<{ Params: { name: string } }>('/api/sfx/:name', async (req, reply) => {
+    const m = /^(\w+)\.wav$/.exec(req.params.name);
+    if (!m || !(SFX_NAMES as readonly string[]).includes(m[1])) throw new HttpError(404, '없는 효과음이에요');
+    return serveFile(reply, sfxDir(), req.params.name, req.headers.range);
   });
 
   // ── 채널 설정 ──
