@@ -603,6 +603,15 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       throw new HttpError(400, (e as Error).message);
     }
   });
+  app.get<{ Params: { id: string } }>('/api/library/:id/filmstrip', async (req, reply) => {
+    await ensureItem(req.params.id);
+    try {
+      await library.ensureFilmstrip(req.params.id);
+    } catch (e) {
+      throw new HttpError(409, (e as Error).message);
+    }
+    return serveFile(reply, library.libraryDir(req.params.id), 'filmstrip.jpg', req.headers.range);
+  });
   app.get<{ Params: { id: string; '*': string } }>('/api/library/:id/files/*', async (req, reply) => {
     await ensureItem(req.params.id);
     return serveFile(reply, library.libraryDir(req.params.id), req.params['*'], req.headers.range);

@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -139,4 +139,26 @@ export async function recoverLibrary(): Promise<void> {
       else await updateItem(it.id, { status: 'error', error: '처리가 중단됐어요. 다시 올려 주세요' });
     }
   }
+}
+
+export const FILMSTRIP_FRAMES = 20;
+const strips = new Map<string, Promise<void>>();
+/** 구간 자르기 화면용 필름스트립(가로로 20장, 한 장 96x108). 한 번 만들면 재사용. */
+export function ensureFilmstrip(id: string): Promise<void> {
+  const out = join(libraryDir(id), 'filmstrip.jpg');
+  if (existsSync(out)) return Promise.resolve();
+  let job = strips.get(id);
+  if (!job) {
+    job = (async () => {
+      const item = await getItem(id);
+      if (!item || item.status !== 'ready') throw new Error('영상이 아직 준비되지 않았어요');
+      const src = existsSync(join(libraryDir(id), 'preview.mp4')) ? join(libraryDir(id), 'preview.mp4') : join(libraryDir(id), item.file ?? 'source.mp4');
+      const tmp = `${out}.tmp.jpg`;
+      const rate = FILMSTRIP_FRAMES / Math.max(1, item.duration);
+      await execa('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `fps=${rate.toFixed(6)},scale=96:108:force_original_aspect_ratio=increase,crop=96:108,tile=${FILMSTRIP_FRAMES}x1`, '-frames:v', '1', '-q:v', '5', tmp]);
+      await rename(tmp, out);
+    })().finally(() => strips.delete(id));
+    strips.set(id, job);
+  }
+  return job;
 }
