@@ -201,7 +201,7 @@ export const Home: React.FC = () => {
 
       <footer className="hm-foot">
         <div className="container hm-foot-grid">
-          <p className="hm-mark">CutLab</p>
+          <p className="hm-mark" translate="no">Cut<b>Lab</b></p>
           <nav aria-label="바닥글">
             <a href="#/new">새 숏츠</a>
             <a href="#/list">만든 숏츠</a>

@@ -1,4 +1,4 @@
-/* CutLab 홈 토큰: 기존 브랜드(편집실 종이색, 잉크, 재생헤드 마젠타, Black Han Sans, Pretendard)를 OKLCH로 옮긴 것 */
+/* CutLab 홈 토큰: 기존 브랜드(편집실 종이색, 잉크, CutLab 노랑, Black Han Sans, Pretendard)를 OKLCH로 옮긴 것 */
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
   --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
@@ -12,10 +12,10 @@
   --color-paper: oklch(96.3% 0.004 122); --color-paper-2: oklch(93.2% 0.006 122); --color-paper-3: oklch(99% 0.002 122);
   --color-ink: oklch(22.9% 0.009 256); --color-ink-2: oklch(35% 0.012 256); --color-muted: oklch(49.3% 0.017 255);
   --color-rule: oklch(86% 0.007 248);
-  --color-accent: oklch(51.5% 0.187 8); --color-accent-ink: oklch(98.5% 0.004 8); --color-accent-deep: oklch(44% 0.17 8); --color-focus: oklch(53% 0.2 8);
+  --color-accent: oklch(89.4% 0.183 96.6); --color-accent-ink: oklch(22.9% 0.009 256); --color-accent-deep: oklch(84.5% 0.175 94); --color-accent-text: oklch(47% 0.1 86); --color-focus: oklch(55% 0.12 86);
   /* 타임라인 띠: 제품이 쓰는 구간 색 그대로 */
   --color-narrate: oklch(51.4% 0.082 233); --color-dialogue: oklch(85.2% 0.011 248); --color-freeze: oklch(54.7% 0.115 315);
-  --color-on-dark: oklch(97% 0.004 248); --color-on-light: oklch(22.9% 0.009 256); --color-track: oklch(22.9% 0.009 256);
+  --color-on-dark: oklch(97% 0.004 248); --color-on-dark-muted: oklch(78% 0.01 248); --color-on-light: oklch(22.9% 0.009 256); --color-track: oklch(22.9% 0.009 256);
   --color-frame: oklch(90.5% 0.006 122);
   --font-display: "Black Han Sans", "Pretendard", ui-sans-serif, sans-serif; --font-body: "Pretendard", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body);
   --radius-card: 12px; --radius-inner: 6px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: 0 1px 2px oklch(20% 0.01 256 / 0.06);

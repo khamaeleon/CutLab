@@ -31,9 +31,8 @@ const App: React.FC = () => {
   return (
     <>
       <header className="top">
-        <a href="#/" className="logo" aria-label="CutLab 홈">
-          <span className="slate" aria-hidden="true" />
-          CutLab
+        <a href="#/" className="logo" aria-label="CutLab 홈" translate="no">
+          Cut<b>Lab</b>
         </a>
         <nav>
           <a href="#/list" className={route.page === 'list' ? 'on' : ''}>만든 숏츠</a>
