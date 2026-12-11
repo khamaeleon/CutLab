@@ -143,6 +143,11 @@ export async function recoverLibrary(): Promise<void> {
 
 export const FILMSTRIP_FRAMES = 20;
 const strips = new Map<string, Promise<void>>();
+/** 필름스트립 ffmpeg는 동시에 2개까지 */
+let stripRunning = 0;
+const stripQueue: Array<() => void> = [];
+const stripSlot = () =>
+  stripRunning < 2 ? (stripRunning++, Promise.resolve()) : new Promise<void>((r) => stripQueue.push(() => (stripRunning++, r())));
 /** 구간 자르기 화면용 필름스트립(가로로 20장, 한 장 96x108). 한 번 만들면 재사용. */
 export function ensureFilmstrip(id: string): Promise<void> {
   const out = join(libraryDir(id), 'filmstrip.jpg');
@@ -153,10 +158,21 @@ export function ensureFilmstrip(id: string): Promise<void> {
       const item = await getItem(id);
       if (!item || item.status !== 'ready') throw new Error('영상이 아직 준비되지 않았어요');
       const src = existsSync(join(libraryDir(id), 'preview.mp4')) ? join(libraryDir(id), 'preview.mp4') : join(libraryDir(id), item.file ?? 'source.mp4');
-      const tmp = `${out}.tmp.jpg`;
-      const rate = FILMSTRIP_FRAMES / Math.max(1, item.duration);
-      await execa('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `fps=${rate.toFixed(6)},scale=96:108:force_original_aspect_ratio=increase,crop=96:108,tile=${FILMSTRIP_FRAMES}x1`, '-frames:v', '1', '-q:v', '5', tmp]);
-      await rename(tmp, out);
+      await stripSlot();
+      try {
+        // 긴 영화도 빠르게: 전체를 디코딩하지 않고 20개 지점으로 바로 건너뛰어 한 장씩 뽑아 가로로 붙인다
+        const tmp = `${out}.tmp.jpg`;
+        const step = Math.max(0.1, item.duration) / FILMSTRIP_FRAMES;
+        const args = ['-v', 'error', '-y'];
+        for (let i = 0; i < FILMSTRIP_FRAMES; i++) args.push('-ss', Math.min(item.duration - 0.05, (i + 0.5) * step).toFixed(3), '-i', src);
+        const cells = Array.from({ length: FILMSTRIP_FRAMES }, (_, i) => `[${i}:v]trim=end_frame=1,scale=96:108:force_original_aspect_ratio=increase,crop=96:108,setsar=1[f${i}]`);
+        const filter = `${cells.join(';')};${Array.from({ length: FILMSTRIP_FRAMES }, (_, i) => `[f${i}]`).join('')}hstack=inputs=${FILMSTRIP_FRAMES}[out]`;
+        await execa('ffmpeg', [...args, '-filter_complex', filter, '-map', '[out]', '-frames:v', '1', '-q:v', '5', tmp]);
+        await rename(tmp, out);
+      } finally {
+        stripRunning--;
+        stripQueue.shift()?.();
+      }
     })().finally(() => strips.delete(id));
     strips.set(id, job);
   }

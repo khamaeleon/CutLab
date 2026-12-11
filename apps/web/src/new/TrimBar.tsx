@@ -13,7 +13,7 @@ export const TrimBar: React.FC<{
   onSeek: (sec: number) => void;
 }> = ({ item, range, playhead, onChange, onSeek }) => {
   const track = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ mode: 'start' | 'end' | 'move'; x0: number; r0: Range } | null>(null);
+  const drag = useRef<{ mode: 'start' | 'end' | 'move'; x0: number; r0: Range; moved: boolean } | null>(null);
   const d = Math.max(0.1, item.duration);
   const pct = (s: number) => `${(s / d) * 100}%`;
   const at = (x: number) => {
@@ -24,19 +24,25 @@ export const TrimBar: React.FC<{
     e.stopPropagation();
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    drag.current = { mode, x0: e.clientX, r0: range };
+    drag.current = { mode, x0: e.clientX, r0: range, moved: false };
   };
   const move = (e: React.PointerEvent) => {
     const g = drag.current;
     if (!g || !track.current) return;
-    const next =
-      g.mode === 'move'
-        ? dragRange(g.r0, 'move', ((e.clientX - g.x0) / track.current.getBoundingClientRect().width) * d, d)
-        : dragRange(g.r0, g.mode, at(e.clientX), d);
+    if (!g.moved && Math.abs(e.clientX - g.x0) < 3) return; // 살짝 떨린 건 클릭으로 본다
+    g.moved = true;
+    // 잡은 위치가 아니라 움직인 만큼만 옮긴다(손잡이가 손가락 아래에 그대로 붙어 있게)
+    const delta = ((e.clientX - g.x0) / track.current.getBoundingClientRect().width) * d;
+    const next = g.mode === 'move' ? dragRange(g.r0, 'move', delta, d) : dragRange(g.r0, g.mode, g.r0[g.mode] + delta, d);
     onChange(next);
     onSeek(g.mode === 'end' ? next.end : next.start);
   };
-  const up = () => (drag.current = null);
+  const up = (e: React.PointerEvent) => {
+    const g = drag.current;
+    drag.current = null;
+    // 구간 안을 끌지 않고 눌렀다 떼면 그 위치로 재생 위치 이동
+    if (g && g.mode === 'move' && !g.moved) onSeek(at(e.clientX));
+  };
   const key = (which: 'start' | 'end') => (e: React.KeyboardEvent) => {
     const n = nudge(range, which, e.key, e.shiftKey, d);
     if (!n) return;
@@ -44,6 +50,7 @@ export const TrimBar: React.FC<{
     onChange(n);
     onSeek(which === 'end' ? n.end : n.start);
   };
+  if (!(item.duration > 0)) return <p className="muted small">영상 길이를 확인하는 중이에요. 잠시 뒤 구간을 정할 수 있어요.</p>;
   return (
     <div className="trim">
       <div
@@ -64,7 +71,7 @@ export const TrimBar: React.FC<{
             tabIndex={0}
             aria-label="구간 시작"
             aria-valuemin={0}
-            aria-valuemax={range.end}
+            aria-valuemax={Math.max(0, range.end - 1)}
             aria-valuenow={range.start}
             aria-valuetext={fmt(range.start)}
             onPointerDown={down('start')}
@@ -75,7 +82,7 @@ export const TrimBar: React.FC<{
             role="slider"
             tabIndex={0}
             aria-label="구간 끝"
-            aria-valuemin={range.start}
+            aria-valuemin={Math.min(d, range.start + 1)}
             aria-valuemax={d}
             aria-valuenow={range.end}
             aria-valuetext={fmt(range.end)}

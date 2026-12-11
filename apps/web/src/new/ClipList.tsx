@@ -16,6 +16,8 @@ const ClipCard: React.FC<{
 }> = ({ index, clip, item, count, onChange, onMove, onRemove }) => {
   const video = useRef<HTMLVideoElement>(null);
   const [playhead, setPlayhead] = useState(clip.start);
+  // 영상 주소는 처음 구간 시작으로 고정(구간을 바꿀 때마다 다시 불러오지 않게)
+  const initialStart = useRef(clip.start);
   const seek = (s: number) => {
     setPlayhead(s);
     if (video.current) video.current.currentTime = s;
@@ -34,7 +36,7 @@ const ClipCard: React.FC<{
       {item?.status === 'ready' ? (
         <video
           ref={video}
-          src={`${libraryFileUrl(item.id, 'preview.mp4')}#t=${clip.start}`}
+          src={`${libraryFileUrl(item.id, 'preview.mp4')}#t=${initialStart.current}`}
           controls
           preload="metadata"
           className="clip-video"
@@ -46,6 +48,7 @@ const ClipCard: React.FC<{
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             setPlayhead(v.currentTime);
+            if (!v.paused && v.currentTime < clip.start - 0.1) v.currentTime = clip.start;
             if (!v.paused && v.currentTime >= clip.end) {
               v.pause();
               v.currentTime = clip.end;

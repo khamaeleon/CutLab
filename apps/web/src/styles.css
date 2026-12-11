@@ -287,7 +287,9 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .wizard-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; max-width: 1280px; margin: 0 auto; align-items: start; }
 .wizard-layout .new-project { max-width: none; margin: 0; }
 .trim { margin: 10px 0 4px; user-select: none; }
-.trim-track { position: relative; height: 64px; border-radius: 8px; background: #1a1d21 repeat-x; background-size: 100% 100%; cursor: pointer; touch-action: none; }
+.trim-track { position: relative; height: 64px; border-radius: 8px; background: #1a1d21 repeat-x; background-size: 100% 100%; cursor: pointer; touch-action: pan-y; }
+.trim-sel, .trim-handle { touch-action: none; }
+.trim-handle::before { content: ''; position: absolute; inset: -6px -10px; }
 .trim-dim { position: absolute; top: 0; bottom: 0; background: rgba(12, 14, 16, 0.62); pointer-events: none; }
 .trim-dim:first-child { border-radius: 8px 0 0 8px; }
 .trim-sel { position: absolute; top: -3px; bottom: -3px; border: 3px solid #fff; border-left-width: 0; border-right-width: 0; border-radius: 6px; cursor: grab; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }

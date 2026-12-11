@@ -1,7 +1,7 @@
 export type Range = { start: number; end: number };
 export const MIN_LEN = 1;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
+const clamp = (n: number, a: number, b: number) => (b < a ? a : Math.min(b, Math.max(a, n)));
 
 /** 트랙 위 포인터 x좌표 → 초 */
 export function secAt(clientX: number, left: number, width: number, duration: number): number {

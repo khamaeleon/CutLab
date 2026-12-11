@@ -80,7 +80,7 @@ export const WizardPreview: React.FC<{
 
       <section className={on(3)}>
         <h4>작품 정보</h4>
-        {status && status !== 'setup' && status !== 'error' && step >= 3 ? <p className="muted small">AI가 채우는 중…</p> : null}
+        {status && ['uploaded', 'preprocessing', 'transcribing', 'suggesting'].includes(status) && step >= 3 ? <p className="muted small">AI가 채우는 중…</p> : null}
         <p className="small">
           <strong>{work.title || '—'}</strong>
           {work.year ? ` (${work.year})` : ''}
