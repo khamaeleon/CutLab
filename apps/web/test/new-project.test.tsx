@@ -40,6 +40,20 @@ async function addFirstClip() {
   return screen.getByTestId('clip-0');
 }
 
+
+/** 구간 손잡이(슬라이더)를 키보드로 원하는 초까지 옮긴다. */
+function slideTo(el: HTMLElement, target: number) {
+  for (let i = 0; i < 2000; i++) {
+    const now = Number(el.getAttribute('aria-valuenow'));
+    const d = target - now;
+    if (Math.abs(d) < 0.05) return;
+    const big = Math.abs(d) >= 10;
+    const mid = Math.abs(d) >= 1;
+    const key = big ? (d > 0 ? 'PageUp' : 'PageDown') : d > 0 ? 'ArrowRight' : 'ArrowLeft';
+    fireEvent.keyDown(el, { key, shiftKey: !big && mid });
+  }
+}
+
 describe('NewProject', () => {
   it('does not nest forms (the browser would submit the outer form on Enter)', async () => {
     const { container } = render(<NewProject onCreated={() => undefined} />);
@@ -113,8 +127,8 @@ describe('NewProject', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     const clip = await screen.findByTestId('clip-0');
-    fireEvent.change(within(clip).getByLabelText('시작(초)'), { target: { value: '10' } });
-    fireEvent.change(within(clip).getByLabelText('끝(초)'), { target: { value: '100' } });
+    slideTo(within(clip).getByRole('slider', { name: '구간 시작' }), 10);
+    slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 100);
   }
 
   it('moves step by step and only allows Next when the step is complete', async () => {
@@ -124,10 +138,10 @@ describe('NewProject', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     const clip = await screen.findByTestId('clip-0');
-    fireEvent.change(within(clip).getByLabelText('끝(초)'), { target: { value: '700' } });
+    slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 700);
     expect(screen.getByText(/10분을 넘어요/)).toBeTruthy();
     expect((screen.getByRole('button', { name: '다음' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(clip).getByLabelText('끝(초)'), { target: { value: '90' } });
+    slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 90);
     expect(screen.getByTestId('total').textContent).toContain('1분 30초');
     fireEvent.click(screen.getByRole('button', { name: '이전' }));
     expect(await screen.findByRole('tab', { name: /내 라이브러리/ })).toBeTruthy();
@@ -214,7 +228,7 @@ describe('NewProject', () => {
     fireEvent.change(await screen.findByLabelText('참고 숏츠 검색'), { target: { value: '드라마' } });
     fireEvent.click(screen.getByRole('button', { name: '숏츠 검색' }));
     fireEvent.click(await screen.findByRole('button', { name: '참고로 고르기' }));
-    expect(screen.getByText(/참고: 아빠가 몰래 한 일/)).toBeTruthy();
+    expect(screen.getAllByText(/참고: 아빠가 몰래 한 일/).length).toBeGreaterThan(0);
     await toStep2();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/projects/prepare')?.body.reference).toMatchObject({ videoId: 'abc123' }));
@@ -256,10 +270,10 @@ describe('NewProject review fixes', () => {
     await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: '이전' }));
     const clip = await screen.findByTestId('clip-0');
-    expect((within(clip).getByLabelText('끝(초)') as HTMLInputElement).value).toBe('100');
-    fireEvent.change(within(clip).getByLabelText('끝(초)'), { target: { value: '90' } });
+    expect(within(clip).getByRole('slider', { name: '구간 끝' }).getAttribute('aria-valuenow')).toBe('100');
+    slideTo(within(clip).getByRole('slider', { name: '구간 끝' }), 90);
     await new Promise((r) => setTimeout(r, 1000));
-    expect((within(screen.getByTestId('clip-0')).getByLabelText('끝(초)') as HTMLInputElement).value).toBe('90');
+    expect(within(screen.getByTestId('clip-0')).getByRole('slider', { name: '구간 끝' }).getAttribute('aria-valuenow')).toBe('90');
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/projects/prepare')).toHaveLength(1));
   }, 15000);
@@ -272,7 +286,7 @@ describe('NewProject review fixes', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: '이전' }));
-    fireEvent.change(within(await screen.findByTestId('clip-0')).getByLabelText('끝(초)'), { target: { value: '80' } });
+    slideTo(within(await screen.findByTestId('clip-0')).getByRole('slider', { name: '구간 끝' }), 80);
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await screen.findByText(/자동 입력을 하지 못했어요/, undefined, { timeout: 5000 });
     expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('');
@@ -288,4 +302,24 @@ describe('NewProject review fixes', () => {
     fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }, { timeout: 5000 }));
     await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 6000 });
   }, 15000);
+});
+
+describe('selection preview', () => {
+  it('shows what each step chose in the side panel', async () => {
+    handler = ((prev) => (c: Call) =>
+      c.url.startsWith('/api/youtube/search')
+        ? { results: [{ videoId: 'abc123', title: '아빠가 몰래 한 일', channel: '드라마 파기', description: '', views: 1200000, durationSec: 58, url: 'https://youtube.com/shorts/abc123' }] }
+        : prev(c))(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
+    expect(within(aside).getByText('아직 고른 클립이 없어요')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    expect(within(aside).getByText('Chaplin Fest')).toBeTruthy();
+    expect(within(aside).getByText(/0:00 – 2:00/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('참고 숏츠 검색'), { target: { value: '드라마' } });
+    fireEvent.click(screen.getByRole('button', { name: '숏츠 검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '참고로 고르기' }));
+    expect(within(aside).getByText(/아빠가 몰래 한 일/)).toBeTruthy();
+    expect(within(aside).getByTestId('preview-cost').textContent).toMatch(/원/);
+  });
 });

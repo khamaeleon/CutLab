@@ -1,4 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
+import { TrimBar } from './TrimBar';
+import { dragRange } from './trim';
 import { libraryFileUrl, mmss, type Clip, type LibraryItem } from '../api';
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -13,7 +15,13 @@ const ClipCard: React.FC<{
   onRemove: () => void;
 }> = ({ index, clip, item, count, onChange, onMove, onRemove }) => {
   const video = useRef<HTMLVideoElement>(null);
-  const now = () => r1(video.current?.currentTime ?? 0);
+  const [playhead, setPlayhead] = useState(clip.start);
+  // 영상 주소는 처음 구간 시작으로 고정(구간을 바꿀 때마다 다시 불러오지 않게)
+  const initialStart = useRef(clip.start);
+  const seek = (s: number) => {
+    setPlayhead(s);
+    if (video.current) video.current.currentTime = s;
+  };
   return (
     <div className="clip" data-testid={`clip-${index}`}>
       <div className="clip-head">
@@ -28,27 +36,42 @@ const ClipCard: React.FC<{
       {item?.status === 'ready' ? (
         <video
           ref={video}
-          src={`${libraryFileUrl(item.id, 'preview.mp4')}#t=${clip.start}`}
+          src={`${libraryFileUrl(item.id, 'preview.mp4')}#t=${initialStart.current}`}
           controls
           preload="metadata"
           className="clip-video"
+          onPlay={(e) => {
+            // 구간 밖에서 재생하면 구간 시작으로
+            const v = e.currentTarget;
+            if (v.currentTime < clip.start || v.currentTime >= clip.end - 0.05) v.currentTime = clip.start;
+          }}
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget;
+            setPlayhead(v.currentTime);
+            if (!v.paused && v.currentTime < clip.start - 0.1) v.currentTime = clip.start;
+            if (!v.paused && v.currentTime >= clip.end) {
+              v.pause();
+              v.currentTime = clip.end;
+            }
+          }}
         />
       ) : (
-        <p className="muted small">미리보기를 준비하고 있어요. 구간은 숫자로 먼저 정할 수 있어요.</p>
+        <p className="muted small">미리보기를 준비하고 있어요. 준비되면 아래에서 구간을 끌어 정할 수 있어요.</p>
       )}
-      <div className="range">
-        <label>
-          시작(초)
-          <input aria-label="시작(초)" type="number" min={0} step={0.1} value={clip.start} onChange={(e) => onChange({ ...clip, start: Number(e.target.value) })} />
-        </label>
-        <button type="button" className="ghost" onClick={() => onChange({ ...clip, start: now() })}>지금 위치를 시작으로</button>
-        <label>
-          끝(초)
-          <input aria-label="끝(초)" type="number" min={0} step={0.1} value={clip.end} onChange={(e) => onChange({ ...clip, end: Number(e.target.value) })} />
-        </label>
-        <button type="button" className="ghost" onClick={() => onChange({ ...clip, end: now() })}>지금 위치를 끝으로</button>
-        <span className="muted small">{mmss(Math.max(0, clip.end - clip.start))} 사용</span>
-      </div>
+      {item ? (
+        <>
+          <TrimBar item={item} range={clip} playhead={playhead} onChange={(r) => onChange({ ...clip, ...r })} onSeek={seek} />
+          <div className="range">
+            <button type="button" className="ghost" onClick={() => onChange({ ...clip, ...dragRange(clip, 'start', r1(video.current?.currentTime ?? playhead), item.duration) })}>
+              재생 위치를 시작으로
+            </button>
+            <button type="button" className="ghost" onClick={() => onChange({ ...clip, ...dragRange(clip, 'end', r1(video.current?.currentTime ?? playhead), item.duration) })}>
+              재생 위치를 끝으로
+            </button>
+            <span className="muted small">손잡이를 끌거나, 손잡이를 고른 뒤 ←→(0.1초)·Shift+←→(1초)로 조절해요</span>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 };
