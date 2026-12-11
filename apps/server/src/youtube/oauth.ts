@@ -47,15 +47,15 @@ export async function exchangeCode(code: string, fetchImpl: typeof fetch): Promi
 }
 
 /** 1분 이상 남은 토큰은 그대로, 아니면 갱신. 갱신이 거부되면(철회·만료) 토큰을 지우고 다시 연결하라고 알린다. */
-export async function getAccessToken(fetchImpl: typeof fetch): Promise<string> {
+export async function getAccessToken(fetchImpl: typeof fetch, o: { force?: boolean } = {}): Promise<string> {
   if (!isConfigured()) throw new Error('YouTube 연결 정보(YT_CLIENT_ID, YT_CLIENT_SECRET)가 .env에 없어요');
   if (!isConnected()) throw new Error(RECONNECT);
   const t = JSON.parse(await readFile(tokenFile(), 'utf8')) as Token;
-  if (t.access_token && t.expiry > Date.now() + 60_000) return t.access_token;
+  if (!o.force && t.access_token && t.expiry > Date.now() + 60_000) return t.access_token;
   const { ok, j } = await tokenRequest(fetchImpl, { refresh_token: t.refresh_token, grant_type: 'refresh_token' });
   if (!ok || !j.access_token) {
     if (j.error === 'invalid_grant' || j.error === 'unauthorized_client') await rm(tokenFile(), { force: true });
-    throw new Error(j.error === 'invalid_grant' ? RECONNECT : `구글 토큰 갱신 실패: ${j.error ?? '네트워크 오류'}`);
+    throw new Error(j.error === 'invalid_grant' || j.error === 'unauthorized_client' ? RECONNECT : `구글 토큰 갱신 실패: ${j.error ?? '네트워크 오류'}`);
   }
   await save({ ...t, access_token: j.access_token, expiry: Date.now() + Number(j.expires_in ?? 3600) * 1000 });
   return j.access_token;

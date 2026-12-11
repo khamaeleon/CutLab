@@ -127,6 +127,7 @@ export const api = {
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('/api/settings', json('PUT', s)),
   ytStatus: () => call<YtStatus>('/api/youtube/status'),
+  nextSlot: () => call<{ at: string | null }>('/api/youtube/next-slot'),
   ytDisconnect: () => call<{ ok: true }>('/api/youtube/disconnect', json('POST')),
   thumbnail: (id: string, body: { frameTime?: number; text?: [string, string]; ai?: boolean }) =>
     call<{ file: string; cost: number; warning?: string }>(`/api/projects/${id}/thumbnail`, json('POST', body)),

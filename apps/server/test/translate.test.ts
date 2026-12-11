@@ -30,7 +30,7 @@ function fakeClient(opts: { wrongCount?: boolean } = {}) {
     responses: {
       create: async (args: any) => {
         calls.push(args);
-        const items: string[] = JSON.parse(args.input[1].content[0].text.split('\n').pop());
+        const items: string[] = JSON.parse(args.input[1].content[0].text.split("\n").pop()).map((x: any) => x.text);
         const out = opts.wrongCount ? items.slice(1) : items.map((s) => `EN:${s}`);
         return { output_text: JSON.stringify({ items: out }), usage: { input_tokens: 10, output_tokens: 10 } };
       },

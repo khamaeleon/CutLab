@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { copyFile, link } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LANGS, type Lang, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { LANGS, segmentDuration, type Lang, type Segment, type Timeline, type Utterance } from '@cutlab/core';
 import { loadConfig } from './config';
 import { textCost } from './cost';
 import type { Metadata } from './ai/metadata';
@@ -23,7 +23,11 @@ async function share(from: string, to: string) {
   }
 }
 
-async function translateAll(id: string, client: ResponsesClient, lang: Lang, items: string[]): Promise<string[]> {
+/** 말하는 속도 기준 1초당 글자 수(대략) */
+const CHARS_PER_SEC: Record<Exclude<Lang, 'ko'>, number> = { en: 15, es: 14, ja: 7, zh: 5 };
+type Item = { text: string; maxChars?: number };
+
+async function translateAll(id: string, client: ResponsesClient, lang: Lang, items: Item[]): Promise<string[]> {
   if (!items.length) return [];
   const english = LANGS.find((l) => l.id === lang)!.english;
   const model = loadConfig().analysisModel;
@@ -33,7 +37,7 @@ async function translateAll(id: string, client: ResponsesClient, lang: Lang, ite
       content: [
         `You translate Korean YouTube Shorts text into natural, spoken ${english} for native viewers.`,
         '- Return exactly one translation per input item, in the same order.',
-        '- Narration is read aloud over a fixed-length clip: keep each line as short as the Korean or shorter in speaking time. Prefer short, punchy sentences.',
+        '- Each input is {text, maxChars?}. When maxChars is given the line is narration read aloud over a fixed-length clip: the translation MUST NOT exceed maxChars characters. Prefer short, punchy sentences.',
         '- If an item has a word in [square brackets], keep brackets around the matching translated word (at most one).',
         '- Keep character names as given. Do not add facts. No profanity.',
       ].join('\n'),
@@ -41,7 +45,7 @@ async function translateAll(id: string, client: ResponsesClient, lang: Lang, ite
     { role: 'user', content: [{ type: 'input_text', text: `Translate these ${items.length} items:\n${JSON.stringify(items)}` }] },
   ];
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await client.responses.create({
+    const res: { output_text?: string; usage?: any } = await client.responses.create({
       model,
       input,
       text: {
@@ -74,11 +78,12 @@ export async function translateProject(id: string, lang: Lang, deps: TranslateDe
 
   // 번역할 문자열과, 번역 결과를 넣을 자리를 함께 모은다.
   const next: Timeline = structuredClone({ ...t, language: lang, confirmed: false, overrides: [] });
-  const items: string[] = [];
+  const items: Item[] = [];
   const put: Array<(s: string) => void> = [];
-  const add = (text: string | undefined, set: (s: string) => void) => {
+  const rate = CHARS_PER_SEC[lang as Exclude<Lang, 'ko'>];
+  const add = (text: string | undefined, set: (s: string) => void, seconds?: number) => {
     if (text && text.trim()) {
-      items.push(text);
+      items.push(seconds ? { text, maxChars: Math.max(8, Math.round(seconds * rate)) } : { text });
       put.push(set);
     }
   };
@@ -95,7 +100,7 @@ export async function translateProject(id: string, lang: Lang, deps: TranslateDe
       add(seg.caption || heard, (s) => (seg.caption = s));
       continue;
     }
-    add(seg.narration, (s) => (seg.narration = s));
+    add(seg.narration, (s) => (seg.narration = s), segmentDuration(seg));
     if (seg.caption && seg.caption !== 'auto') add(seg.caption, (s) => (seg.caption = s));
   }
   if (next.commentCard) add(next.commentCard.text, (s) => (next.commentCard!.text = s));

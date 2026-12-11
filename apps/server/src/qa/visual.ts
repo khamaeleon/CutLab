@@ -29,7 +29,7 @@ export async function visualCheck(id: string, file: string, duration: number, su
       content.push({ type: 'input_text', text: `[t=${(i * step).toFixed(1)}s]` });
       content.push({ type: 'input_image', image_url: `data:image/jpeg;base64,${(await readFile(join(dir, f))).toString('base64')}`, detail: 'low' });
     }
-    return askIssues<{ at: number; message: string }>(
+    return await askIssues<{ at: number; message: string }>(
       id, client, [{ role: 'user', content }],
       { type: 'object', additionalProperties: false, required: ['at', 'message'], properties: { at: { type: 'number' }, message: { type: 'string' } } },
       'qa_visual',

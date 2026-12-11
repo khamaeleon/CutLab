@@ -22,22 +22,29 @@ async function errorText(res: Response): Promise<string> {
 
 /** YouTube Data API v3 재개 가능 업로드 + 썸네일 설정(실패는 무시하고 알려 줌). */
 export async function uploadVideo(o: UploadInput, fetchImpl: typeof fetch): Promise<UploadResult> {
-  const token = await getAccessToken(fetchImpl);
+  let token = await getAccessToken(fetchImpl);
   const size = (await stat(o.file)).size;
   const meta = {
     snippet: { title: o.title, description: o.description, tags: o.tags, categoryId: '24' },
     status: { privacyStatus: o.privacy, ...(o.publishAt && { publishAt: o.publishAt }), selfDeclaredMadeForKids: false, containsSyntheticMedia: o.synthetic },
   };
-  const start = await fetchImpl('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Length': String(size),
-      'X-Upload-Content-Type': 'video/mp4',
-    },
-    body: JSON.stringify(meta),
-  });
+  const begin = () =>
+    fetchImpl('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Length': String(size),
+        'X-Upload-Content-Type': 'video/mp4',
+      },
+      body: JSON.stringify(meta),
+    });
+  let start = await begin();
+  if (start.status === 401) {
+    // 저장된 토큰이 아직 안 끝났어도 구글에서 철회됐을 수 있다 → 강제로 갱신하고 한 번만 다시.
+    token = await getAccessToken(fetchImpl, { force: true });
+    start = await begin();
+  }
   const location = start.headers.get('location');
   if (!start.ok || !location) {
     const msg = await errorText(start);
@@ -49,7 +56,8 @@ export async function uploadVideo(o: UploadInput, fetchImpl: typeof fetch): Prom
     body: await readFile(o.file),
   });
   if (!put.ok) throw new Error(`영상 전송 실패: ${await errorText(put)}`);
-  const videoId = ((await put.json()) as any).id as string;
+  const videoId = ((await put.json().catch(() => ({}))) as any).id as string | undefined;
+  if (!videoId) throw new Error('업로드 응답에 영상 ID가 없어요. YouTube 스튜디오에서 확인해 주세요');
   const result: UploadResult = { videoId, url: `https://youtube.com/shorts/${videoId}` };
 
   if (o.thumbnail) {

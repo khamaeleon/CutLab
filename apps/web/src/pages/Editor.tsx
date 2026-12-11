@@ -309,7 +309,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
 
         <ThumbnailPanel id={id} t={t} has={!!detail.hasThumbnail} disabled={busy || dirty} sourceTimeNow={sourceTimeNow} onDone={() => void load()} />
 
-        {p.status === 'done' ? <UploadPanel id={id} metadata={detail.metadata} sources={p.sources} upload={p.upload} onDone={() => void load()} /> : null}
+        {p.status === 'done' ? <UploadPanel id={id} metadata={detail.metadata} sources={p.sources} upload={p.upload} qa={detail.qa} onDone={() => void load()} /> : null}
 
         <TranslatePanel id={id} disabled={busy || dirty} from={p.translatedFrom} />
 

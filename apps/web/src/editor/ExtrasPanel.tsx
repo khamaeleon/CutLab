@@ -1,5 +1,5 @@
 import React from 'react';
-import { FX_LABELS, SFX_LABELS, type Segment, type Timeline } from '@cutlab/core';
+import { FX_LABELS, SFX_LABELS, totalDuration, type Segment, type Timeline } from '@cutlab/core';
 
 /** 댓글 카드 문구·시각 편집과, AI가 넣은 효과음·강조 효과 목록(빼기). */
 export const ExtrasPanel: React.FC<{ t: Timeline; onChange: (patch: Partial<Timeline>) => void; disabled?: boolean }> = ({ t, onChange, disabled }) => {
@@ -35,7 +35,8 @@ export const ExtrasPanel: React.FC<{ t: Timeline; onChange: (patch: Partial<Time
               step={0.5}
               value={card.at}
               disabled={disabled}
-              onChange={(e) => onChange({ commentCard: { ...card, at: Math.max(0, Number(e.target.value) || 0) } })}
+              max={Math.max(0, totalDuration(t) - card.dur)}
+              onChange={(e) => onChange({ commentCard: { ...card, at: Math.min(Math.max(0, totalDuration(t) - card.dur), Math.max(0, Number(e.target.value) || 0)) } })}
             />
           </label>
           <button type="button" className="ghost" disabled={disabled} onClick={() => onChange({ commentCard: undefined })}>빼기</button>

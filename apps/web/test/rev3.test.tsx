@@ -69,16 +69,24 @@ describe('Editor rev3 panels', () => {
   it('uploads to YouTube in the next free slot', async () => {
     responses.push(() => detail({ status: 'done' }));
     responses.push(() => ({ configured: true, connected: true }));
+    responses.push(() => ({ at: '2026-12-12T10:00:00.000Z' }));
     responses.push(() => ({ videoId: 'v1', url: 'https://youtube.com/shorts/v1', privacy: 'scheduled', publishAt: '2026-12-12T10:00:00.000Z', at: '' }));
     responses.push(() => detail({ status: 'done', upload: { videoId: 'v1', url: 'https://youtube.com/shorts/v1', privacy: 'scheduled', publishAt: '2026-12-12T10:00:00.000Z', at: '' } }));
     render(<Editor id="p1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'YouTube에 올리기' }));
     fireEvent.click(await screen.findByLabelText('예약 공개'));
+    expect(await screen.findByText(/12월 12일/)).toBeTruthy();
     expect(((await screen.findByLabelText('유튜브 제목')) as HTMLInputElement).value).toBe('업로드 제목');
     fireEvent.click(screen.getByRole('button', { name: '올리기' }));
     await screen.findByText(/youtube.com\/shorts\/v1/);
     const up = calls.find((c) => c.url.endsWith('/upload'))!;
     expect(JSON.parse(String(up.init!.body))).toMatchObject({ privacy: 'scheduled', nextSlot: true, title: '업로드 제목', tags: ['쇼츠'], synthetic: false });
+  });
+
+  it('shows QA warnings next to the upload button', async () => {
+    responses.push(() => detail({ status: 'done', qa: { at: '', costUsd: 0, measure: {}, issues: [{ kind: 'black', severity: 'warn', message: 'a' }, { kind: 'visual', severity: 'warn', message: 'b' }, { kind: 'ai-error', severity: 'info', message: 'c' }] } }));
+    render(<Editor id="p1" />);
+    expect(await screen.findByText('검수 경고 2개')).toBeTruthy();
   });
 
   it('defaults Wikimedia sources to private', async () => {

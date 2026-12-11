@@ -7,7 +7,7 @@ import { pipeline as streamPipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
-  GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
+  GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
   narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
@@ -112,13 +112,26 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     reply.status(status).send({ message: (err as Error).message });
   });
 
+  const qaRunning = new Set<string>();
+  const qaOnce = async (id: string) => {
+    qaRunning.add(id);
+    try {
+      return await runQa(id, deps.qa);
+    } finally {
+      qaRunning.delete(id);
+    }
+  };
+
   async function detail(id: string) {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
     const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
     const extra = { qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
     if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, ...extra };
-    const { timeline, overflow } = fitToNarration(saved);
+    const fitted = fitToNarration(saved);
+    const overflow = fitted.overflow;
+    // 편집·음성 재생성으로 길이가 바뀌어도 효과·카드가 영상 밖으로 나가지 않게
+    const timeline = clampExtras(fitted.timeline);
     const recentFormats = await store.recentFormats(2, id);
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
     const subtitles = buildSubtitles(timeline, utterances);
@@ -210,6 +223,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const id = req.params.id;
     await ensureIdle(id);
     const targetSec = parseTarget(req.body?.targetSec);
+    if ((await store.getProject(id)).translatedFrom) throw new HttpError(409, '번역판은 다시 구성할 수 없어요. 원본에서 다시 만든 뒤 번역해 주세요');
     await store.removeFile(id, 'timeline.json');
     await store.removeFile(id, 'metadata.json');
     await store.updateProject(id, { targetSec, status: 'analyzing', error: undefined });
@@ -296,8 +310,9 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const d = await detail(id);
     if (!d.timeline || !d.canRender) return reply.status(409).send({ message: '확정 전이거나 해결되지 않은 차단 항목이 있어요', issues: d.issues });
     await store.saveTimeline(id, d.timeline);
+    await store.removeFile(id, 'qa.json'); // 이전 영상의 검수 결과가 새 영상 것처럼 보이지 않게
     // 렌더링이 끝나면 자동 검수(실패해도 영상에는 영향 없음)
-    void render(id).then(() => runQa(id, deps.qa)).catch(() => undefined);
+    void render(id).then(() => qaOnce(id)).catch(() => undefined);
     return reply.status(202).send({ ok: true });
   });
 
@@ -323,7 +338,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const id = req.params.id;
     await ensureIdle(id);
     if (!existsSync(join(store.projectDir(id), 'output.mp4')) || !(await store.loadTimeline(id))) throw new HttpError(409, '영상을 만든 뒤에 검수할 수 있어요');
-    return runQa(id, deps.qa);
+    if (qaRunning.has(id)) throw new HttpError(409, '검수 중이에요. 잠시 뒤에 확인해 주세요');
+    return qaOnce(id);
   });
 
   app.post<{ Params: { id: string }; Body: { lang?: string } }>('/api/projects/:id/translate', async (req) => {
@@ -343,6 +359,13 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   // ── YouTube ──
   const oauthStates = new Set<string>();
   const uploading = new Set<string>();
+  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다) */
+  const reservedSlots = new Set<string>();
+  const takenSlots = async () => [
+    ...(await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x),
+    ...reservedSlots,
+  ];
+  app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
   app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
   app.get('/api/youtube/connect', async (_req, reply) => {
     if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');
@@ -387,8 +410,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     let publishAt: string | undefined;
     if (privacy === 'scheduled') {
       if (b.nextSlot === true) {
-        const taken = (await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x);
-        publishAt = nextSlot((await getSettings()).uploadSlots, taken, new Date()) ?? undefined;
+        publishAt = nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) ?? undefined;
         if (!publishAt) throw new HttpError(400, '앞으로 14일 안에 빈 업로드 시간이 없어요');
       } else {
         const at = new Date(String(b.publishAt ?? ''));
@@ -397,6 +419,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       }
     }
     uploading.add(id);
+    if (publishAt) reservedSlots.add(publishAt);
     try {
       const r = await uploadVideo(
         {
@@ -416,6 +439,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       throw new HttpError(502, (e as Error).message);
     } finally {
       uploading.delete(id);
+      if (publishAt) reservedSlots.delete(publishAt);
     }
   });
 

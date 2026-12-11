@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api, YT_CONNECT_URL, type Attribution, type Metadata, type UploadBody, type UploadRecord, type YtStatus } from '../api';
+import { api, YT_CONNECT_URL, type Attribution, type Metadata, type QaReport, type UploadBody, type UploadRecord, type YtStatus } from '../api';
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** YouTube 업로드: 연결 확인 → 제목·설명·공개 방식 → 올리기. 열 때만 서버에 묻는다. */
-export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sources?: Attribution[]; upload?: UploadRecord; onDone: () => void }> = ({
-  id, metadata, sources = [], upload, onDone,
+export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sources?: Attribution[]; upload?: UploadRecord; qa?: QaReport | null; onDone: () => void }> = ({
+  id, metadata, sources = [], upload, qa, onDone,
 }) => {
+  const qaWarnings = (qa?.issues ?? []).filter((i) => i.severity === 'warn').length;
+  const [slot, setSlot] = useState<string | null | undefined>(undefined);
   const wikimedia = sources.some((s) => /wikimedia/i.test(s.sourceName));
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<YtStatus | null>(null);
@@ -73,13 +75,17 @@ export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sou
   if (!open) {
     return (
       <section className="card upload">
-        <button type="button" onClick={async () => (setOpen(true), check())}>YouTube에 올리기</button>
+        <div className="row">
+          <button type="button" onClick={async () => (setOpen(true), check())}>YouTube에 올리기</button>
+          {qaWarnings ? <span className="warn-text small">검수 경고 {qaWarnings}개</span> : null}
+        </div>
       </section>
     );
   }
   return (
     <section className="card upload">
       <h3>YouTube에 올리기</h3>
+      {qaWarnings ? <p className="warn-text small">자동 검수 경고가 {qaWarnings}개 있어요. 위의 “자동 검수”를 확인한 뒤 올리세요.</p> : null}
       {!status ? (
         <p className="muted small">연결 상태를 확인하는 중…</p>
       ) : !status.configured ? (
@@ -107,13 +113,26 @@ export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sou
             <legend>공개 방식</legend>
             <label><input type="radio" name="privacy" aria-label="공개" checked={privacy === 'public'} onChange={() => setPrivacy('public')} /> 공개</label>
             <label><input type="radio" name="privacy" aria-label="비공개" checked={privacy === 'private'} onChange={() => setPrivacy('private')} /> 비공개</label>
-            <label><input type="radio" name="privacy" aria-label="예약 공개" checked={privacy === 'scheduled'} onChange={() => setPrivacy('scheduled')} /> 예약 공개</label>
+            <label>
+              <input
+                type="radio"
+                name="privacy"
+                aria-label="예약 공개"
+                checked={privacy === 'scheduled'}
+                onChange={() => {
+                  setPrivacy('scheduled');
+                  if (slot === undefined) api.nextSlot().then((r) => setSlot(r.at)).catch(() => setSlot(null));
+                }}
+              />{' '}
+              예약 공개
+            </label>
           </fieldset>
           {wikimedia ? <p className="muted small">위키미디어 자료는 라이선스 표기를 확인할 수 있게 기본이 비공개예요. 설명란 출처를 확인한 뒤 공개로 바꾸세요.</p> : null}
           {privacy === 'scheduled' ? (
             <div className="row">
               <label className="check">
                 <input type="checkbox" checked={nextSlot} onChange={(e) => setNextSlot(e.target.checked)} /> 다음 빈 업로드 시간에
+                {nextSlot && slot ? <strong> ({fmt(slot)})</strong> : nextSlot && slot === null ? <span className="muted"> (빈 시간 없음)</span> : null}
               </label>
               {!nextSlot ? <input aria-label="예약 시각" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /> : null}
             </div>
