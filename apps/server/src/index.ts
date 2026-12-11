@@ -2,11 +2,13 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { recoverInterrupted } from './store';
 import { recoverLibrary } from './library';
+import { ensureSfx } from './sfx';
 
 const cfg = loadConfig();
 if (!cfg.openaiKey) console.warn('⚠️  OPENAI_API_KEY가 없어요. 프로젝트 루트의 .env에 넣어 주세요.');
 await recoverInterrupted();
 await recoverLibrary();
+void ensureSfx().catch((e) => console.warn('효과음 생성 실패:', e.message));
 const app = buildApp();
 app.listen({ port: cfg.port, host: '127.0.0.1' }).then(() => {
   console.log(`CutLab 서버: http://127.0.0.1:${cfg.port}  (작업 폴더: ${cfg.home})`);

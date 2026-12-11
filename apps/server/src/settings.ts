@@ -1,0 +1,36 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DEFAULT_SETTINGS, type Settings } from '@cutlab/core';
+import { loadConfig } from './config';
+import { writeJsonAtomic } from './util/fs';
+
+const file = () => join(loadConfig().home, 'settings.json');
+
+export async function getSettings(): Promise<Settings> {
+  if (!existsSync(file())) return structuredClone(DEFAULT_SETTINGS);
+  const saved = JSON.parse(await readFile(file(), 'utf8')) as Partial<Settings>;
+  return { ...DEFAULT_SETTINGS, ...saved, extras: { ...DEFAULT_SETTINGS.extras, ...(saved.extras ?? {}) } };
+}
+
+/** 잘못된 값이면 이유를 담은 Error를 던진다. */
+export function validateSettings(s: Settings): Settings {
+  const name = s.channelName?.trim();
+  if (!name || name.length > 40) throw new Error('채널 이름은 1~40자로 적어 주세요');
+  const slots = [...new Set(s.uploadSlots)].sort();
+  if (!slots.length || slots.length > 6) throw new Error('업로드 시간은 1~6개로 정해 주세요');
+  for (const t of slots) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error(`업로드 시간 형식이 잘못됐어요: ${t} (예: 08:00)`);
+  const e = s.extras;
+  if (![e.commentCard, e.sfx, e.fx].every((v) => typeof v === 'boolean')) throw new Error('부가 요소 설정이 잘못됐어요');
+  return { ...s, channelName: name, uploadSlots: slots };
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+  const cur = await getSettings();
+  const next = validateSettings({ ...cur, ...patch, extras: { ...cur.extras, ...(patch.extras ?? {}) } });
+  await mkdir(loadConfig().home, { recursive: true });
+  await writeJsonAtomic(file(), next);
+  return next;
+}
+
+export const settingsDir = () => loadConfig().home;

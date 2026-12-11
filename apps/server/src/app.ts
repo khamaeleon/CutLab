@@ -10,7 +10,7 @@ import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
   narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
-  type GuardrailRule, type Style, type TargetSec, type Utterance, type WorkInfo,
+  type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
@@ -19,6 +19,7 @@ import { runPipeline as realPipeline } from './pipeline';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
+import { getSettings, saveSettings } from './settings';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
@@ -282,6 +283,16 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
     await ensure(req.params.id);
     return serveFile(reply, store.projectDir(req.params.id), req.params['*'], req.headers.range);
+  });
+
+  // ── 채널 설정 ──
+  app.get('/api/settings', async () => getSettings());
+  app.put<{ Body: Partial<Settings> }>('/api/settings', async (req) => {
+    try {
+      return await saveSettings(req.body ?? {});
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
   });
 
   // ── 퍼블릭 도메인 ──
