@@ -1,5 +1,6 @@
 import { FORMATS } from './formats';
 import type { FormatId } from './timeline';
+import type { Extras } from './settings';
 
 export type Perspective = 'auto' | 'empathy' | 'critique' | 'psychology' | 'foreshadow' | 'viewpoint' | 'playbyplay';
 export type NarrationShareChoice = 'auto' | 0.6 | 0.7 | 0.8 | 0.9;
@@ -11,6 +12,8 @@ export type Style = {
   /** OpenAI TTS 목소리. 없으면 포맷 기본(.env) */
   voice?: string;
   emotion: Emotion;
+  /** 댓글 카드·효과음·강조 효과 사용 여부. 없으면 채널 설정 기본값 */
+  extras?: Extras;
 };
 
 export const DEFAULT_STYLE: Style = { perspective: 'auto', narrationShare: 'auto', emotion: 'auto' };

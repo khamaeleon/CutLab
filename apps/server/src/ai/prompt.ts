@@ -1,4 +1,4 @@
-import { FORMATS, LIMITS, PERSPECTIVES, DEFAULT_STYLE, type FormatId, type Style, type Utterance, type WorkInfo } from '@cutlab/core';
+import { FORMATS, FX_LABELS, FX_TYPES, LIMITS, PERSPECTIVES, DEFAULT_STYLE, SFX_LABELS, SFX_NAMES, DEFAULT_SETTINGS, type Extras, type FormatId, type Style, type Utterance, type WorkInfo } from '@cutlab/core';
 
 const fmt = (n: number) => n.toFixed(1);
 
@@ -25,6 +25,13 @@ export function systemPrompt(): string {
     '## 제목(title)',
     '- 2줄. 각 줄 15자 이내. 강조할 단어 하나를 [대괄호]로 감싸세요.',
     '- 최근 제목들과 문장 패턴이 겹치지 않게 새롭게 쓰세요.',
+    '',
+    '## 부가 요소 (사용자가 끈 항목은 아래 "부가 요소 설정"에서 "쓰지 마세요"로 알려 줍니다. 그 항목은 null 또는 빈 배열)',
+    '- commentCard: 영상 중간에 잠깐 뜨는 채널 댓글 카드. text는 채널 주인이 시청자에게 던지는 질문 한 문장(40자 이내, 예: "여러분이라면 이 순간 어떻게 했을까요?"). at은 영상 시작 기준 초(전체의 30~60% 지점). 가짜 시청자 아이디·좋아요 수·다른 사람의 댓글인 척은 절대 쓰지 마세요.',
+    `- fx: 구간 안 강조 효과 [{type, at}] (at은 그 구간 시작 기준 초). type: ${FX_TYPES.map((t) => `${t}(${FX_LABELS[t]})`).join(', ')}. 영상 전체에 2~4개만, 결정적 순간에만.`,
+    `- sfx: 구간 안 효과음 [{name, at}] (at은 그 구간 시작 기준 초). name: ${SFX_NAMES.map((n) => `${n}(${SFX_LABELS[n]})`).join(', ')}. 10초에 1개 이하로 아껴 쓰세요.`,
+    '- 강조 효과를 쓸 때는 narration에서 핵심 단어 하나를 [대괄호]로 감쌀 수 있어요(구간당 최대 1개, 자막에서만 강조되고 읽을 때는 괄호가 빠짐).',
+    '- thumbnail: 썸네일. frameTime은 원본 클립 기준 초(인물 표정이 잘 보이는 장면), line1·line2는 각 12자 이내, 강조 단어 하나를 [대괄호]로. 제목과 같은 문장을 반복하지 마세요.',
   ].join('\n');
 }
 
@@ -39,8 +46,12 @@ export function userPrompt(o: {
   recentTitles: string[];
   targetSec: number;
   style?: Style;
+  extras?: Extras;
+  channelName?: string;
 }): string {
   const style = o.style ?? DEFAULT_STYLE;
+  const ex = o.extras ?? DEFAULT_SETTINGS.extras;
+  const onOff = (on: boolean, what: string) => `- ${what}: ${on ? '쓰세요' : '쓰지 마세요'}`;
   const share =
     style.narrationShare === 'auto'
       ? '내레이션 목표 비중: 포맷 기본값(위 포맷 설명 참고)'
@@ -57,6 +68,12 @@ export function userPrompt(o: {
     '## 해설 스타일',
     PERSPECTIVES[style.perspective].guide,
     share,
+    '',
+    '## 부가 요소 설정',
+    `채널 이름: ${o.channelName ?? DEFAULT_SETTINGS.channelName} (댓글 카드는 이 채널 주인의 목소리로)`,
+    onOff(ex.commentCard, '댓글 카드'),
+    onOff(ex.sfx, '효과음'),
+    onOff(ex.fx, '강조 효과·[대괄호] 강조 자막'),
     '',
     `최근 업로드 포맷(최신순): ${o.recentFormats.join(', ') || '없음'} — 같은 포맷이 3편 연속되지 않게 고려하세요.`,
     `최근 제목(최신순):\n${o.recentTitles.map((t) => `- ${t}`).join('\n') || '- 없음'}`,

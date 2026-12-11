@@ -94,6 +94,15 @@ describe('narrateAll', () => {
     expect(seen).toHaveLength(6);
   });
 
+  it('sends narration without highlight brackets to TTS', async () => {
+    const t = (await store.loadTimeline(id))!;
+    (t.segments[0] as any).narration = '결국 [배신]했죠';
+    await store.saveTimeline(id, t);
+    const p = fakeProvider();
+    await narrateAll(id, p);
+    expect(p.calls[0]).toBe('결국 배신했죠');
+  });
+
   it('records TTS cost by audio minutes', async () => {
     await narrateAll(id, fakeProvider());
     // 3 × 4s = 12s = 0.2min × $0.015

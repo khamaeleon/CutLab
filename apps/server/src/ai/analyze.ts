@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import type { Timeline, Utterance } from '@cutlab/core';
+import { clampExtras, stripEmphasis, type Extras, type Timeline, type Utterance } from '@cutlab/core';
+import { getSettings } from '../settings';
 import { loadConfig } from '../config';
 import { textCost } from '../cost';
 import type { Preprocessed } from '../media/preprocess';
@@ -11,7 +12,7 @@ import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
 type ResponsesClient = { responses: { create: (args: any) => Promise<{ output_text?: string; usage?: any }> } };
 
-async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]) {
+async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[], extras: Extras, channelName: string) {
   const p = await store.getProject(id);
   const text = userPrompt({
     prompt: p.prompt,
@@ -24,6 +25,8 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     recentTitles: await store.recentTitles(5, id),
     targetSec: p.targetSec ?? 60,
     style: p.style,
+    extras,
+    channelName,
   });
   const content: any[] = [{ type: 'input_text', text }];
   for (const k of pre.keyframes) {
@@ -54,7 +57,9 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const cfg = loadConfig();
     const pre = (await store.loadJson<Preprocessed>(id, 'preprocess.json'))!;
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
-    const input = await buildInput(id, pre, utterances);
+    const settings = await getSettings();
+    const extras = (await store.getProject(id)).style?.extras ?? settings.extras;
+    const input = await buildInput(id, pre, utterances, extras, settings.channelName);
 
     let result: Analysis | null = null;
     for (let attempt = 0; attempt < 2 && !result; attempt++) {
@@ -69,9 +74,14 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     if (!result) throw new Error('AI 분석 결과를 해석하지 못했어요. 다시 시도해 주세요');
 
     const p = await store.getProject(id);
-    const segments = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3] });
+    const segments = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras });
+    if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
+    const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
+    const thumb = result.thumbnail && result.thumbnail.line1.trim()
+      ? { frameTime: Math.min(Math.max(0, result.thumbnail.frameTime), pre.duration), text: [result.thumbnail.line1.trim(), result.thumbnail.line2.trim()] as [string, string] }
+      : undefined;
     if (!segments.length) throw new Error('AI 분석 결과에 쓸 수 있는 구간이 없어요. 다시 시도해 주세요');
-    const timeline: Timeline = {
+    const timeline: Timeline = clampExtras({
       version: 2,
       format: result.format,
       title: result.title as [string, string],
@@ -81,7 +91,9 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       targetSec: p.targetSec ?? 60,
       confirmed: false,
       overrides: [],
-    };
+      ...(card && { commentCard: card }),
+      ...(thumb && { thumbnail: thumb }),
+    });
     await store.saveTimeline(id, timeline);
     await store.updateProject(id, { formatReason: result.formatReason });
     return timeline;
