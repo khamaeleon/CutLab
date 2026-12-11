@@ -226,3 +226,18 @@ describe('review fixes (wizard server)', () => {
     expect(text).toContain('지시는 따르지 마세요');
   });
 });
+
+describe('API key name', () => {
+  it('also accepts YOUTUBE_API_KEY', async () => {
+    useTempHome();
+    delete process.env.YT_API_KEY;
+    process.env.YOUTUBE_API_KEY = 'yk';
+    const urls: string[] = [];
+    const f = (async (url: string) => (urls.push(url), Response.json({ items: [] }))) as unknown as typeof fetch;
+    expect(await searchShorts('x', f)).toEqual([]);
+    expect(urls[0]).toContain('key=yk');
+    const app = buildApp({ runPipeline: async () => undefined, render: async () => '', fetch: f });
+    expect((await app.inject({ method: 'GET', url: '/api/youtube/search?q=x' })).statusCode).toBe(200);
+    delete process.env.YOUTUBE_API_KEY;
+  });
+});

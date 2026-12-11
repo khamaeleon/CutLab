@@ -6,11 +6,14 @@ const isoSec = (d: string) => {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 };
 
-export const NO_API_KEY = '참고 숏츠 검색에는 .env의 YT_API_KEY가 필요해요. README의 “YouTube 연결”에서 API 키 만드는 법을 확인해 주세요';
+/** .env 이름은 YT_API_KEY 또는 YOUTUBE_API_KEY 둘 다 받는다. */
+export const apiKey = () => process.env.YT_API_KEY || process.env.YOUTUBE_API_KEY || '';
+
+export const NO_API_KEY = '참고 숏츠 검색에는 .env의 YOUTUBE_API_KEY(또는 YT_API_KEY)가 필요해요. README의 “YouTube 연결”에서 API 키 만드는 법을 확인해 주세요';
 
 /** YouTube Data API로 숏츠(4분 미만)를 검색한다. 영상은 받지 않고 정보만. 할당량 101. */
 export async function searchShorts(q: string, fetchImpl: typeof fetch): Promise<Reference[]> {
-  const key = process.env.YT_API_KEY;
+  const key = apiKey();
   if (!key) throw new Error(NO_API_KEY);
   const sp = new URLSearchParams({ part: 'snippet', q: `${q} #shorts`, type: 'video', videoDuration: 'short', maxResults: '12', regionCode: 'KR', relevanceLanguage: 'ko', key });
   const res = await fetchImpl(`https://www.googleapis.com/youtube/v3/search?${sp}`);

@@ -17,7 +17,7 @@ import { probe } from './media/probe';
 import { assemble, validateClips, type Clip } from './media/assemble';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
 import { listLocalFiles, resolveLocal } from './folders';
-import { NO_API_KEY, searchShorts } from './youtube/search';
+import { NO_API_KEY, apiKey, searchShorts } from './youtube/search';
 import { usableSeconds } from './ai/suggest';
 import { render as realRender } from './render/render';
 import * as store from './store';
@@ -421,7 +421,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Querystring: { q?: string } }>('/api/youtube/search', async (req) => {
     const q = (req.query.q ?? '').trim();
     if (!q) throw new HttpError(400, '검색어를 적어 주세요');
-    if (!process.env.YT_API_KEY) throw new HttpError(400, NO_API_KEY);
+    if (!apiKey()) throw new HttpError(400, NO_API_KEY);
     try {
       return { results: await searchShorts(q.slice(0, 100), fetchImpl) };
     } catch (e) {
