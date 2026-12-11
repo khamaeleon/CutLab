@@ -182,11 +182,51 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
     setIdx(i);
     setElapsed(Math.min(total, Math.max(0, t)));
   };
+  const [muted, setMuted] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const toggleMute = () => {
+    const v = video.current;
+    const next = !muted;
+    if (v) v.muted = next;
+    setMuted(next);
+  };
+  // 숏츠 화면 전체(제목·자막 포함)를 전체화면으로
+  const fullscreen = () => {
+    const wrap = bar.current?.closest('.layout-wrap') as HTMLElement | null;
+    const mock = wrap?.querySelector('.layout-mock') as HTMLElement | null;
+    if (!wrap || !mock) return;
+    if (document.fullscreenElement) return void document.exitFullscreen?.();
+    // 글자 위치가 px라서 크기를 바꾸지 않고 통째로 키운다
+    const r = mock.getBoundingClientRect();
+    wrap.style.setProperty('--fs', String(Math.min(screen.height / r.height, screen.width / r.width) * 0.96));
+    void wrap.requestFullscreen?.()?.catch(() => undefined);
+  };
+  const off = !clips.length || !ready;
+  const pct = total ? (Math.min(elapsed, total) / total) * 100 : 0;
+  // 브라우저 기본 플레이어(2단계 영상)와 같은 배치: 위 줄에 재생·시간·소리·전체화면, 아래 줄에 재생바
   const controls = (
-    <div className={`pv-ctl ${playing ? 'playing' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" className="pv-play" aria-label={playing ? '미리보기 일시정지' : '미리보기 재생'} disabled={!clips.length || !ready} onClick={toggle}>
-        <span aria-hidden="true" className={playing ? 'ic-pause' : 'ic-play'} />
-      </button>
+    <div ref={bar} className={`pv-ctl ${playing ? 'playing' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="pv-row">
+        <button type="button" className="pv-btn" aria-label={playing ? '미리보기 일시정지' : '미리보기 재생'} disabled={off} onClick={toggle}>
+          {playing ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+          )}
+        </button>
+        <span className="pv-time num">{clock(elapsed)} / {clock(total)}</span>
+        <span className="pv-spacer" />
+        <button type="button" className="pv-btn" aria-label={muted ? '소리 켜기' : '소리 끄기'} aria-pressed={muted} disabled={off} onClick={toggleMute}>
+          {muted ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15 9a4.2 4.2 0 0 1 0 6M17.5 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          )}
+        </button>
+        <button type="button" className="pv-btn" aria-label="전체화면" disabled={off} onClick={fullscreen}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5V5h4.5M14.5 5H19v4.5M19 14.5V19h-4.5M9.5 19H5v-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+        </button>
+      </div>
       <input
         type="range"
         className="pv-seek"
@@ -195,11 +235,10 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
         max={Math.max(0.1, total)}
         step={0.1}
         value={Math.min(elapsed, total)}
-        disabled={!clips.length || !ready}
-        style={{ '--p': `${total ? (Math.min(elapsed, total) / total) * 100 : 0}%` } as React.CSSProperties}
+        disabled={off}
+        style={{ '--p': `${pct}%` } as React.CSSProperties}
         onChange={(e) => seek(Number(e.target.value))}
       />
-      <span className="pv-time num">{clock(elapsed)} / {clock(total)}</span>
     </div>
   );
   return (
@@ -219,6 +258,7 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
               src={libraryFileUrl(item!.id, 'preview.mp4')}
               preload="metadata"
               playsInline
+              muted={muted}
               style={{ objectFit: 'cover', objectPosition: `${(style.layout?.focusX ?? 0.5) * 100}% ${(style.layout?.focusY ?? 0.5) * 100}%`, width: '100%', height: '100%' }}
               onLoadedMetadata={(e) => {
                 e.currentTarget.currentTime = pending.current ?? clip.start;
