@@ -22,7 +22,10 @@ export function validateSettings(s: Settings): Settings {
   for (const t of slots) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error(`업로드 시간 형식이 잘못됐어요: ${t} (예: 08:00)`);
   const e = s.extras;
   if (![e.commentCard, e.sfx, e.fx].every((v) => typeof v === 'boolean')) throw new Error('부가 요소 설정이 잘못됐어요');
-  return { ...s, channelName: name, uploadSlots: slots };
+  const folders = [...new Set((s.watchFolders ?? []).map((f) => String(f).trim()).filter(Boolean))];
+  if (folders.length > 10) throw new Error('영상 폴더는 10개까지 정할 수 있어요');
+  for (const f of folders) if (!f.startsWith('/') && !f.startsWith('~')) throw new Error(`영상 폴더는 전체 경로로 적어 주세요: ${f} (예: ~/Movies)`);
+  return { ...s, channelName: name, uploadSlots: slots, watchFolders: folders };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

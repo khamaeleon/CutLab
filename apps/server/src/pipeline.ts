@@ -1,4 +1,5 @@
 import { analyze } from './ai/analyze';
+import { suggest } from './ai/suggest';
 import { generateMetadata } from './ai/metadata';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,5 +36,35 @@ export async function runPipeline(id: string, voice: VoiceProvider): Promise<voi
     await store.updateProject(id, { status: 'draft' });
   } catch {
     // 상태와 오류 메시지는 프로젝트에 기록되어 있다.
+  }
+}
+
+/** 2단계 "다음": 이어붙이기·전처리·대사 인식을 먼저 하고 입력칸 추천을 만든다. 추천이 실패해도 직접 입력할 수 있게 setup으로 간다. */
+export async function prepare(id: string, deps: NonNullable<Parameters<typeof suggest>[1]> = {}): Promise<void> {
+  const set = (patch: Partial<store.Project>) => store.updateProject(id, patch);
+  try {
+    const p = await store.getProject(id);
+    if (p.clips?.length && !existsSync(join(store.projectDir(id), p.sourceFile))) {
+      await set({ status: 'preprocessing', error: undefined });
+      await assemble(id);
+    }
+    if (!(await store.loadJson(id, 'preprocess.json'))) {
+      await set({ status: 'preprocessing', error: undefined });
+      await preprocess(id);
+    }
+    if (!(await store.loadJson(id, 'utterances.json'))) {
+      await set({ status: 'transcribing' });
+      await transcribe(id);
+    }
+  } catch (e) {
+    await set({ status: 'error', error: `준비 실패: ${(e as Error).message}` });
+    return;
+  }
+  await set({ status: 'suggesting', suggestError: undefined });
+  try {
+    await suggest(id, deps);
+    await set({ status: 'setup' });
+  } catch (e) {
+    await set({ status: 'setup', suggestError: (e as Error).message });
   }
 }

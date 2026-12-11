@@ -8,7 +8,10 @@ import { loadConfig } from './config';
 import { writeJsonAtomic } from './util/fs';
 
 export type ProjectStatus =
-  | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+
+/** 참고로 고른 유튜브 숏츠(영상은 받지 않고 정보만) */
+export type Reference = { videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string };
 
 export type Project = {
   id: string;
@@ -30,6 +33,10 @@ export type Project = {
   style?: Style;
   /** 설명란 출처 표기 */
   sources?: Attribution[];
+  /** 참고 숏츠 */
+  reference?: Reference;
+  /** 자동 입력(추천) 실패 사유 */
+  suggestError?: string;
   /** 번역판이면 원본 프로젝트와 언어 */
   translatedFrom?: { id: string; lang: string };
   /** YouTube 업로드 기록 */
@@ -140,7 +147,7 @@ export async function recentTitles(n = 5, excludeId?: string): Promise<string[]>
     .map((p) => p.titles!.join(' / '));
 }
 
-export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'analyzing', 'voicing', 'rendering'];
+export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'rendering'];
 
 /** 서버가 작업 중에 꺼졌던 프로젝트를 오류로 바꿔 다시 시도할 수 있게 한다(서버 시작 시 호출). */
 export async function recoverInterrupted(): Promise<void> {

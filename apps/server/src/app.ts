@@ -15,7 +15,9 @@ import {
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
 import { assemble, validateClips, type Clip } from './media/assemble';
-import { runPipeline as realPipeline } from './pipeline';
+import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
+import { listLocalFiles, resolveLocal } from './folders';
+import { searchShorts } from './youtube/search';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
@@ -39,6 +41,8 @@ import type { VoiceProvider } from './tts/types';
 
 export type AppDeps = {
   runPipeline?: (id: string) => Promise<void>;
+  /** 2단계 "다음"의 준비 작업(테스트에서 대체) */
+  prepare?: (id: string) => Promise<void>;
   voice?: VoiceProvider;
   render?: (id: string) => Promise<string>;
   /** 외부 HTTP(퍼블릭 도메인 검색·다운로드) */
@@ -102,6 +106,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const voice = deps.voice ?? openaiVoice();
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
   const render = deps.render ?? realRender;
+  const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
   const fetchImpl = deps.fetch ?? fetch;
   const translate = deps.translate ?? ((q: string) => toEnglishQuery(q));
 
@@ -126,7 +131,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
     const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
-    const extra = { qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
+    const extra = { suggestion: await store.loadJson(id, 'suggestion.json'), qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
     if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, ...extra };
     const fitted = fitToNarration(saved);
     const overflow = fitted.overflow;
@@ -206,6 +211,51 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     },
   );
 
+  const pickClips = async (raw: unknown, targetSec: TargetSec) => {
+    const clips = (Array.isArray(raw) ? raw : []).map((c: any) => ({ libraryId: String(c.libraryId), start: Number(c.start), end: Number(c.end) }));
+    const items = await library.listLibrary();
+    const invalid = validateClips(clips, items, targetSec);
+    if (invalid) throw new HttpError(400, invalid);
+    const sources = [...new Map(
+      clips.map((c) => items.find((i) => i.id === c.libraryId)?.attribution).filter((a): a is library.Attribution => !!a).map((a) => [a.sourceUrl, a]),
+    ).values()];
+    return { clips, sources };
+  };
+
+  // 2단계 "다음": 작품 정보 없이 프로젝트를 만들고 준비·추천을 시작한다.
+  app.post<{ Body: { clips?: Clip[]; reference?: unknown } }>('/api/projects/prepare', async (req, reply) => {
+    const { clips, sources } = await pickClips(req.body?.clips, 60);
+    const r = req.body?.reference as Record<string, unknown> | undefined;
+    const reference =
+      r && typeof r.videoId === 'string' && /^[\w-]{6,20}$/.test(r.videoId)
+        ? {
+            videoId: r.videoId, title: String(r.title ?? '').slice(0, 200), channel: String(r.channel ?? '').slice(0, 100),
+            description: String(r.description ?? '').slice(0, 1000), views: Number(r.views) || 0, durationSec: Number(r.durationSec) || 0,
+            url: `https://youtube.com/shorts/${r.videoId}`, ...(typeof r.thumb === 'string' && { thumb: r.thumb }),
+          }
+        : undefined;
+    const project = await store.createProject({ clips, prompt: '', work: { title: '' }, sources });
+    if (reference) await store.updateProject(project.id, { reference });
+    void prepareJob(project.id);
+    return reply.status(201).send(await store.getProject(project.id));
+  });
+
+  // 5단계 "초안 만들기": 확인한 입력으로 분석부터 이어 간다.
+  app.post<{ Params: { id: string }; Body: { work?: WorkInfo; prompt?: string; targetSec?: number; style?: Partial<Style> } }>('/api/projects/:id/start', async (req, reply) => {
+    const id = req.params.id;
+    const p = await ensure(id);
+    if (p.status !== 'setup') throw new HttpError(409, '준비가 끝난 뒤에 초안을 만들 수 있어요');
+    const b = req.body ?? {};
+    if (!b.work?.title?.trim()) throw new HttpError(400, '작품명을 입력해 주세요');
+    const targetSec = parseTarget(b.targetSec ?? 60);
+    const style = parseStyle(b.style);
+    const pre = await store.loadJson<{ duration: number }>(id, 'preprocess.json');
+    if (pre && targetSec * 0.8 > pre.duration) throw new HttpError(400, `고른 구간이 ${targetSec / 60}분짜리로 만들기엔 짧아요. 더 짧은 길이를 골라 주세요`);
+    await store.updateProject(id, { work: { ...b.work, title: b.work.title.trim() }, prompt: (b.prompt ?? '').trim(), targetSec, style, status: 'analyzing' });
+    void runPipeline(id);
+    return reply.status(202).send({ ok: true });
+  });
+
   app.get('/api/projects', async () => store.listProjects());
 
   app.get<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
@@ -214,8 +264,9 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/retry', async (req, reply) => {
-    await ensureIdle(req.params.id);
-    void runPipeline(req.params.id);
+    const p = await ensureIdle(req.params.id);
+    // 작품 정보를 넣기 전(준비 단계)에 실패한 프로젝트는 준비부터 다시
+    void (p.work.title.trim() ? runPipeline(req.params.id) : prepareJob(req.params.id));
     return reply.status(202).send({ ok: true });
   });
 
@@ -366,6 +417,27 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     ...reservedSlots,
   ];
   app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
+  app.get<{ Querystring: { q?: string } }>('/api/youtube/search', async (req) => {
+    const q = (req.query.q ?? '').trim();
+    if (!q) throw new HttpError(400, '검색어를 적어 주세요');
+    if (!process.env.YT_API_KEY) throw new HttpError(400, '참고 숏츠 검색에는 .env의 YT_API_KEY가 필요해요. README의 “YouTube 연결”에서 API 키 만드는 법을 확인해 주세요');
+    try {
+      return { results: await searchShorts(q.slice(0, 100), fetchImpl) };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
+  });
+
+  // ── 내 폴더 ──
+  app.get('/api/folders/files', async () => listLocalFiles());
+  app.post<{ Body: { path?: string } }>('/api/library/local', async (req, reply) => {
+    const real = await resolveLocal(String(req.body?.path ?? ''));
+    if (!real) throw new HttpError(400, '설정한 영상 폴더 안의 영상 파일만 가져올 수 있어요');
+    await probeOrThrow(real, req.log);
+    const item = await library.addUpload(real, basename(real), String(req.body!.path));
+    return reply.status(201).send(item);
+  });
+
   app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
   app.get('/api/youtube/connect', async (_req, reply) => {
     if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');

@@ -48,6 +48,7 @@ export function userPrompt(o: {
   style?: Style;
   extras?: Extras;
   channelName?: string;
+  reference?: { title: string; channel: string; views: number; durationSec: number; description: string };
 }): string {
   const style = o.style ?? DEFAULT_STYLE;
   const ex = o.extras ?? DEFAULT_SETTINGS.extras;
@@ -69,6 +70,15 @@ export function userPrompt(o: {
     PERSPECTIVES[style.perspective].guide,
     share,
     '',
+    ...(o.reference
+      ? [
+          '## 참고 숏츠 (사용자가 고름)',
+          `"${o.reference.title}" — ${o.reference.channel}, 조회수 ${o.reference.views.toLocaleString()}회, ${o.reference.durationSec}초`,
+          `설명: ${o.reference.description.slice(0, 300)}`,
+          '제목 패턴·구성·말투만 참고하세요. 문장이나 제목을 그대로 베끼지 마세요.',
+          '',
+        ]
+      : []),
     '## 부가 요소 설정',
     `채널 이름: ${o.channelName ?? DEFAULT_SETTINGS.channelName} (댓글 카드는 이 채널 주인의 목소리로)`,
     onOff(ex.commentCard, '댓글 카드'),

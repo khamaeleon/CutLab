@@ -22,6 +22,8 @@ export type LibraryItem = {
   createdAt: string;
   kind: 'upload' | 'archive' | 'commons';
   title: string;
+  /** 내 폴더에서 가져왔다면 원래 경로 */
+  localPath?: string;
   /** 라이브러리 폴더 안의 원본 파일 이름 */
   file?: string;
   duration: number;
@@ -106,9 +108,10 @@ export async function finalize(id: string, fileName: string): Promise<LibraryIte
 }
 
 /** 업로드 파일(이미 ffprobe로 읽기 확인된 파일)을 라이브러리에 넣고 미리보기는 뒤에서 만든다. */
-export async function addUpload(tmpFile: string, originalName: string): Promise<LibraryItem> {
+export async function addUpload(tmpFile: string, originalName: string, localPath?: string): Promise<LibraryItem> {
   const title = basename(originalName, extname(originalName)) || '내 클립';
   const item = await create('upload', title, 'processing');
+  if (localPath) await updateItem(item.id, { localPath });
   const fileName = `source${extname(originalName).toLowerCase() || '.mp4'}`;
   await copyFile(tmpFile, join(libraryDir(item.id), fileName));
   const meta = await probe(join(libraryDir(item.id), fileName));

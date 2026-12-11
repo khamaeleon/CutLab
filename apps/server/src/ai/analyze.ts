@@ -27,6 +27,7 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     style: p.style,
     extras,
     channelName,
+    reference: p.reference,
   });
   const content: any[] = [{ type: 'input_text', text }];
   for (const k of pre.keyframes) {
