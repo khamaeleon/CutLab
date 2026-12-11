@@ -483,7 +483,8 @@ describe('selection preview', () => {
     const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
     await pickFile();
     const bar = within(aside).getByRole('slider', { name: '미리보기 재생 위치' }) as HTMLInputElement;
-    expect(bar.closest('.lm-video-chrome')).toBeTruthy();
+    expect(bar.closest('.lm-chrome')?.parentElement?.classList.contains('layout-mock')).toBe(true);
+    expect(bar.closest('.lm-video')).toBeNull();
     fireEvent.change(bar, { target: { value: '30' } });
     expect(within(aside).getByText(/^0:30 \//)).toBeTruthy();
     // 2단계 영상의 기본 플레이어처럼 소리·전체화면 버튼이 있다

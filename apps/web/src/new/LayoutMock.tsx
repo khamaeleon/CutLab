@@ -78,10 +78,8 @@ export const LayoutMock: React.FC<{
         {readOnly ? null : <span className="lm-video-label">영상</span>}
       </div>
       {overlay ? (
-        // 영상 칸과 같은 자리에, 제목·자막보다 위에 그린다(재생바 등)
-        <div className="lm-video-chrome" style={{ top: top(y.videoY), height: top(y.videoH) }}>
-          {overlay}
-        </div>
+        // 휴대폰 화면 맨 아래에, 제목·자막보다 위에 그린다(재생바 등)
+        <div className="lm-chrome">{overlay}</div>
       ) : null}
       <div className="lm-part lm-title" style={{ top: top(y.titleY) }} {...handlers('title')}>
         <span style={{ color: y.titleColor }}>{title[0] || '제목 첫 줄'}</span>
