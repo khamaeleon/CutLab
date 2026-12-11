@@ -1,8 +1,8 @@
 /* Hallmark 기본 규칙. 앱의 다른 화면에 번지지 않게 홈(.hm) 안으로 한정, 가로 넘침과 움직임 줄이기만 문서 전체에 */
 html, body { overflow-x: clip; }
 html { scrollbar-color: var(--color-muted) var(--color-paper); }
-.hm { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; caret-color: var(--color-accent); }
-.hm ::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
+.hm { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; caret-color: var(--color-accent-text); }
+.hm ::selection { background: color-mix(in oklab, var(--color-accent) 45%, transparent); color: var(--color-ink); }
 .hm :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .hm a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
 .hm h1, .hm h2, .hm h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight, 700); font-synthesis: none; letter-spacing: var(--tracking-display); line-height: 1.05; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }

@@ -1,6 +1,6 @@
 /* Hallmark · shape: Workbench (kept content, new composition) · genre: modern-minimal · theme: brand · redesign: full · job: try
- * paper: oklch(96.3% 0.004 122) · accent: oklch(51.5% 0.187 8) · display: Black Han Sans · body: Pretendard · hero: Banner · nav: kept (app chrome) · footer: mast · signature: the 60% narration timeline band, the rule that makes a short monetizable, shown as the product's own segment types
- * axes: paper/heavy-display/magenta · posture: Restrained · contrast: pass · fold: pass · v2.0.0
+ * paper: oklch(96.3% 0.004 122) · accent: oklch(89.4% 0.183 96.6) · display: Black Han Sans · body: Pretendard · hero: Banner · nav: kept (app chrome) · footer: mast · signature: the 60% narration timeline band, the rule that makes a short monetizable, shown as the product's own segment types
+ * axes: paper/heavy-display/yellow · posture: Restrained · contrast: pass · fold: pass · v2.0.0
  * hero-review: fix · 5 findings · 5 resolved
  * finish-review: subagent · 7 findings · 6 resolved 1 answered (the switcher keeps four steps behind tabs; the lead and the visible step now name voice, subtitles, length and the vertical output) · gap: none */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: P, a tool home has little to argue; the argument is the 60% rule, so it sits in the hero as the band instead of a feature list */
@@ -77,7 +77,7 @@
 }
 .hm-tab .num { color: var(--color-muted); font-weight: 400; }
 .hm-tab[aria-selected='true'] { background: var(--color-paper-3); color: var(--color-ink); box-shadow: var(--shadow-card); }
-.hm-tab[aria-selected='true'] .num { color: var(--color-accent); }
+.hm-tab[aria-selected='true'] .num { color: var(--color-accent-text); }
 .hm-tab:active { transform: scale(0.97); }
 .hm-tab:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) { .hm-tab:hover { color: var(--color-ink); } }
@@ -91,8 +91,8 @@
 @keyframes hm-swap { from { opacity: 0; transform: translateY(4px); } }
 .hm-step-text { display: grid; gap: var(--space-md); justify-items: start; }
 .hm-step-text p { color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.5; }
-.hm-link { font-weight: 700; color: var(--color-accent); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--color-accent) 40%, transparent); }
-@media (hover: hover) and (pointer: fine) { .hm-link:hover { text-decoration-color: var(--color-accent); } }
+.hm-link { font-weight: 700; color: var(--color-accent-text); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--color-accent-text) 40%, transparent); }
+@media (hover: hover) and (pointer: fine) { .hm-link:hover { text-decoration-color: var(--color-accent-text); } }
 
 /* ── 규칙: 종이색을 바꾼 띠 위의 Rows ── */
 .hm-rules { padding-block: var(--section-gap-s); background: var(--color-paper-2); }
@@ -123,13 +123,15 @@
 .hm-status.s-error { color: var(--color-error); }
 
 /* ── 바닥글: mast ── */
-.hm-foot { padding-block: var(--space-3xl) var(--space-2xl); border-top: var(--rule-hair) solid var(--color-rule); }
+.hm-foot { padding-block: var(--space-3xl) var(--space-2xl); background: var(--color-ink); color: var(--color-on-dark); }
+.hm-foot :focus-visible { outline-color: var(--color-accent); }
 .hm-foot-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-lg) var(--gap-columns); align-items: end; }
-.hm-mark { font-family: var(--font-display); font-size: var(--text-display-s); line-height: 1; letter-spacing: var(--tracking-display); }
+.hm-mark { margin: 0; font-family: var(--font-body); font-weight: 800; font-size: var(--text-display-s); line-height: 1; letter-spacing: -0.03em; }
+.hm-mark b { color: var(--color-accent); }
 .hm-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
-.hm-foot nav a { color: var(--color-ink-2); text-decoration: none; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) { .hm-foot nav a:hover { color: var(--color-ink); text-decoration: underline; } }
-.hm-colophon { grid-column: 1 / -1; color: var(--color-muted); font-size: var(--text-sm); }
+.hm-foot nav a { color: var(--color-on-dark); text-decoration: none; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .hm-foot nav a:hover { color: var(--color-accent); text-decoration: underline; } }
+.hm-colophon { grid-column: 1 / -1; color: var(--color-on-dark-muted); font-size: var(--text-sm); }
 
 /* ── 좁은 화면 ── */
 @media (max-width: 60rem) {
