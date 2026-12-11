@@ -17,6 +17,7 @@ import { ExtrasPanel } from '../editor/ExtrasPanel';
 import { LayoutMock } from '../new/LayoutMock';
 import { FocusPicker } from '../new/FocusPicker';
 import { BackgroundPicker, TextColors } from '../new/ScreenControls';
+import { LayoutTemplates } from '../new/LayoutTemplates';
 
 import { QaPanel } from '../editor/QaPanel';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
@@ -280,6 +281,8 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
               <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
               <p className="small"><strong>글자 색</strong></p>
               <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
+              <h4>저장한 화면 구성</h4>
+              <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
               <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
             </div>
           </div>

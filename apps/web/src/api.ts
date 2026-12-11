@@ -70,6 +70,8 @@ export type LibraryItem = {
   localPath?: string;
 };
 
+export type IdentifiedWork = { title: string | null; originalTitle: string | null; year: string | null; scene: string | null; query: string | null };
+
 export type PdResult = { source: 'archive' | 'commons'; id: string; title: string; year?: string; creator?: string; license: string; thumb?: string; duration?: number; sourceUrl: string };
 
 export type VoiceOptions = { voices: Array<{ id: string; label: string }>; emotions: Array<{ id: string; label: string }>; perspectives: Array<{ id: string; label: string }> };
@@ -147,6 +149,8 @@ export const api = {
   importLocal: (path: string) => call<LibraryItem>('/api/library/local', json('POST', { path })),
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('/api/settings', json('PUT', s)),
+  identifyReference: (r: Reference) =>
+    call<{ work: IdentifiedWork; results: PdResult[] }>('/api/reference/identify', json('POST', { title: r.title, channel: r.channel, description: r.description })),
   ytStatus: () => call<YtStatus>('/api/youtube/status'),
   nextSlot: () => call<{ at: string | null }>('/api/youtube/next-slot'),
   ytDisconnect: () => call<{ ok: true }>('/api/youtube/disconnect', json('POST')),

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
+import { usable } from './autoUse';
 import { api, mmss, type LibraryItem, type LocalFile, type PdResult } from '../api';
 
 const KIND = { upload: '내 파일', archive: '인터넷 아카이브', commons: '위키미디어' } as const;
 
-const usable = (it?: LibraryItem) => !!it?.file && (it.status === 'ready' || it.status === 'processing');
 
 /** 파일을 고르면 라이브러리에 올리고 바로 클립으로 쓴다. 아래에는 받는 중·실패한 항목만 보인다. */
 const UploadBox: React.FC<{ items: LibraryItem[]; onPicked: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, onPicked, onChanged }) => {
@@ -219,23 +219,10 @@ const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem)
   );
 };
 
+/** onUse는 받는 중인 항목도 받을 수 있다(다 받으면 쓰는 건 부모가 맡는다). */
 export const SourcePicker: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, onUse, onChanged }) => {
   const [tab, setTab] = useState<'upload' | 'folder' | 'pd'>('upload');
-  // 아직 받는 중인 항목은 다 받는 대로 바로 쓴다
-  const [waiting, setWaiting] = useState<string[]>([]);
-  React.useEffect(() => {
-    if (!waiting.length) return;
-    const done = waiting.filter((id) => usable(items.find((i) => i.id === id)));
-    const gone = waiting.filter((id) => { const it = items.find((i) => i.id === id); return it?.status === 'error'; });
-    if (!done.length && !gone.length) return;
-    for (const id of done) onUse(items.find((i) => i.id === id)!);
-    setWaiting((w) => w.filter((id) => !done.includes(id) && !gone.includes(id)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
-  const picked = (it: LibraryItem) => {
-    if (usable(it)) onUse(it);
-    else setWaiting((w) => (w.includes(it.id) ? w : [...w, it.id]));
-  };
+  const picked = onUse;
   const tabBtn = (id: typeof tab, label: string) => (
     <button role="tab" type="button" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
       {label}

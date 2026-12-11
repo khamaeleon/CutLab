@@ -370,3 +370,17 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .picked-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .picked-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; font-size: 13px; font-weight: 600; }
 .picked-chips button { padding: 0 6px; border: 0; background: none; line-height: 1.6; }
+
+/* 참고 숏츠: 원본 찾기, 2단계 장면 안내, 5단계 나란히 보기와 템플릿 */
+.ref-origin { margin-top: 12px; padding: 12px; border: 1px dashed var(--accent-line); border-radius: var(--radius-s); background: #fffbe6; }
+.ref-origin p { margin: 0 0 8px; }
+.ref-scene { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.screen-grid.with-ref { grid-template-columns: auto auto; justify-content: start; }
+.screen-grid.with-ref .screen-controls { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.ref-embed { margin: 0; width: 240px; display: grid; gap: 6px; }
+.ref-embed iframe { width: 240px; height: 426px; border: 0; border-radius: 18px; background: #000; }
+.ref-embed figcaption { overflow-wrap: anywhere; }
+.tpl-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.tpl-list li { display: flex; align-items: center; gap: 8px; }
+.tpl-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1100px) { .screen-grid.with-ref { grid-template-columns: minmax(0, 1fr); } }

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, type Settings } from '@cutlab/core';
+import { DEFAULT_SETTINGS, LayoutSchema, type LayoutTemplate, type Settings } from '@cutlab/core';
 import { loadConfig } from './config';
 import { writeJsonAtomic } from './util/fs';
 
@@ -25,7 +25,22 @@ export function validateSettings(s: Settings): Settings {
   const folders = [...new Set((s.watchFolders ?? []).map((f) => String(f).trim()).filter(Boolean))];
   if (folders.length > 10) throw new Error('영상 폴더는 10개까지 정할 수 있어요');
   for (const f of folders) if (!f.startsWith('/') && !f.startsWith('~')) throw new Error(`영상 폴더는 전체 경로로 적어 주세요: ${f} (예: ~/Movies)`);
-  return { ...s, channelName: name, uploadSlots: slots, watchFolders: folders };
+  const raw = s.layoutTemplates ?? [];
+  if (!Array.isArray(raw) || raw.length > 20) throw new Error('화면 구성 템플릿은 20개까지 저장할 수 있어요');
+  const layoutTemplates: LayoutTemplate[] = raw.map((t) => {
+    const tname = typeof t?.name === 'string' ? t.name.trim() : '';
+    if (!tname || tname.length > 40) throw new Error('템플릿 이름은 1~40자로 적어 주세요');
+    if (typeof t.id !== 'string' || !/^[\w-]{1,40}$/.test(t.id)) throw new Error('템플릿 정보가 잘못됐어요');
+    const layout = LayoutSchema.safeParse(t.layout ?? {});
+    if (!layout.success) throw new Error(`템플릿 «${tname}»의 화면 구성이 잘못됐어요`);
+    const src = t.source;
+    const source =
+      src && typeof src.videoId === 'string' && /^[\w-]{6,20}$/.test(src.videoId)
+        ? { videoId: src.videoId, title: String(src.title ?? '').slice(0, 200), channel: String(src.channel ?? '').slice(0, 100) }
+        : undefined;
+    return { id: t.id, name: tname, layout: layout.data, ...(source ? { source } : {}) };
+  });
+  return { ...s, channelName: name, uploadSlots: slots, watchFolders: folders, layoutTemplates };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

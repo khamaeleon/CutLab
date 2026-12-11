@@ -35,6 +35,7 @@ import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
 import { toEnglishQuery } from './pd/translate';
+import { identifyReference, type Identified, type RefInfo } from './pd/identify';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import { voiceSample } from './tts/samples';
@@ -56,6 +57,8 @@ export type AppDeps = {
   thumbnail?: ThumbDeps;
   /** 자동 검수 AI(테스트에서 대체) */
   qa?: QaDeps;
+  /** 참고 숏츠 → 작품·장면 추정(테스트에서 대체) */
+  identify?: (ref: RefInfo) => Promise<Identified>;
 };
 
 const MIME: Record<string, string> = {
@@ -110,6 +113,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
   const fetchImpl = deps.fetch ?? fetch;
   const translate = deps.translate ?? ((q: string) => toEnglishQuery(q));
+  const identify = deps.identify ?? ((r: RefInfo) => identifyReference(r));
 
   const app = Fastify({ bodyLimit: 10 * 1024 * 1024 });
   app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
@@ -430,6 +434,27 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     }
+  });
+
+  // 참고 숏츠가 다루는 작품·장면을 추정하고, 퍼블릭 도메인 원본 후보를 찾는다(숏츠 영상은 받지 않는다)
+  app.post<{ Body: { title?: unknown; channel?: unknown; description?: unknown } }>('/api/reference/identify', async (req) => {
+    const b = req.body ?? {};
+    const ref: RefInfo = {
+      title: typeof b.title === 'string' ? b.title.slice(0, 300) : '',
+      channel: typeof b.channel === 'string' ? b.channel.slice(0, 100) : '',
+      description: typeof b.description === 'string' ? b.description.slice(0, 1000) : '',
+    };
+    if (!ref.title.trim()) throw new HttpError(400, '참고 숏츠를 먼저 골라 주세요');
+    let work: Identified;
+    try {
+      work = await identify(ref);
+    } catch (e) {
+      throw new HttpError(502, `작품을 알아보지 못했어요: ${(e as Error).message}`);
+    }
+    if (!work.query) return { work, results: [] };
+    const settled = await Promise.allSettled([searchArchive(work.query, fetchImpl), searchCommons(work.query, fetchImpl)]);
+    const results = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).slice(0, 8);
+    return { work, results };
   });
 
   // ── 내 폴더 ──

@@ -1,6 +1,7 @@
 import React from 'react';
 import { layoutY, type FormatId, type Layout } from '@cutlab/core';
-import { libraryFileUrl, type Clip, type LibraryItem } from '../api';
+import { libraryFileUrl, type Clip, type LibraryItem, type Reference } from '../api';
+import { LayoutTemplates } from './LayoutTemplates';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
 import { BackgroundPicker, TextColors, setLayout } from './ScreenControls';
@@ -14,7 +15,8 @@ export const ScreenStep: React.FC<{
   title: string;
   clips: Clip[];
   items: LibraryItem[];
-}> = ({ format, onFormat, layout, onChange, title, clips, items }) => {
+  reference?: Reference;
+}> = ({ format, onFormat, layout, onChange, title, clips, items, reference }) => {
   const first = clips[0];
   const item = first && items.find((i) => i.id === first.libraryId);
   return (
@@ -25,7 +27,19 @@ export const ScreenStep: React.FC<{
         <button type="button" className={format === 'movie-message' ? 'on' : ''} onClick={() => onFormat('movie-message')}>명작 메시지형</button>
       </div>
       <p className="muted small">형식은 AI가 장면에 맞게 정해요. 옮긴 거리와 색은 두 형식에 똑같이 적용돼요.</p>
-      <div className="screen-grid">
+      <div className={`screen-grid ${reference ? 'with-ref' : ''}`}>
+        {reference ? (
+          <figure className="ref-embed">
+            <iframe
+              title={`참고 숏츠: ${reference.title}`}
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(reference.videoId)}?rel=0&playsinline=1`}
+              allow="encrypted-media; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
+              loading="lazy"
+            />
+            <figcaption className="muted small">참고: {reference.title} · {reference.channel}. 보면서 옆 화면을 맞춰요.</figcaption>
+          </figure>
+        ) : null}
         <div>
           <LayoutMock format={format} layout={layout} onChange={onChange} title={[title || '제목 첫 줄', '[강조] 둘째 줄']} bottom={title} width={240} />
           <p className="muted small">글자와 영상을 위아래로 끌어요. 고른 뒤 ↑↓ 10px, Shift+↑↓ 50px.</p>
@@ -53,6 +67,11 @@ export const ScreenStep: React.FC<{
               focus={[layout?.focusX ?? 0.5, layout?.focusY ?? 0.5]}
               onChange={([x, y]) => onChange(setLayout(layout, { focusX: x, focusY: y }, { focusX: 0.5, focusY: 0.5 }))}
             />
+          </div>
+ 
+          <div>
+            <h4>저장한 화면 구성</h4>
+            <LayoutTemplates layout={layout} onApply={onChange} reference={reference} />
           </div>
           <button type="button" className="ghost" aria-label="화면 구성 기본으로" disabled={!layout} onClick={() => onChange(undefined)}>
             기본으로 되돌리기
