@@ -22,6 +22,10 @@ import * as library from './library';
 import { getSettings, saveSettings } from './settings';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { runQa, type QaDeps, type QaReport } from './qa';
+import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
+import { nextSlot } from './youtube/schedule';
+import { uploadVideo } from './youtube/upload';
+import { randomBytes } from 'node:crypto';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
@@ -315,6 +319,85 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await ensureIdle(id);
     if (!existsSync(join(store.projectDir(id), 'output.mp4')) || !(await store.loadTimeline(id))) throw new HttpError(409, '영상을 만든 뒤에 검수할 수 있어요');
     return runQa(id, deps.qa);
+  });
+
+  // ── YouTube ──
+  const oauthStates = new Set<string>();
+  const uploading = new Set<string>();
+  app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
+  app.get('/api/youtube/connect', async (_req, reply) => {
+    if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');
+    const state = randomBytes(16).toString('hex');
+    oauthStates.add(state);
+    return reply.redirect(authUrl(state));
+  });
+  app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/youtube/callback', async (req, reply) => {
+    const { code, state, error } = req.query;
+    const page = (msg: string) =>
+      reply.type('text/html; charset=utf-8').send(`<!doctype html><meta charset="utf-8"><title>CutLab</title><body style="font-family:sans-serif;padding:40px"><h2>${msg}</h2><p>이 창을 닫고 CutLab으로 돌아가세요.</p><script>setTimeout(()=>window.close(),1500)</script>`);
+    if (error) return page(`연결을 취소했어요 (${String(error).replace(/[<>&"]/g, '')})`);
+    if (!code || !state || !oauthStates.delete(state)) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    try {
+      await exchangeCode(code, fetchImpl);
+      return page('YouTube 채널이 연결됐어요');
+    } catch (e) {
+      return page((e as Error).message.replace(/[<>&"]/g, ''));
+    }
+  });
+  app.post('/api/youtube/disconnect', async () => {
+    await disconnect(fetchImpl);
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/projects/:id/upload', async (req) => {
+    const id = req.params.id;
+    const p = await ensureIdle(id);
+    const dir = store.projectDir(id);
+    if (p.status !== 'done' || !existsSync(join(dir, 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 올릴 수 있어요');
+    if (p.upload) throw new HttpError(409, `이미 올린 영상이에요: ${p.upload.url}`);
+    if (uploading.has(id)) throw new HttpError(409, '올리는 중이에요');
+    const b = req.body ?? {};
+    const privacy = b.privacy;
+    if (privacy !== 'public' && privacy !== 'private' && privacy !== 'scheduled') throw new HttpError(400, '공개 방식을 골라 주세요');
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    if (!title || [...title].length > 100 || /[<>]/.test(title)) throw new HttpError(400, '제목은 1~100자, < > 없이 적어 주세요');
+    const description = typeof b.description === 'string' ? b.description : '';
+    if (description.length > 5000 || /[<>]/.test(description)) throw new HttpError(400, '설명은 5000자 이하, < > 없이 적어 주세요');
+    const tags = Array.isArray(b.tags) ? b.tags.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : [];
+    if (tags.join(',').length > 500) throw new HttpError(400, '태그가 너무 길어요(합쳐서 500자 이하)');
+    let publishAt: string | undefined;
+    if (privacy === 'scheduled') {
+      if (b.nextSlot === true) {
+        const taken = (await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x);
+        publishAt = nextSlot((await getSettings()).uploadSlots, taken, new Date()) ?? undefined;
+        if (!publishAt) throw new HttpError(400, '앞으로 14일 안에 빈 업로드 시간이 없어요');
+      } else {
+        const at = new Date(String(b.publishAt ?? ''));
+        if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 15 * 60 * 1000) throw new HttpError(400, '예약 시간은 지금부터 15분 이후로 정해 주세요');
+        publishAt = at.toISOString();
+      }
+    }
+    uploading.add(id);
+    try {
+      const r = await uploadVideo(
+        {
+          file: join(dir, 'output.mp4'),
+          thumbnail: existsSync(join(dir, 'thumbnail.png')) ? join(dir, 'thumbnail.png') : undefined,
+          title, description, tags,
+          privacy: privacy === 'public' ? 'public' : 'private',
+          publishAt,
+          synthetic: b.synthetic === true,
+        },
+        fetchImpl,
+      );
+      const upload = { videoId: r.videoId, url: r.url, privacy, ...(publishAt && { publishAt }), at: new Date().toISOString(), ...(r.thumbnailError && { thumbnailError: r.thumbnailError }) } as const;
+      await store.updateProject(id, { upload });
+      return upload;
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    } finally {
+      uploading.delete(id);
+    }
   });
 
   // ── 채널 설정 ──

@@ -30,6 +30,8 @@ export type Project = {
   style?: Style;
   /** 설명란 출처 표기 */
   sources?: Attribution[];
+  /** YouTube 업로드 기록 */
+  upload?: { videoId: string; url: string; privacy: 'public' | 'private' | 'scheduled'; publishAt?: string; at: string; thumbnailError?: string };
 };
 
 type CreateInput = {
