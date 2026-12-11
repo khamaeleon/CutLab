@@ -318,6 +318,58 @@ describe('NewProject', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/projects/prepare')?.body.reference).toMatchObject({ videoId: 'abc123' }));
   });
+
+  /** 참고 숏츠를 고르는 단계까지(작품 추정 응답 포함) */
+  function withReference() {
+    handler = ((prev) => (c: Call) => {
+      if (c.url.startsWith('/api/youtube/search'))
+        return { results: [{ videoId: 'abc123', title: '꼬마가 돌아오는 순간', channel: '명장면', description: '', views: 1200000, durationSec: 58, url: 'https://youtube.com/shorts/abc123' }] };
+      if (c.url === '/api/reference/identify')
+        return { work: { title: '키드', originalTitle: 'The Kid', year: '1921', scene: '아이를 되찾는 장면', query: 'The Kid 1921' }, results: [{ source: 'archive', id: 'kid', title: 'The Kid (1921)', year: '1921', license: 'Public Domain', sourceUrl: 'https://archive.org/details/kid' }] };
+      if (c.url === '/api/pd/import') return lib({ id: 'L1', status: 'ready' });
+      return prev(c);
+    })(handler);
+  }
+  async function chooseReference() {
+    fireEvent.change(await screen.findByLabelText('참고 숏츠 검색'), { target: { value: '키드' } });
+    fireEvent.click(screen.getByRole('button', { name: '숏츠 검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '참고로 고르기' }));
+  }
+
+  it('finds the public domain original of the reference scene and uses it', async () => {
+    withReference();
+    render(<NewProject onCreated={() => undefined} />);
+    await chooseReference();
+    expect(await screen.findByText(/아이를 되찾는 장면/)).toBeTruthy();
+    expect(calls.find((c) => c.url === '/api/reference/identify')?.body).toMatchObject({ title: '꼬마가 돌아오는 순간', channel: '명장면' });
+    fireEvent.click(screen.getByRole('button', { name: 'The Kid (1921) 원본 가져오기' }));
+    expect(await screen.findByText(/고른 클립 1개/)).toBeTruthy();
+    expect(calls.find((c) => c.url === '/api/pd/import')?.body).toEqual({ source: 'archive', id: 'kid' });
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(await screen.findByText(/참고 숏츠 장면: “아이를 되찾는 장면”/)).toBeTruthy();
+  });
+
+  it('shows the reference next to the screen layout and saves it as a template', async () => {
+    withPrepare();
+    withReference();
+    const prev = handler;
+    let saved: any[] = [];
+    handler = (c: Call) => {
+      if (c.url === '/api/settings' && c.method === 'PUT') return (saved = c.body.layoutTemplates), { layoutTemplates: saved };
+      if (c.url === '/api/settings') return { layoutTemplates: [{ id: 'old', name: '남색', layout: { background: '#0b1f3a' } }] };
+      return prev(c);
+    };
+    render(<NewProject onCreated={() => undefined} />);
+    await chooseReference();
+    await toScreenStep();
+    expect(screen.getByTitle('참고 숏츠: 꼬마가 돌아오는 순간')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: '남색 적용' }));
+    expect((screen.getByRole('radio', { name: '배경색 남색' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('템플릿 이름') as HTMLInputElement).value).toBe('꼬마가 돌아오는 순간');
+    fireEvent.click(screen.getByRole('button', { name: '지금 구성 저장' }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]).toMatchObject({ name: '꼬마가 돌아오는 순간', layout: { background: '#0b1f3a' }, source: { videoId: 'abc123' } });
+  }, 15000);
 });
 
 describe('NewProject review fixes', () => {

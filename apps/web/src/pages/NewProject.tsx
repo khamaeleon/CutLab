@@ -4,6 +4,7 @@ import { api, mmss, STATUS_LABEL, type Clip, type LibraryItem, type Project, typ
 import { ClipList } from '../new/ClipList';
 import { ReferencePicker } from '../new/ReferencePicker';
 import { SourcePicker } from '../new/SourcePicker';
+import { useAutoUse } from '../new/autoUse';
 import { StylePanel } from '../new/StylePanel';
 import { WizardPreview } from '../new/WizardPreview';
 import { ScreenStep } from '../new/ScreenStep';
@@ -160,6 +161,9 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
     setClips((c) => [...c, { libraryId: it.id, start: 0, end: Math.round(Math.min(it.duration, 120) * 10) / 10 }]);
   };
 
+  const pick = useAutoUse(items, use);
+  const [scene, setScene] = useState<string | undefined>();
+
   const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
   const clipProblem = selectionProblem(clips, items, 60);
   const targetProblem = selectionProblem(clips, items, target);
@@ -280,8 +284,8 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
 
       {step === 1 ? (
         <>
-          <SourcePicker items={items} onUse={use} onChanged={refresh} />
-          <ReferencePicker value={reference} onChange={setReference} />
+          <SourcePicker items={items} onUse={pick} onChanged={refresh} />
+          <ReferencePicker value={reference} onChange={setReference} onPick={(it) => { pick(it); void refresh(); }} onScene={setScene} />
           <div className="picked">
             <p className="muted small" aria-live="polite">고른 클립 {clips.length}개{clips.length ? ` · 합계 ${mmss(total)}` : ''}</p>
             {clips.length ? (
@@ -301,6 +305,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       {step === 2 ? (
         <section className="card">
           <h3>쓸 구간 정하기</h3>
+          {reference && scene ? <p className="ref-scene small">참고 숏츠 장면: “{scene}” — 원본에서 이 장면 근처로 구간을 맞춰 주세요.</p> : null}
           <ClipList clips={clips} items={items} onChange={setClips} />
           <p className="muted" data-testid="total">
             선택 구간 합계 {mmss(total)} · 10초~10분, 1분 이상 만들려면 48초 이상
@@ -418,6 +423,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
           title={f.title}
           clips={clips}
           items={items}
+          reference={reference}
         />
       ) : null}
 
