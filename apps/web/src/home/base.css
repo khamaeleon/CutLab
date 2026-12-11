@@ -1,0 +1,19 @@
+/* Hallmark 기본 규칙. 앱의 다른 화면에 번지지 않게 홈(.hm) 안으로 한정, 가로 넘침과 움직임 줄이기만 문서 전체에 */
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-muted) var(--color-paper); }
+.hm { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; caret-color: var(--color-accent); }
+.hm ::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
+.hm :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.hm a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
+.hm h1, .hm h2, .hm h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight, 700); font-synthesis: none; letter-spacing: var(--tracking-display); line-height: 1.05; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+.hm h1 { max-width: 20ch; font-size: var(--text-display); } .hm h2 { max-width: 30ch; font-size: var(--text-section); } .hm h3 { max-width: 40ch; font-size: var(--text-title); line-height: 1.2; }
+.hm .lead { font-size: var(--text-lead); line-height: 1.45; max-width: 52ch; }
+.hm p { margin: 0; text-wrap: pretty; }
+.hm p:not([class]) { max-width: 65ch; }
+.hm img, .hm video { max-width: 100%; height: auto; display: block; }
+.hm .container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); box-sizing: border-box; }
+.hm .num { font-variant-numeric: tabular-nums; }
+.hm .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }
+@media (prefers-reduced-motion: reduce) { *:not(.keep-motion), *:not(.keep-motion)::before, *:not(.keep-motion)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
