@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
@@ -25,6 +25,7 @@ import { runQa, type QaDeps, type QaReport } from './qa';
 import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
 import { nextSlot } from './youtube/schedule';
 import { uploadVideo } from './youtube/upload';
+import { translateProject } from './translate';
 import { randomBytes } from 'node:crypto';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
@@ -43,6 +44,8 @@ export type AppDeps = {
   fetch?: typeof fetch;
   /** 한글 검색어 → 영어 */
   translate?: (q: string) => Promise<string>;
+  /** 번역판 만들기용 AI(테스트에서 대체) */
+  translator?: { responses: { create: (args: any) => Promise<{ output_text?: string; usage?: any }> } };
   /** 썸네일 렌더·AI 이미지(테스트에서 대체) */
   thumbnail?: ThumbDeps;
   /** 자동 검수 AI(테스트에서 대체) */
@@ -319,6 +322,20 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await ensureIdle(id);
     if (!existsSync(join(store.projectDir(id), 'output.mp4')) || !(await store.loadTimeline(id))) throw new HttpError(409, '영상을 만든 뒤에 검수할 수 있어요');
     return runQa(id, deps.qa);
+  });
+
+  app.post<{ Params: { id: string }; Body: { lang?: string } }>('/api/projects/:id/translate', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    const lang = req.body?.lang;
+    if (!LANGS.some((l) => l.id === lang) || lang === 'ko') throw new HttpError(400, '영어·일본어·스페인어·중국어 중에서 골라 주세요');
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 번역판을 만들 수 있어요');
+    try {
+      const newId = await translateProject(id, lang as Lang, { client: deps.translator, voice }, { voiceInBackground: true });
+      return { id: newId };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
   });
 
   // ── YouTube ──

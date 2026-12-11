@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DEFAULT_STYLE, EMOTIONS, FORMATS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
+import { DEFAULT_STYLE, EMOTIONS, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
@@ -15,7 +15,10 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
   const t = (await store.loadTimeline(id))!;
   const style = (await store.getProject(id)).style ?? DEFAULT_STYLE;
   const voice = style.voice ?? loadConfig().voices[t.format];
-  const instructions = [FORMATS[t.format].ttsInstructions, EMOTIONS[style.emotion].instruction].filter(Boolean).join(' ');
+  const lang = t.language && t.language !== 'ko' ? LANGS.find((l) => l.id === t.language) : undefined;
+  const instructions = [FORMATS[t.format].ttsInstructions, EMOTIONS[style.emotion].instruction, lang && `Speak in natural ${lang.english}.`]
+    .filter(Boolean)
+    .join(' ');
   const dir = store.projectDir(id);
   await mkdir(join(dir, 'audio'), { recursive: true });
 
