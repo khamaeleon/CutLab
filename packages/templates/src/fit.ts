@@ -7,7 +7,7 @@ export type Cue = { start: number; end: number; text: string };
 /** 글자 폭 추정(em 단위). 한글·한자는 1em, 영숫자 약 0.58em, 공백 0.3em. */
 function charEm(ch: string): number {
   if (ch === ' ') return 0.3;
-  if (/[ᄀ-ᇿ㄰-㆏가-힯一-鿿　-〿]/.test(ch)) return 1;
+  if (/[ᄀ-ᇿ㄰-㆏가-힯一-鿿　-〿぀-ヿ＀-｠]/.test(ch)) return 1;
   if (/[.,!?'"·:;()\-…~]/.test(ch)) return 0.38;
   return 0.58;
 }

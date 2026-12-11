@@ -116,6 +116,11 @@ export function checkGuardrails(
     });
   }
 
+  const sounds = t.segments.reduce((n, s) => n + (s.sfx?.length ?? 0), 0);
+  if (total > 0 && sounds > Math.max(1, Math.floor(total / 10))) {
+    issues.push({ rule: 'sfx-density', severity: 'warn', message: `효과음 ${sounds}개: 10초에 1개 이하를 권장해요(과하면 산만해요)` });
+  }
+
   if (ctx.textOverflow?.length) {
     issues.push({ rule: 'text-overflow', severity: 'warn', message: `글자가 화면을 넘쳐요: ${ctx.textOverflow.join(', ')}` });
   }
@@ -132,4 +137,21 @@ export function markEdited(t: Timeline): Timeline {
 export function canRender(t: Timeline, issues: GuardrailIssue[]): boolean {
   if (!t.confirmed) return false;
   return issues.every((i) => i.severity !== 'block' || (!HARD_BLOCKS.includes(i.rule) && t.overrides.includes(i.rule)));
+}
+
+/** 효과·효과음 시점을 구간 안으로, 댓글 카드를 영상 안으로 맞춘다. */
+export function clampExtras(t: Timeline): Timeline {
+  const cl = (v: number, max: number) => Math.round(Math.min(Math.max(0, v), Math.max(0, max)) * 1000) / 1000;
+  const segments = t.segments.map((s) => {
+    const len = segmentDuration(s);
+    const max = Math.max(0, len - 0.1);
+    return {
+      ...s,
+      ...(s.fx && { fx: s.fx.map((f) => ({ ...f, at: cl(f.at, max) })) }),
+      ...(s.sfx && { sfx: s.sfx.map((f) => ({ ...f, at: cl(f.at, max) })) }),
+    };
+  }) as Timeline['segments'];
+  const total = segments.reduce((n, s) => n + segmentDuration(s), 0);
+  const card = t.commentCard && { ...t.commentCard, dur: Math.min(t.commentCard.dur, total), at: cl(t.commentCard.at, total - Math.min(t.commentCard.dur, total)) };
+  return { ...t, segments, ...(card && { commentCard: card }) };
 }

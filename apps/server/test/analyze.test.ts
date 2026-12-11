@@ -31,6 +31,7 @@ function fakeClient(outputs: string[]) {
 
 describe('analyze', () => {
   let id = '';
+  const analyzeWith = (body: object) => analyze(id, { client: fakeClient([JSON.stringify(body)]) });
   beforeEach(async () => {
     useTempHome();
     const src = join(tmpdir(), 'c.mov');
@@ -61,6 +62,41 @@ describe('analyze', () => {
     const client = fakeClient([JSON.stringify(good)]);
     await analyze(id, { client });
     expect(JSON.stringify(client.calls[0].input)).toContain('사용자 요청 없음');
+  });
+
+  it('keeps comment card, thumbnail and effects from the AI', async () => {
+    const withExtras = {
+      ...good,
+      commentCard: { text: '여러분이라면 비밀번호를 알려줬을까요?', at: 4 },
+      thumbnail: { frameTime: 7.5, line1: '몇 번을 살려줬는데', line2: '결국 [배신]' },
+      segments: [{ ...good.segments[0], fx: [{ type: 'punch', at: 1 }], sfx: [{ name: 'whoosh', at: 0.5 }, { name: 'laser', at: 1 }] }, good.segments[1]],
+    };
+    await analyzeWith(withExtras);
+    const t = (await store.loadTimeline(id))!;
+    expect(t.commentCard).toEqual({ text: '여러분이라면 비밀번호를 알려줬을까요?', at: 4, dur: 3 });
+    expect(t.thumbnail).toEqual({ frameTime: 7.5, text: ['몇 번을 살려줬는데', '결국 [배신]'] });
+    expect((t.segments[0] as any).fx).toEqual([{ type: 'punch', at: 1 }]);
+    expect((t.segments[0] as any).sfx).toEqual([{ name: 'whoosh', at: 0.5 }]);
+  });
+
+  it('drops extras the user turned off and tells the AI', async () => {
+    await store.updateProject(id, { style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto', extras: { commentCard: false, sfx: false, fx: true } } });
+    const client = fakeClient([JSON.stringify({ ...good, commentCard: { text: 'x', at: 1 }, segments: [{ ...good.segments[0], sfx: [{ name: 'pop', at: 1 }], fx: [{ type: 'shake', at: 1 }] }, good.segments[1]] })]);
+    const t = await analyze(id, { client });
+    expect(t.commentCard).toBeUndefined();
+    expect((t.segments[0] as any).sfx).toBeUndefined();
+    expect((t.segments[0] as any).fx).toEqual([{ type: 'shake', at: 1 }]);
+    const text = JSON.stringify(client.calls[0].input);
+    expect(text).toContain('댓글 카드: 쓰지 마세요');
+    expect(text).toContain('효과음: 쓰지 마세요');
+  });
+
+  it('puts the channel name into the comment card instructions', async () => {
+    const { saveSettings } = await import('../src/settings');
+    await saveSettings({ channelName: '명장면 해부' });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    expect(JSON.stringify(client.calls[0].input)).toContain('명장면 해부');
   });
 
   it('adds the chosen perspective and narration share to the prompt', async () => {

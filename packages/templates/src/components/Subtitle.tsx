@@ -12,7 +12,7 @@ export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number }> = ({ c
     <div style={{ position: 'absolute', left: 50, right: 50, top: y }}>
       <RichText
         text={cue.text}
-        accent={SUB_YELLOW}
+        accent="#FF4D6D"
         color={SUB_YELLOW}
         base={base}
         min={44}

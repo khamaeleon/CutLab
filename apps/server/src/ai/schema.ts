@@ -1,20 +1,33 @@
 import { z } from 'zod';
+import { FX_TYPES, SFX_NAMES } from '@cutlab/core';
 
 /** Structured Outputs(strict) JSON Schema: 모든 필드 필수, 없으면 null. */
 export const ANALYSIS_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['format', 'formatReason', 'title', 'segments'],
+  required: ['format', 'formatReason', 'title', 'commentCard', 'thumbnail', 'segments'],
   properties: {
     format: { type: 'string', enum: ['story-recap', 'movie-message'] },
     formatReason: { type: 'string' },
     title: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2 },
+    commentCard: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      required: ['text', 'at'],
+      properties: { text: { type: 'string' }, at: { type: 'number' } },
+    },
+    thumbnail: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      required: ['frameTime', 'line1', 'line2'],
+      properties: { frameTime: { type: 'number' }, line1: { type: 'string' }, line2: { type: 'string' } },
+    },
     segments: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'start', 'end', 'narration', 'caption', 'zoomTo'],
+        required: ['type', 'start', 'end', 'narration', 'caption', 'zoomTo', 'fx', 'sfx'],
         properties: {
           type: { type: 'string', enum: ['narrate', 'dialogue', 'freeze'] },
           start: { type: 'number' },
@@ -22,6 +35,14 @@ export const ANALYSIS_JSON_SCHEMA = {
           narration: { type: ['string', 'null'] },
           caption: { type: ['string', 'null'] },
           zoomTo: { type: ['array', 'null'], items: { type: 'number' }, minItems: 4, maxItems: 4 },
+          fx: {
+            type: ['array', 'null'],
+            items: { type: 'object', additionalProperties: false, required: ['type', 'at'], properties: { type: { type: 'string', enum: [...FX_TYPES] }, at: { type: 'number' } } },
+          },
+          sfx: {
+            type: ['array', 'null'],
+            items: { type: 'object', additionalProperties: false, required: ['name', 'at'], properties: { name: { type: 'string', enum: [...SFX_NAMES] }, at: { type: 'number' } } },
+          },
         },
       },
     },
@@ -32,6 +53,8 @@ export const AnalysisSchema = z.object({
   format: z.enum(['story-recap', 'movie-message']),
   formatReason: z.string(),
   title: z.tuple([z.string(), z.string()]),
+  commentCard: z.object({ text: z.string(), at: z.number() }).nullish(),
+  thumbnail: z.object({ frameTime: z.number(), line1: z.string(), line2: z.string() }).nullish(),
   segments: z
     .array(
       z.object({
@@ -41,6 +64,9 @@ export const AnalysisSchema = z.object({
         narration: z.string().nullable(),
         caption: z.string().nullable(),
         zoomTo: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+        /** 알 수 없는 이름은 sanitize에서 버린다 */
+        fx: z.array(z.object({ type: z.string(), at: z.number() })).nullish(),
+        sfx: z.array(z.object({ name: z.string(), at: z.number() })).nullish(),
       }),
     )
     .min(1),

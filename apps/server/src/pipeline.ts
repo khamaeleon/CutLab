@@ -30,7 +30,8 @@ export async function runPipeline(id: string, voice: VoiceProvider): Promise<voi
     if (!(await store.loadJson(id, 'utterances.json'))) await step('transcribing', '대사 인식', () => transcribe(id));
     if (!(await store.loadTimeline(id))) await step('analyzing', '장면 분석', () => analyze(id));
     await step('voicing', '음성 생성', () => narrateAll(id, voice));
-    await generateMetadata(id);
+    // 번역판은 번역된 설명란을 이미 갖고 있다(한국어로 다시 만들면 덮어써짐)
+    if (!(p.translatedFrom && (await store.loadJson(id, 'metadata.json')))) await generateMetadata(id);
     await store.updateProject(id, { status: 'draft' });
   } catch {
     // 상태와 오류 메시지는 프로젝트에 기록되어 있다.

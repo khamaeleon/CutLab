@@ -7,10 +7,10 @@ import { pipeline as streamPipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
-  GUARDRAIL_RULES, canRender, checkGuardrails, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
-  type GuardrailRule, type Style, type TargetSec, type Utterance, type WorkInfo,
+  type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
@@ -19,6 +19,15 @@ import { runPipeline as realPipeline } from './pipeline';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
+import { getSettings, saveSettings } from './settings';
+import { sfxDir } from './sfx';
+import { makeThumbnail, type ThumbDeps } from './thumbnail';
+import { runQa, type QaDeps, type QaReport } from './qa';
+import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
+import { nextSlot } from './youtube/schedule';
+import { uploadVideo } from './youtube/upload';
+import { translateProject } from './translate';
+import { randomBytes } from 'node:crypto';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
@@ -36,6 +45,12 @@ export type AppDeps = {
   fetch?: typeof fetch;
   /** 한글 검색어 → 영어 */
   translate?: (q: string) => Promise<string>;
+  /** 번역판 만들기용 AI(테스트에서 대체) */
+  translator?: { responses: { create: (args: any) => Promise<{ output_text?: string; usage?: any }> } };
+  /** 썸네일 렌더·AI 이미지(테스트에서 대체) */
+  thumbnail?: ThumbDeps;
+  /** 자동 검수 AI(테스트에서 대체) */
+  qa?: QaDeps;
 };
 
 const MIME: Record<string, string> = {
@@ -97,11 +112,26 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     reply.status(status).send({ message: (err as Error).message });
   });
 
+  const qaRunning = new Set<string>();
+  const qaOnce = async (id: string) => {
+    qaRunning.add(id);
+    try {
+      return await runQa(id, deps.qa);
+    } finally {
+      qaRunning.delete(id);
+    }
+  };
+
   async function detail(id: string) {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
-    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null };
-    const { timeline, overflow } = fitToNarration(saved);
+    const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
+    const extra = { qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
+    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, ...extra };
+    const fitted = fitToNarration(saved);
+    const overflow = fitted.overflow;
+    // 편집·음성 재생성으로 길이가 바뀌어도 효과·카드가 영상 밖으로 나가지 않게
+    const timeline = clampExtras(fitted.timeline);
     const recentFormats = await store.recentFormats(2, id);
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
     const subtitles = buildSubtitles(timeline, utterances);
@@ -117,6 +147,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       subtitles,
       stats: { total, narration: narrationSeconds(timeline), coverage: total ? narrationSeconds(timeline) / total : 0 },
       metadata: await store.loadJson(id, 'metadata.json'),
+      ...extra,
     };
   }
 
@@ -126,7 +157,10 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (!['auto', 0.6, 0.7, 0.8, 0.9].includes(s.narrationShare as never)) throw new HttpError(400, '나레이션 비중은 자동·60~90% 중에서 골라 주세요');
     if (!(s.emotion in EMOTIONS)) throw new HttpError(400, '알 수 없는 감정이에요');
     if (s.voice !== undefined && !isVoice(s.voice)) throw new HttpError(400, '알 수 없는 성우예요');
-    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }) };
+    const ex = s.extras as Record<string, unknown> | undefined | null;
+    if (ex != null && !(['commentCard', 'sfx', 'fx'] as const).every((k) => typeof ex[k] === 'boolean')) throw new HttpError(400, '부가 요소 설정이 잘못됐어요');
+    const extras = ex ? { commentCard: ex.commentCard as boolean, sfx: ex.sfx as boolean, fx: ex.fx as boolean } : undefined;
+    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }), ...(extras && { extras }) };
   };
 
   const parseTarget = (v: unknown): TargetSec => {
@@ -189,6 +223,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const id = req.params.id;
     await ensureIdle(id);
     const targetSec = parseTarget(req.body?.targetSec);
+    if ((await store.getProject(id)).translatedFrom) throw new HttpError(409, '번역판은 다시 구성할 수 없어요. 원본에서 다시 만든 뒤 번역해 주세요');
     await store.removeFile(id, 'timeline.json');
     await store.removeFile(id, 'metadata.json');
     await store.updateProject(id, { targetSec, status: 'analyzing', error: undefined });
@@ -275,13 +310,153 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const d = await detail(id);
     if (!d.timeline || !d.canRender) return reply.status(409).send({ message: '확정 전이거나 해결되지 않은 차단 항목이 있어요', issues: d.issues });
     await store.saveTimeline(id, d.timeline);
-    void render(id).catch(() => undefined);
+    await store.removeFile(id, 'qa.json'); // 이전 영상의 검수 결과가 새 영상 것처럼 보이지 않게
+    // 렌더링이 끝나면 자동 검수(실패해도 영상에는 영향 없음)
+    void render(id).then(() => qaOnce(id)).catch(() => undefined);
     return reply.status(202).send({ ok: true });
   });
 
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
     await ensure(req.params.id);
     return serveFile(reply, store.projectDir(req.params.id), req.params['*'], req.headers.range);
+  });
+
+  app.post<{ Params: { id: string }; Body: { frameTime?: number; text?: unknown; ai?: boolean } }>('/api/projects/:id/thumbnail', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 썸네일을 만들 수 있어요');
+    const b = req.body ?? {};
+    const text = b.text;
+    if (text !== undefined && !(Array.isArray(text) && text.length === 2 && text.every((x) => typeof x === 'string' && x.trim() && x.length <= 30))) {
+      throw new HttpError(400, '썸네일 문구는 두 줄(각 30자 이내)로 적어 주세요');
+    }
+    if (b.frameTime !== undefined && !Number.isFinite(b.frameTime)) throw new HttpError(400, '장면 시각이 잘못됐어요');
+    return makeThumbnail(id, { frameTime: b.frameTime, text: text as [string, string] | undefined, ai: b.ai === true }, deps.thumbnail);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/qa', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    if (!existsSync(join(store.projectDir(id), 'output.mp4')) || !(await store.loadTimeline(id))) throw new HttpError(409, '영상을 만든 뒤에 검수할 수 있어요');
+    if (qaRunning.has(id)) throw new HttpError(409, '검수 중이에요. 잠시 뒤에 확인해 주세요');
+    return qaOnce(id);
+  });
+
+  app.post<{ Params: { id: string }; Body: { lang?: string } }>('/api/projects/:id/translate', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    const lang = req.body?.lang;
+    if (!LANGS.some((l) => l.id === lang) || lang === 'ko') throw new HttpError(400, '영어·일본어·스페인어·중국어 중에서 골라 주세요');
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 번역판을 만들 수 있어요');
+    try {
+      const newId = await translateProject(id, lang as Lang, { client: deps.translator, voice }, { voiceInBackground: true });
+      return { id: newId };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
+  });
+
+  // ── YouTube ──
+  const oauthStates = new Set<string>();
+  const uploading = new Set<string>();
+  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다) */
+  const reservedSlots = new Set<string>();
+  const takenSlots = async () => [
+    ...(await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x),
+    ...reservedSlots,
+  ];
+  app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
+  app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
+  app.get('/api/youtube/connect', async (_req, reply) => {
+    if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');
+    const state = randomBytes(16).toString('hex');
+    oauthStates.add(state);
+    return reply.redirect(authUrl(state));
+  });
+  app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/youtube/callback', async (req, reply) => {
+    const { code, state, error } = req.query;
+    const page = (msg: string) =>
+      reply.type('text/html; charset=utf-8').send(`<!doctype html><meta charset="utf-8"><title>CutLab</title><body style="font-family:sans-serif;padding:40px"><h2>${msg}</h2><p>이 창을 닫고 CutLab으로 돌아가세요.</p><script>setTimeout(()=>window.close(),1500)</script>`);
+    if (error) return page(`연결을 취소했어요 (${String(error).replace(/[<>&"]/g, '')})`);
+    if (!code || !state || !oauthStates.delete(state)) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    try {
+      await exchangeCode(code, fetchImpl);
+      return page('YouTube 채널이 연결됐어요');
+    } catch (e) {
+      return page((e as Error).message.replace(/[<>&"]/g, ''));
+    }
+  });
+  app.post('/api/youtube/disconnect', async () => {
+    await disconnect(fetchImpl);
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/projects/:id/upload', async (req) => {
+    const id = req.params.id;
+    const p = await ensureIdle(id);
+    const dir = store.projectDir(id);
+    if (p.status !== 'done' || !existsSync(join(dir, 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 올릴 수 있어요');
+    if (p.upload) throw new HttpError(409, `이미 올린 영상이에요: ${p.upload.url}`);
+    if (uploading.has(id)) throw new HttpError(409, '올리는 중이에요');
+    const b = req.body ?? {};
+    const privacy = b.privacy;
+    if (privacy !== 'public' && privacy !== 'private' && privacy !== 'scheduled') throw new HttpError(400, '공개 방식을 골라 주세요');
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    if (!title || [...title].length > 100 || /[<>]/.test(title)) throw new HttpError(400, '제목은 1~100자, < > 없이 적어 주세요');
+    const description = typeof b.description === 'string' ? b.description : '';
+    if (description.length > 5000 || /[<>]/.test(description)) throw new HttpError(400, '설명은 5000자 이하, < > 없이 적어 주세요');
+    const tags = Array.isArray(b.tags) ? b.tags.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : [];
+    if (tags.join(',').length > 500) throw new HttpError(400, '태그가 너무 길어요(합쳐서 500자 이하)');
+    let publishAt: string | undefined;
+    if (privacy === 'scheduled') {
+      if (b.nextSlot === true) {
+        publishAt = nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) ?? undefined;
+        if (!publishAt) throw new HttpError(400, '앞으로 14일 안에 빈 업로드 시간이 없어요');
+      } else {
+        const at = new Date(String(b.publishAt ?? ''));
+        if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 15 * 60 * 1000) throw new HttpError(400, '예약 시간은 지금부터 15분 이후로 정해 주세요');
+        publishAt = at.toISOString();
+      }
+    }
+    uploading.add(id);
+    if (publishAt) reservedSlots.add(publishAt);
+    try {
+      const r = await uploadVideo(
+        {
+          file: join(dir, 'output.mp4'),
+          thumbnail: existsSync(join(dir, 'thumbnail.png')) ? join(dir, 'thumbnail.png') : undefined,
+          title, description, tags,
+          privacy: privacy === 'public' ? 'public' : 'private',
+          publishAt,
+          synthetic: b.synthetic === true,
+        },
+        fetchImpl,
+      );
+      const upload = { videoId: r.videoId, url: r.url, privacy, ...(publishAt && { publishAt }), at: new Date().toISOString(), ...(r.thumbnailError && { thumbnailError: r.thumbnailError }) } as const;
+      await store.updateProject(id, { upload });
+      return upload;
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    } finally {
+      uploading.delete(id);
+      if (publishAt) reservedSlots.delete(publishAt);
+    }
+  });
+
+  app.get<{ Params: { name: string } }>('/api/sfx/:name', async (req, reply) => {
+    const m = /^(\w+)\.wav$/.exec(req.params.name);
+    if (!m || !(SFX_NAMES as readonly string[]).includes(m[1])) throw new HttpError(404, '없는 효과음이에요');
+    return serveFile(reply, sfxDir(), req.params.name, req.headers.range);
+  });
+
+  // ── 채널 설정 ──
+  app.get('/api/settings', async () => getSettings());
+  app.put<{ Body: Partial<Settings> }>('/api/settings', async (req) => {
+    try {
+      return await saveSettings(req.body ?? {});
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
   });
 
   // ── 퍼블릭 도메인 ──

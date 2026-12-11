@@ -4,15 +4,17 @@ import { Editor } from './pages/Editor';
 import { Projects } from './pages/Projects';
 import { Home } from './pages/Home';
 import { NewProject } from './pages/NewProject';
+import { Settings } from './pages/Settings';
 import './styles.css';
 
-type Route = { page: 'home' } | { page: 'new' } | { page: 'list' } | { page: 'edit'; id: string };
+type Route = { page: 'home' } | { page: 'new' } | { page: 'list' } | { page: 'settings' } | { page: 'edit'; id: string };
 
 function parse(hash: string): Route {
   const m = /^#\/p\/(.+)$/.exec(hash);
   if (m) return { page: 'edit', id: decodeURIComponent(m[1]) };
   if (hash === '#/list') return { page: 'list' };
   if (hash === '#/new') return { page: 'new' };
+  if (hash === '#/settings') return { page: 'settings' };
   return { page: 'home' };
 }
 
@@ -33,6 +35,7 @@ const App: React.FC = () => {
         </a>
         <nav>
           <a href="#/list" className={route.page === 'list' ? 'on' : ''}>만든 숏츠</a>
+          <a href="#/settings" className={route.page === 'settings' ? 'on' : ''}>설정</a>
           <a href="#/new" className={`button primary ${route.page === 'new' ? 'on' : ''}`}>새 숏츠 만들기</a>
         </nav>
       </header>
@@ -40,6 +43,7 @@ const App: React.FC = () => {
         {route.page === 'home' && <Home />}
         {route.page === 'new' && <NewProject onCreated={open} />}
         {route.page === 'list' && <Projects onOpen={open} />}
+        {route.page === 'settings' && <Settings />}
         {route.page === 'edit' && <Editor key={route.id} id={route.id} />}
       </main>
     </>
