@@ -68,6 +68,16 @@ describe('renderStillFrame', () => {
     expect(px(400)).toEqual([255, 255, 255]);
   }, 240000);
 
+  it('shows a different part of the scene when the focus moves', async () => {
+    const shot = async (focusX: number, name: string) => {
+      const out = join(publicDir, name);
+      const t = { ...timeline('story-recap'), layout: { focusX } };
+      await renderStillFrame({ props: { timeline: t, videoSrc: 'proxy.mp4', audioSrcs: {}, subtitles: [] }, frame: 30, output: out, publicDir });
+      return execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-vf', 'crop=1:1:540:900', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).toJSON().data;
+    };
+    expect(await shot(0, 'f0.png')).not.toEqual(await shot(1, 'f1.png'));
+  }, 240000);
+
   it('renders a 1080x1920 thumbnail from a frame image', async () => {
     const img = join(publicDir, 'thumb-frame.jpg');
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', '2', '-i', join(publicDir, 'proxy.mp4'), '-frames:v', '1', img]);

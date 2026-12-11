@@ -41,7 +41,7 @@ const Range = z.tuple([num.nonnegative(), num.nonnegative()]).refine(([a, b]) =>
 });
 
 const Audio = z.object({ file: z.string(), durationMs: num.nonnegative(), textHash: z.string() });
-const Effect = z.object({ zoomTo: RectSchema.optional() }).strict();
+const Effect = z.object({ zoomTo: RectSchema.optional(), focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict();
 const FxList = z.array(z.object({ type: z.enum(FX_TYPES), at: num.nonnegative() })).optional();
 const SfxList = z.array(z.object({ name: z.enum(SFX_NAMES), at: num.nonnegative() })).optional();
 

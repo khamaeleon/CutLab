@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import type { FormatId, Layout } from '@cutlab/core';
 import { LayoutMock } from './LayoutMock';
+import { FocusPicker } from './FocusPicker';
+import { LAYOUT_BASE, layoutY } from '@cutlab/core';
+import { libraryFileUrl } from '../api';
 import { EMOTIONS, PERSPECTIVES, targetLabel, type Style } from '@cutlab/core';
 import { clock, filmstripUrl, mmss, type Clip, type LibraryItem, type Reference, type VoiceOptions } from '../api';
 
@@ -55,8 +58,43 @@ export const WizardPreview: React.FC<{
           onChange={onLayout}
           title={[work.title || '제목 첫 줄', '[강조] 둘째 줄']}
           bottom={work.title}
-          cover={first ? <Frame item={firstItem} at={first.start} className="lm-cover" /> : <div className="pv-frame empty lm-cover" />}
+          cover={
+            firstItem?.status === 'ready' ? (
+              // 포커스가 그대로 보이도록 실제 장면을 cover + object-position으로
+              <video
+                className="lm-cover"
+                src={`${libraryFileUrl(firstItem.id, 'preview.mp4')}#t=${first!.start}`}
+                muted
+                preload="metadata"
+                playsInline
+                style={{ objectFit: 'cover', objectPosition: `${(style.layout?.focusX ?? 0.5) * 100}% ${(style.layout?.focusY ?? 0.5) * 100}%`, width: '100%', height: '100%' }}
+              />
+            ) : first ? (
+              <Frame item={firstItem} at={first.start} className="lm-cover" />
+            ) : (
+              <div className="pv-frame empty lm-cover" />
+            )
+          }
         />
+        <div className="pv-focus">
+          <span className="small">영상 포커스 <span className="muted">— 흰 창을 끌어 보여 줄 부분을 골라요</span></span>
+          <FocusPicker
+            label="영상 포커스"
+            src={firstItem?.status === 'ready' ? libraryFileUrl(firstItem.id, 'preview.mp4') : undefined}
+            time={first?.start}
+            cw={firstItem?.width || 1920}
+            ch={firstItem?.height || 1080}
+            W={1080}
+            H={layoutY(fmt, style.layout).videoH ?? LAYOUT_BASE[fmt].videoH}
+            focus={[style.layout?.focusX ?? 0.5, style.layout?.focusY ?? 0.5]}
+            onChange={([x, y]) => {
+              const next: Layout = { ...(style.layout ?? {}), focusX: x, focusY: y };
+              if (x === 0.5) delete next.focusX;
+              if (y === 0.5) delete next.focusY;
+              onLayout(Object.keys(next).length ? next : undefined);
+            }}
+          />
+        </div>
         <div className="pv-layout-foot">
           <span className="muted small">글자를 끌어 위치 조정 · {targetLabel(target)}</span>
           <button type="button" className="link small" aria-label="글자 위치 기본으로" onClick={() => onLayout(undefined)} disabled={!style.layout}>기본 위치</button>
