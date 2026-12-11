@@ -383,4 +383,14 @@ describe('selection preview', () => {
     expect(play).toHaveBeenCalled();
     expect(within(aside).getByRole('button', { name: '미리보기 일시정지' })).toBeTruthy();
   });
+
+  it('seeks the preview with the in-video bar', async () => {
+    render(<NewProject onCreated={() => undefined} />);
+    const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    const bar = within(aside).getByRole('slider', { name: '미리보기 재생 위치' }) as HTMLInputElement;
+    expect(bar.closest('.lm-video')).toBeTruthy();
+    fireEvent.change(bar, { target: { value: '30' } });
+    expect(within(aside).getByText(/^0:30 \//)).toBeTruthy();
+  });
 });

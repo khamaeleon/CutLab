@@ -128,6 +128,7 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const pending = useRef<number | null>(null);
   const clip = clips[Math.min(idx, Math.max(0, clips.length - 1))];
   const item = clip && items.find((i) => i.id === clip.libraryId);
   const ready = item?.status === 'ready';
@@ -163,6 +164,44 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
     void v.play()?.catch(() => setPlaying(false));
     setPlaying(true);
   };
+  /** 전체 미리보기 시간 t초로 옮긴다: 해당 구간을 찾아 그 안의 위치로 이동 */
+  const seek = (t: number) => {
+    if (!clips.length) return;
+    let acc = 0;
+    let i = 0;
+    for (; i < clips.length - 1; i++) {
+      const len = Math.max(0, clips[i].end - clips[i].start);
+      if (t < acc + len) break;
+      acc += len;
+    }
+    const target = Math.min(clips[i].end - 0.05, clips[i].start + Math.max(0, t - acc));
+    const v = video.current;
+    const sameSource = clips[i].libraryId === clip?.libraryId;
+    if (v && sameSource) v.currentTime = target;
+    else pending.current = target;
+    setIdx(i);
+    setElapsed(Math.min(total, Math.max(0, t)));
+  };
+  const controls = (
+    <div className={`pv-ctl ${playing ? 'playing' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" className="pv-play" aria-label={playing ? '미리보기 일시정지' : '미리보기 재생'} disabled={!clips.length || !ready} onClick={toggle}>
+        <span aria-hidden="true" className={playing ? 'ic-pause' : 'ic-play'} />
+      </button>
+      <input
+        type="range"
+        className="pv-seek"
+        aria-label="미리보기 재생 위치"
+        min={0}
+        max={Math.max(0.1, total)}
+        step={0.1}
+        value={Math.min(elapsed, total)}
+        disabled={!clips.length || !ready}
+        style={{ '--p': `${total ? (Math.min(elapsed, total) / total) * 100 : 0}%` } as React.CSSProperties}
+        onChange={(e) => seek(Number(e.target.value))}
+      />
+      <span className="pv-time num">{clock(elapsed)} / {clock(total)}</span>
+    </div>
+  );
   return (
     <div className="pv-player">
       <LayoutMock
@@ -182,7 +221,8 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
               playsInline
               style={{ objectFit: 'cover', objectPosition: `${(style.layout?.focusX ?? 0.5) * 100}% ${(style.layout?.focusY ?? 0.5) * 100}%`, width: '100%', height: '100%' }}
               onLoadedMetadata={(e) => {
-                e.currentTarget.currentTime = clip.start;
+                e.currentTarget.currentTime = pending.current ?? clip.start;
+                pending.current = null;
                 if (playing) void e.currentTarget.play()?.catch(() => setPlaying(false));
               }}
               onTimeUpdate={(e) => {
@@ -203,13 +243,8 @@ const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: For
             <div className="pv-frame empty lm-cover" />
           )
         }
+        overlay={controls}
       />
-      <div className="pv-controls">
-        <button type="button" className="pv-play" aria-label={playing ? '미리보기 일시정지' : '미리보기 재생'} disabled={!clips.length || !ready} onClick={toggle}>
-          <span aria-hidden="true" className={playing ? 'ic-pause' : 'ic-play'} />
-        </button>
-        <span className="small num">{clock(elapsed)} / {clock(total)}</span>
-      </div>
     </div>
   );
 };
