@@ -22,7 +22,7 @@ export type Config = {
   port: number;
 };
 
-const expand = (p: string) => (p.startsWith('~') ? join(homedir(), p.slice(1)) : p);
+export const expand = (p: string) => (p.startsWith('~') ? join(homedir(), p.slice(1)) : p);
 
 /** 환경 변수는 호출할 때마다 읽는다(테스트에서 CUTLAB_HOME을 바꿀 수 있게). */
 export function loadConfig(): Config {

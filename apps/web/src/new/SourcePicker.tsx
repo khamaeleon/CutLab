@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, mmss, type LibraryItem, type PdResult } from '../api';
+import { api, mmss, type LibraryItem, type LocalFile, type PdResult } from '../api';
 
 const KIND = { upload: '내 파일', archive: '인터넷 아카이브', commons: '위키미디어' } as const;
 
@@ -163,14 +163,75 @@ const PdSearch: React.FC<{ onImported: () => void }> = ({ onImported }) => {
   );
 };
 
+const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.round(n / 1e6)}MB`);
+
+/** 설정한 영상 폴더(기본 ~/Movies)의 파일을 골라 라이브러리로 가져온다. */
+const FolderList: React.FC<{ onImported: () => void }> = ({ onImported }) => {
+  const [data, setData] = useState<{ files: LocalFile[]; missing: string[] } | null>(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = () => api.localFiles().then(setData).catch((e) => setMsg(e.message));
+  React.useEffect(() => {
+    void load();
+  }, []);
+  return (
+    <div>
+      <p className="muted small">
+        설정한 영상 폴더의 파일이에요. 원본은 그대로 두고 라이브러리로 복사해요. 폴더는 <a href="#/settings">설정</a>에서 바꿔요.{' '}
+        <button type="button" className="link" onClick={() => void load()}>새로고침</button>
+      </p>
+      {data?.missing.length ? <p className="error small">찾을 수 없는 폴더: {data.missing.join(', ')}</p> : null}
+      {msg ? <p className="error small">{msg}</p> : null}
+      {data && data.files.length === 0 ? <p className="muted small">폴더에 영상 파일(mp4·mov·mkv·webm·m4v)이 없어요.</p> : null}
+      <ul className="lib">
+        {(data?.files ?? []).map((f) => (
+          <li key={f.path}>
+            <div>
+              <strong>{f.name}</strong>
+              <span className="muted small">
+                {' '}· {mb(f.size)}
+                {f.mtime ? ` · ${new Date(f.mtime).toLocaleDateString('ko-KR')}` : ''}
+                {f.imported ? ' · 가져옴' : ''}
+              </span>
+            </div>
+            <div className="row-actions">
+              <button
+                type="button"
+                aria-label={`${f.name} 가져오기`}
+                disabled={!!busy}
+                onClick={async () => {
+                  setBusy(f.path);
+                  setMsg('');
+                  try {
+                    await api.importLocal(f.path);
+                    onImported();
+                  } catch (e) {
+                    setMsg((e as Error).message);
+                  }
+                  setBusy('');
+                }}
+              >
+                {busy === f.path ? '가져오는 중…' : f.imported ? '다시 가져오기' : '가져오기'}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 export const SourcePicker: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, onUse, onChanged }) => {
-  const [tab, setTab] = useState<'library' | 'pd'>('library');
+  const [tab, setTab] = useState<'library' | 'folder' | 'pd'>('library');
   return (
     <section className="card">
-      <h3>1. 소스 고르기</h3>
+      <h3>소스 고르기</h3>
       <div role="tablist" className="tabs">
         <button role="tab" type="button" aria-selected={tab === 'library'} className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')}>
           내 라이브러리
+        </button>
+        <button role="tab" type="button" aria-selected={tab === 'folder'} className={tab === 'folder' ? 'on' : ''} onClick={() => setTab('folder')}>
+          내 폴더
         </button>
         <button role="tab" type="button" aria-selected={tab === 'pd'} className={tab === 'pd' ? 'on' : ''} onClick={() => setTab('pd')}>
           퍼블릭 도메인 찾기
@@ -178,6 +239,13 @@ export const SourcePicker: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryI
       </div>
       {tab === 'library' ? (
         <LibraryList items={items} onUse={onUse} onChanged={onChanged} />
+      ) : tab === 'folder' ? (
+        <FolderList
+          onImported={() => {
+            onChanged();
+            setTab('library');
+          }}
+        />
       ) : (
         <PdSearch
           onImported={() => {

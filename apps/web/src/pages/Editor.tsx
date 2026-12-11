@@ -117,9 +117,11 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   if (!draft || !fitted || !props) {
     return (
       <section className="card progress">
-        <h2>{p.work.title}</h2>
+        <h2>{p.work.title || '새 숏츠'}</h2>
         <p className={`status ${p.status}`}>{STATUS_LABEL[p.status]}</p>
-        {p.status === 'error' ? (
+        {p.status === 'setup' || ((p.status === 'suggesting' || !p.work.title) && p.status !== 'error') ? (
+          <a className="button primary" href={`#/new/${encodeURIComponent(id)}`}>설정 이어서 하기</a>
+        ) : p.status === 'error' ? (
           <>
             <p className="error">{p.error}</p>
             <button className="primary" onClick={() => run(async () => (await api.retry(id), api.get(id)))}>다시 시도</button>
