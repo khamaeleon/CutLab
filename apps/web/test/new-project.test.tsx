@@ -189,6 +189,7 @@ describe('NewProject', () => {
     fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '내 영화' } });
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(screen.getByTestId('cost').textContent).toMatch(/약 [\d,]+원/);
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
     await waitFor(() => expect(created).toEqual(['P1']));
@@ -206,11 +207,24 @@ describe('NewProject', () => {
     expect(calls.some((c) => c.url.endsWith('/start'))).toBe(false);
   });
 
-  it('sends the text positions chosen in the preview', async () => {
+  async function toScreenStep() {
+    await toStep2();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Chaplin Fest'), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+  }
+
+  it('sets positions, colours and focus in the screen step and sends them', async () => {
     const created: string[] = [];
     withPrepare();
     render(<NewProject onCreated={(id) => created.push(id)} />);
-    const title = await screen.findByRole('slider', { name: '상단 제목 위치' });
+    // 미리보기는 보여 주기만 하고, 조절은 5단계에서
+    await screen.findByRole('complementary', { name: '선택 미리보기' });
+    expect(screen.queryByRole('slider', { name: '상단 제목 위치' })).toBeNull();
+    await toScreenStep();
+    expect(screen.getByRole('heading', { name: '화면 구성' })).toBeTruthy();
+    const title = screen.getByRole('slider', { name: '상단 제목 위치' });
     const before = Number(title.getAttribute('aria-valuenow'));
     for (let i = 0; i < 3; i++) fireEvent.keyDown(title, { key: 'ArrowDown' });
     expect(Number(title.getAttribute('aria-valuenow'))).toBe(before + 30);
@@ -218,24 +232,28 @@ describe('NewProject', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: '영상 위치' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('radio', { name: '배경색 남색' }));
     fireEvent.keyDown(screen.getByRole('slider', { name: '영상 포커스' }), { key: 'ArrowLeft' });
-    await toStep2();
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Chaplin Fest'), { timeout: 5000 });
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.change(screen.getByLabelText('자막 색'), { target: { value: '#ffffff' } });
+    fireEvent.click(screen.getByRole('radio', { name: '강조 색 노랑' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
     await waitFor(() => expect(created).toEqual(['P1']));
-    expect(calls.find((c) => c.url === '/api/projects/P1/start')?.body.style.layout).toEqual({ titleDy: 30, subtitleDy: -50, videoDy: 10, background: '#0b1f3a', focusX: 0.45 });
+    expect(calls.find((c) => c.url === '/api/projects/P1/start')?.body.style.layout).toEqual({
+      titleDy: 30, subtitleDy: -50, videoDy: 10, background: '#0b1f3a', focusX: 0.45, subtitleColor: '#ffffff', accentColor: '#ffd600',
+    });
   }, 15000);
 
-  it('resets text positions to the default', async () => {
+  it('resets the screen layout to the default', async () => {
+    withPrepare();
     render(<NewProject onCreated={() => undefined} />);
-    const title = await screen.findByRole('slider', { name: '상단 제목 위치' });
+    await toScreenStep();
+    const title = screen.getByRole('slider', { name: '상단 제목 위치' });
     const before = title.getAttribute('aria-valuenow');
     fireEvent.keyDown(title, { key: 'ArrowDown' });
-    fireEvent.click(screen.getByRole('button', { name: '글자 위치 기본으로' }));
+    fireEvent.change(screen.getByLabelText('자막 색'), { target: { value: '#ffffff' } });
+    fireEvent.click(screen.getByRole('button', { name: '화면 구성 기본으로' }));
     expect(title.getAttribute('aria-valuenow')).toBe(before);
-  });
+    expect((screen.getByLabelText('자막 색') as HTMLInputElement).value).toBe('#ffd600');
+  }, 15000);
 
   it('imports a video from my folder', async () => {
     handler = ((prev) => (c: Call) => {
@@ -352,5 +370,17 @@ describe('selection preview', () => {
     fireEvent.click(await screen.findByRole('button', { name: '참고로 고르기' }));
     expect(within(aside).getByText(/아빠가 몰래 한 일/)).toBeTruthy();
     expect(within(aside).getByTestId('preview-cost').textContent).toMatch(/원/);
+  });
+
+  it('plays the selected clip in the preview', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    render(<NewProject onCreated={() => undefined} />);
+    const aside = await screen.findByRole('complementary', { name: '선택 미리보기' });
+    expect((within(aside).getByRole('button', { name: '미리보기 재생' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    fireEvent.click(within(aside).getByRole('button', { name: '미리보기 재생' }));
+    expect(play).toHaveBeenCalled();
+    expect(within(aside).getByRole('button', { name: '미리보기 일시정지' })).toBeTruthy();
   });
 });

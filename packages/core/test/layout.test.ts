@@ -3,8 +3,8 @@ import { LAYOUT_LIMITS, TimelineSchema, layoutY } from '../src';
 
 describe('text layout', () => {
   it('uses each format default when nothing was moved', () => {
-    expect(layoutY('story-recap')).toEqual({ titleY: 110, subtitleY: 1400, bottomY: 1680, videoY: 360, videoH: 1240, background: '#000000' });
-    expect(layoutY('movie-message')).toEqual({ titleY: 200, subtitleY: 1420, bottomY: null, videoY: 520, videoH: 1080, background: null });
+    expect(layoutY('story-recap')).toMatchObject({ titleY: 110, subtitleY: 1400, bottomY: 1680, videoY: 360, videoH: 1240, background: '#000000' });
+    expect(layoutY('movie-message')).toMatchObject({ titleY: 200, subtitleY: 1420, bottomY: null, videoY: 520, videoH: 1080, background: null });
   });
   it('applies offsets and keeps text on screen', () => {
     expect(layoutY('story-recap', { titleDy: 300, subtitleDy: -200, bottomDy: 40 })).toMatchObject({ titleY: 410, subtitleY: 1200, bottomY: 1720 });
@@ -46,5 +46,16 @@ describe('video focus', () => {
     expect(t.layout?.focusX).toBe(0.3);
     expect((t.segments[0] as any).effect.focus).toEqual([0.7, 0.4]);
     expect(() => TimelineSchema.parse({ ...base, layout: { focusX: 2 }, segments: [] })).toThrow();
+  });
+});
+
+describe('text colours', () => {
+  it('uses the format defaults and the chosen colours', async () => {
+    const { layoutY, TimelineSchema } = await import('../src');
+    expect(layoutY('story-recap')).toMatchObject({ titleColor: '#ffffff', accentColor: '#ff3b30', subtitleColor: '#ffd600', bottomColor: '#ffffff' });
+    expect(layoutY('movie-message').accentColor).toBe('#ffd600');
+    expect(layoutY('story-recap', { subtitleColor: '#00ccff', titleColor: '#111111' })).toMatchObject({ subtitleColor: '#00ccff', titleColor: '#111111' });
+    const base = { version: 2, format: 'story-recap', title: ['a', 'b'], workTitle: 'w', source: { width: 1, height: 1, duration: 9, crop: [0, 0, 1, 1] }, segments: [], confirmed: false, overrides: [] };
+    expect(() => TimelineSchema.parse({ ...base, layout: { subtitleColor: 'yellow' } })).toThrow();
   });
 });

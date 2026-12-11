@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { BACKGROUNDS, LAYOUT_BASE, LAYOUT_LIMITS, layoutY, type FormatId, type Layout } from '@cutlab/core';
+import { LAYOUT_BASE, LAYOUT_LIMITS, layoutY, type FormatId, type Layout } from '@cutlab/core';
 
 type Part = 'title' | 'subtitle' | 'bottom' | 'video';
 type DyKey = 'titleDy' | 'subtitleDy' | 'bottomDy' | 'videoDy';
@@ -16,7 +16,11 @@ export const LayoutMock: React.FC<{
   bottom: string;
   cover?: React.ReactNode;
   width?: number;
-}> = ({ format, layout = {}, onChange, title, bottom, cover, width = 260 }) => {
+  /** 보여 주기만(끌기·키보드 조절 없음) */
+  readOnly?: boolean;
+  /** 영상 칸 위에 얹을 것(재생 버튼 등) */
+  overlay?: React.ReactNode;
+}> = ({ format, layout = {}, onChange, title, bottom, cover, width = 260, readOnly, overlay }) => {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ part: Part; y0: number; d0: number } | null>(null);
   const y = layoutY(format, layout);
@@ -32,15 +36,9 @@ export const LayoutMock: React.FC<{
     if (!clamped) delete next[KEY[part]];
     onChange(Object.keys(next).length ? next : undefined);
   };
-  const setBg = (bg: string | undefined) => {
-    const next: Layout = { ...layout };
-    if (bg && bg.toLowerCase() !== base.background) next.background = bg;
-    else delete next.background;
-    onChange(Object.keys(next).length ? next : undefined);
-  };
   const bg = layout.background ?? base.background ?? '#2a0a10';
   const cur = (part: Part) => layout[KEY[part]] ?? 0;
-  const handlers = (part: Part) => ({
+  const handlers = (part: Part) => (readOnly ? { 'data-part': part } : {
     role: 'slider' as const,
     tabIndex: 0,
     'aria-label': LABEL[part],
@@ -66,46 +64,32 @@ export const LayoutMock: React.FC<{
     },
     onPointerUp: () => (drag.current = null),
     onPointerCancel: () => (drag.current = null),
-  });
+  }) as React.HTMLAttributes<HTMLDivElement>;
   const top = (v: number) => v * scale;
   return (
     <div className="layout-wrap" style={{ width }}>
     <div
-      className={`layout-mock ${format}`}
+      className={`layout-mock ${format} ${readOnly ? 'readonly' : ''}`}
       ref={box}
       style={{ width, height: width * (16 / 9), background: layout.background || base.background ? bg : 'radial-gradient(ellipse 120% 40% at 50% 0%, #7a1420 0%, #2a0a10 55%, #0b0507 80%)' }}
     >
       <div className={`lm-video ${format}`} style={{ top: top(y.videoY), height: top(y.videoH) }} {...handlers('video')}>
         {cover}
-        <span className="lm-video-label">영상</span>
+        {readOnly ? null : <span className="lm-video-label">영상</span>}
+        {overlay}
       </div>
       <div className="lm-part lm-title" style={{ top: top(y.titleY) }} {...handlers('title')}>
-        <span>{title[0] || '제목 첫 줄'}</span>
-        <span className="accent">{(title[1] || '둘째 줄').replace(/[[\]]/g, '')}</span>
+        <span style={{ color: y.titleColor }}>{title[0] || '제목 첫 줄'}</span>
+        <span className="accent" style={{ color: y.accentColor }}>{(title[1] || '둘째 줄').replace(/[[\]]/g, '')}</span>
       </div>
       <div className="lm-part lm-sub" style={{ top: top(y.subtitleY) }} {...handlers('subtitle')}>
-        <span>자막이 여기에 나와요</span>
+        <span style={{ color: y.subtitleColor }}>자막이 여기에 나와요</span>
       </div>
       {y.bottomY !== null ? (
         <div className="lm-part lm-bottom" style={{ top: top(y.bottomY) }} {...handlers('bottom')}>
-          <span>{bottom || '작품명'}</span>
+          <span style={{ color: y.bottomColor }}>{bottom || '작품명'}</span>
         </div>
       ) : null}
-    </div>
-    <div className="lm-bg" role="radiogroup" aria-label="배경색">
-      <label className={!layout.background ? 'on' : ''} title={format === 'movie-message' ? '기본(극장풍)' : '기본'}>
-        <input type="radio" name={`bg-${format}`} aria-label="배경색 기본" checked={!layout.background} onChange={() => setBg(undefined)} />
-        <span className="sw default" />
-      </label>
-      {BACKGROUNDS.map((b) => (
-        <label key={b.id} className={layout.background?.toLowerCase() === b.id ? 'on' : ''} title={b.label}>
-          <input type="radio" name={`bg-${format}`} aria-label={`배경색 ${b.label}`} checked={layout.background?.toLowerCase() === b.id} onChange={() => setBg(b.id)} />
-          <span className="sw" style={{ background: b.id }} />
-        </label>
-      ))}
-      <label className="custom" title="직접 고르기">
-        <input type="color" aria-label="배경색 직접 고르기" value={/^#[0-9a-f]{6}$/i.test(bg) ? bg : '#000000'} onChange={(e) => setBg(e.target.value)} />
-      </label>
     </div>
     </div>
   );

@@ -1,8 +1,6 @@
-import React, { useState } from 'react';
-import type { FormatId, Layout } from '@cutlab/core';
+import React, { useEffect, useRef, useState } from 'react';
+import type { FormatId } from '@cutlab/core';
 import { LayoutMock } from './LayoutMock';
-import { FocusPicker } from './FocusPicker';
-import { LAYOUT_BASE, layoutY } from '@cutlab/core';
 import { libraryFileUrl } from '../api';
 import { EMOTIONS, PERSPECTIVES, targetLabel, type Style } from '@cutlab/core';
 import { clock, filmstripUrl, mmss, type Clip, type LibraryItem, type Reference, type VoiceOptions } from '../api';
@@ -36,9 +34,9 @@ export const WizardPreview: React.FC<{
   options: VoiceOptions | null;
   costKrw: number;
   status?: string;
-  onLayout: (l: Layout | undefined) => void;
-}> = ({ step, clips, items, reference, work, target, style, options, costKrw, status, onLayout }) => {
-  const [fmt, setFmt] = useState<FormatId>('story-recap');
+  format: FormatId;
+  onFormat: (f: FormatId) => void;
+}> = ({ step, clips, items, reference, work, target, style, options, costKrw, status, format: fmt, onFormat: setFmt }) => {
   const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
   const first = clips[0];
   const firstItem = first && items.find((i) => i.id === first.libraryId);
@@ -52,53 +50,7 @@ export const WizardPreview: React.FC<{
           <button type="button" className={fmt === 'story-recap' ? 'on' : ''} onClick={() => setFmt('story-recap')}>스토리형</button>
           <button type="button" className={fmt === 'movie-message' ? 'on' : ''} onClick={() => setFmt('movie-message')}>명작 메시지형</button>
         </div>
-        <LayoutMock
-          format={fmt}
-          layout={style.layout}
-          onChange={onLayout}
-          title={[work.title || '제목 첫 줄', '[강조] 둘째 줄']}
-          bottom={work.title}
-          cover={
-            firstItem?.status === 'ready' ? (
-              // 포커스가 그대로 보이도록 실제 장면을 cover + object-position으로
-              <video
-                className="lm-cover"
-                src={`${libraryFileUrl(firstItem.id, 'preview.mp4')}#t=${first!.start}`}
-                muted
-                preload="metadata"
-                playsInline
-                style={{ objectFit: 'cover', objectPosition: `${(style.layout?.focusX ?? 0.5) * 100}% ${(style.layout?.focusY ?? 0.5) * 100}%`, width: '100%', height: '100%' }}
-              />
-            ) : first ? (
-              <Frame item={firstItem} at={first.start} className="lm-cover" />
-            ) : (
-              <div className="pv-frame empty lm-cover" />
-            )
-          }
-        />
-        <div className="pv-focus">
-          <span className="small">영상 포커스 <span className="muted">— 흰 창을 끌어 보여 줄 부분을 골라요</span></span>
-          <FocusPicker
-            label="영상 포커스"
-            src={firstItem?.status === 'ready' ? libraryFileUrl(firstItem.id, 'preview.mp4') : undefined}
-            time={first?.start}
-            cw={firstItem?.width || 1920}
-            ch={firstItem?.height || 1080}
-            W={1080}
-            H={layoutY(fmt, style.layout).videoH ?? LAYOUT_BASE[fmt].videoH}
-            focus={[style.layout?.focusX ?? 0.5, style.layout?.focusY ?? 0.5]}
-            onChange={([x, y]) => {
-              const next: Layout = { ...(style.layout ?? {}), focusX: x, focusY: y };
-              if (x === 0.5) delete next.focusX;
-              if (y === 0.5) delete next.focusY;
-              onLayout(Object.keys(next).length ? next : undefined);
-            }}
-          />
-        </div>
-        <div className="pv-layout-foot">
-          <span className="muted small">글자를 끌어 위치 조정 · {targetLabel(target)}</span>
-          <button type="button" className="link small" aria-label="글자 위치 기본으로" onClick={() => onLayout(undefined)} disabled={!style.layout}>기본 위치</button>
-        </div>
+        <PreviewPlayer clips={clips} items={items} format={fmt} style={style} title={work.title} />
       </div>
 
       <section className={on(1) + ' ' + (step === 2 ? 'on' : '')}>
@@ -162,10 +114,102 @@ export const WizardPreview: React.FC<{
         {work.prompt ? <p className="small muted pv-clamp">“{work.prompt}”</p> : null}
       </section>
 
-      <section className={on(5)}>
+      <section className={on(6)}>
         <h4>예상 비용</h4>
         <p data-testid="preview-cost">약 {costKrw.toLocaleString()}원</p>
       </section>
     </aside>
+  );
+};
+
+/** 오른쪽 9:16 미리보기: 고른 구간을 순서대로 재생한다(화면 구성은 5단계에서 정한 그대로, 보여 주기만). */
+const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: FormatId; style: Style; title: string }> = ({ clips, items, format, style, title }) => {
+  const video = useRef<HTMLVideoElement>(null);
+  const [idx, setIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const clip = clips[Math.min(idx, Math.max(0, clips.length - 1))];
+  const item = clip && items.find((i) => i.id === clip.libraryId);
+  const ready = item?.status === 'ready';
+  const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
+  const before = clips.slice(0, idx).reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
+
+  // 구간을 바꾸면(재생 중이 아닐 때) 첫 구간 시작 장면을 보여 준다
+  useEffect(() => {
+    if (playing) return;
+    setIdx(0);
+    setElapsed(0);
+    const v = video.current;
+    if (v && clips[0]) v.currentTime = clips[0].start;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clips.map((c) => `${c.libraryId}:${c.start}:${c.end}`).join('|')]);
+
+  // 다음 구간이 같은 영상이면 주소가 그대로라 직접 그 시작으로 옮긴다
+  useEffect(() => {
+    const v = video.current;
+    if (v && playing && clip && (v.currentTime < clip.start || v.currentTime >= clip.end)) v.currentTime = clip.start;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx]);
+
+  const toggle = () => {
+    const v = video.current;
+    if (!v || !clip) return;
+    if (playing) {
+      v.pause();
+      setPlaying(false);
+      return;
+    }
+    if (v.currentTime < clip.start || v.currentTime >= clip.end - 0.05) v.currentTime = clip.start;
+    void v.play()?.catch(() => setPlaying(false));
+    setPlaying(true);
+  };
+  return (
+    <div className="pv-player">
+      <LayoutMock
+        readOnly
+        format={format}
+        layout={style.layout}
+        onChange={() => undefined}
+        title={[title || '제목 첫 줄', '[강조] 둘째 줄']}
+        bottom={title}
+        cover={
+          ready ? (
+            <video
+              ref={video}
+              className="lm-cover"
+              src={libraryFileUrl(item!.id, 'preview.mp4')}
+              preload="metadata"
+              playsInline
+              style={{ objectFit: 'cover', objectPosition: `${(style.layout?.focusX ?? 0.5) * 100}% ${(style.layout?.focusY ?? 0.5) * 100}%`, width: '100%', height: '100%' }}
+              onLoadedMetadata={(e) => {
+                e.currentTarget.currentTime = clip.start;
+                if (playing) void e.currentTarget.play()?.catch(() => setPlaying(false));
+              }}
+              onTimeUpdate={(e) => {
+                const v = e.currentTarget;
+                setElapsed(before + Math.max(0, v.currentTime - clip.start));
+                if (v.currentTime < clip.end) return;
+                if (idx < clips.length - 1) setIdx(idx + 1);
+                else {
+                  v.pause();
+                  setPlaying(false);
+                  setIdx(0);
+                  setElapsed(0);
+                  v.currentTime = clips[0].start;
+                }
+              }}
+            />
+          ) : (
+            <div className="pv-frame empty lm-cover" />
+          )
+        }
+      />
+      <div className="pv-controls">
+        <button type="button" className="pv-play" aria-label={playing ? '미리보기 일시정지' : '미리보기 재생'} disabled={!clips.length || !ready} onClick={toggle}>
+          <span aria-hidden="true" className={playing ? 'ic-pause' : 'ic-play'} />
+        </button>
+        <span className="small num">{clock(elapsed)} / {clock(total)}</span>
+      </div>
+    </div>
   );
 };
