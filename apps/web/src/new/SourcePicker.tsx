@@ -1,12 +1,40 @@
 import React, { useState } from 'react';
 import { usable } from './autoUse';
-import { api, mmss, type LibraryItem, type LocalFile, type PdResult } from '../api';
+import { api, libraryFileUrl, mmss, type Clip, type LibraryItem, type LocalFile, type PdResult } from '../api';
 
 const KIND = { upload: '내 파일', archive: '인터넷 아카이브', commons: '위키미디어' } as const;
 
 
 /** 파일을 고르면 라이브러리에 올리고 바로 클립으로 쓴다. 아래에는 받는 중·실패한 항목만 보인다. */
-const UploadBox: React.FC<{ items: LibraryItem[]; onPicked: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, onPicked, onChanged }) => {
+/** 고른 영상 한 개: 미리보기로 맞게 골랐는지 확인하고, 아니면 빼고 다시 고른다. */
+const PickedPreview: React.FC<{ index: number; clip: Clip; item?: LibraryItem; onRemove: () => void }> = ({ index, clip, item, onRemove }) => (
+  <figure className="picked-preview">
+    {item?.status === 'ready' ? (
+      <video src={`${libraryFileUrl(item.id, 'preview.mp4')}#t=${clip.start}`} controls muted playsInline preload="metadata" aria-label={`${item.title} 미리보기`} />
+    ) : (
+      <div className="picked-wait" aria-live="polite">
+        {item?.status === 'downloading' ? `받는 중 ${item.progress ?? 0}%` : '미리보기 준비 중…'}
+      </div>
+    )}
+    <figcaption>
+      <span>
+        <strong>{item?.title ?? '(삭제된 항목)'}</strong>
+        {item?.duration ? <span className="muted small"> · {mmss(item.duration)}</span> : null}
+      </span>
+      <button type="button" className="danger-ghost" aria-label={`${index + 1}번 영상 삭제`} onClick={onRemove}>
+        삭제
+      </button>
+    </figcaption>
+  </figure>
+);
+
+const UploadBox: React.FC<{
+  items: LibraryItem[];
+  clips: Clip[];
+  onRemove: (i: number) => void;
+  onPicked: (it: LibraryItem) => void;
+  onChanged: () => void;
+}> = ({ items, clips, onRemove, onPicked, onChanged }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const upload = async (input: HTMLInputElement) => {
@@ -24,12 +52,19 @@ const UploadBox: React.FC<{ items: LibraryItem[]; onPicked: (it: LibraryItem) =>
       input.value = '';
     }
   };
-  const inFlight = items.filter((it) => it.status === 'downloading' || it.status === 'error');
+  const inFlight = items.filter((it) => (it.status === 'downloading' && !clips.some((c) => c.libraryId === it.id)) || it.status === 'error');
   return (
     <div>
-      <label className="drop small">
+      {clips.length ? (
+        <div className="picked-grid">
+          {clips.map((c, i) => (
+            <PickedPreview key={`${c.libraryId}-${i}`} index={i} clip={c} item={items.find((x) => x.id === c.libraryId)} onRemove={() => onRemove(i)} />
+          ))}
+        </div>
+      ) : null}
+      <label className={`drop ${clips.length ? 'small add' : ''}`}>
         <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" aria-label="클립 파일" hidden disabled={busy} onChange={(e) => upload(e.currentTarget)} />
-        {busy ? '올리는 중…' : '＋ 영상 파일 고르기 (고르면 바로 써요 · OBS 녹화본 등)'}
+        {busy ? '올리는 중…' : clips.length ? '＋ 영상 하나 더 이어붙이기' : '＋ 영상 파일 고르기 (고르면 바로 써요 · OBS 녹화본 등)'}
       </label>
       {error ? <p className="error" role="alert">{error}</p> : null}
       {inFlight.length ? (
@@ -220,7 +255,7 @@ const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem)
 };
 
 /** onUse는 받는 중인 항목도 받을 수 있다(다 받으면 쓰는 건 부모가 맡는다). */
-export const SourcePicker: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, onUse, onChanged }) => {
+export const SourcePicker: React.FC<{ items: LibraryItem[]; clips: Clip[]; onRemove: (i: number) => void; onUse: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, clips, onRemove, onUse, onChanged }) => {
   const [tab, setTab] = useState<'upload' | 'folder' | 'pd'>('upload');
   const picked = onUse;
   const tabBtn = (id: typeof tab, label: string) => (
@@ -237,9 +272,9 @@ export const SourcePicker: React.FC<{ items: LibraryItem[]; onUse: (it: LibraryI
         {tabBtn('pd', '퍼블릭 도메인 찾기')}
       </div>
       {tab === 'upload' ? (
-        <UploadBox items={items} onPicked={picked} onChanged={onChanged} />
+        <UploadBox items={items} clips={clips} onRemove={onRemove} onPicked={picked} onChanged={onChanged} />
       ) : tab === 'folder' ? (
-        <FolderList items={items} onImported={(it) => { picked(it); onChanged(); }} />
+        <FolderList items={items} onImported={(it) => { picked(it); onChanged(); setTab('upload'); }} />
       ) : (
         <PdSearch
           onImported={(it) => {

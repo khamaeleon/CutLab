@@ -364,12 +364,6 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 @media (max-width: 760px) { .screen-grid { grid-template-columns: 1fr; } }
 .screen-controls > button.ghost { justify-self: start; }
 
-/* 1단계: 고른 클립 칩 */
-.picked { display: grid; gap: 6px; }
-.picked p { margin: 0; }
-.picked-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.picked-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; font-size: 13px; font-weight: 600; }
-.picked-chips button { padding: 0 6px; border: 0; background: none; line-height: 1.6; }
 
 /* 참고 숏츠: 원본 찾기, 2단계 장면 안내, 5단계 나란히 보기와 템플릿 */
 .ref-origin { margin-top: 12px; padding: 12px; border: 1px dashed var(--accent-line); border-radius: var(--radius-s); background: #fffbe6; }
@@ -384,3 +378,14 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .tpl-list li { display: flex; align-items: center; gap: 8px; }
 .tpl-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .screen-grid.with-ref { grid-template-columns: minmax(0, 1fr); } }
+
+/* 1단계: 고른 영상 미리보기 */
+.picked-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.picked-preview { margin: 0; border: 2px solid var(--accent); border-radius: var(--radius-m); overflow: hidden; background: var(--panel); }
+.picked-preview video, .picked-wait { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.picked-wait { display: grid; place-items: center; color: #d5d9dd; font-size: 13px; }
+.picked-preview figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+.picked-preview figcaption > span { min-width: 0; overflow-wrap: anywhere; }
+.danger-ghost { flex: none; color: var(--bad); border-color: var(--line); background: var(--panel); }
+.danger-ghost:hover:not(:disabled) { border-color: var(--bad); }
+.drop.add { margin-bottom: 14px; }

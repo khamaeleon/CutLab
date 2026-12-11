@@ -118,8 +118,14 @@ describe('NewProject', () => {
     expect(screen.queryByRole('button', { name: '+ 사용' })).toBeNull();
     await pickFile();
     expect(calls.some((c) => c.url === '/api/library' && c.method === 'POST')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '1번 클립 빼기' }));
+    // 고른 영상이 업로드 자리에 미리보기로 보이고, 삭제하면 다시 고르기 버튼만 남는다
+    const preview = screen.getByLabelText('Chaplin Fest 미리보기') as HTMLVideoElement;
+    expect(preview.getAttribute('src')).toBe('/api/library/L1/files/preview.mp4#t=0');
+    expect(screen.getByText('＋ 영상 하나 더 이어붙이기')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '1번 영상 삭제' }));
     expect(await screen.findByText(/고른 클립 0개/)).toBeTruthy();
+    expect(screen.queryByLabelText('Chaplin Fest 미리보기')).toBeNull();
+    expect(screen.getByText(/영상 파일 고르기/)).toBeTruthy();
   });
 
   it('offers to re-download a failed import', async () => {
