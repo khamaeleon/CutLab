@@ -59,6 +59,10 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   // AI가 채운 칸 / 사용자가 고친 칸
   const [ai, setAi] = useState<Set<Key>>(new Set());
   const touched = useRef<Set<Key>>(new Set());
+  const aiRef = useRef<Set<Key>>(new Set());
+  aiRef.current = ai;
+  const draftLoaded = useRef(false);
+  const [pollNonce, setPollNonce] = useState(0);
 
   const refresh = useCallback(() => api.library().then(setItems).catch(() => undefined), []);
   useEffect(() => {
@@ -123,8 +127,14 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
         const d = await api.get(prepared.id);
         if (stop) return;
         setProject(d.project);
-        if (draftId && !clips.length && d.project.clips) setClips(d.project.clips);
-        if (d.project.reference && !reference) setReference(d.project.reference);
+        if (draftId && !draftLoaded.current) {
+          // 이어 하기: 저장된 구간·참고를 한 번만 불러오고, 그 상태를 "준비된 상태"로 기억한다
+          draftLoaded.current = true;
+          const pc = d.project.clips ?? [];
+          setClips(pc);
+          setReference(d.project.reference);
+          setPrepared({ id: prepared.id, key: JSON.stringify({ clips: pc, ref: d.project.reference?.videoId }) });
+        }
         if (d.suggestion) {
           setSuggestion(d.suggestion);
           applySuggestion(d.suggestion);
@@ -140,7 +150,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prepared?.id]);
+  }, [prepared?.id, pollNonce]);
 
   const use = (it: LibraryItem) => {
     setClips((c) => [...c, { libraryId: it.id, start: 0, end: Math.round(Math.min(it.duration, 120) * 10) / 10 }]);
@@ -163,11 +173,24 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   /** 2단계 → 3단계: 구간·참고가 바뀌었으면 새로 준비한다. */
   const startPrepare = async () => {
     const key = JSON.stringify({ clips, ref: reference?.videoId });
-    if (prepared && (prepared.key === key || draftId)) return setStep(3);
+    if (prepared && prepared.key === key) return setStep(3);
     setBusy(true);
     setError('');
     try {
       const p = await api.prepare({ clips, reference });
+      // 이전 준비에서 AI가 채운(사용자가 안 고친) 값은 새 영상과 맞지 않으니 비운다
+      const stale = aiRef.current;
+      setF((x) => {
+        const n = { ...x };
+        for (const k of stale) if (k in EMPTY && !touched.current.has(k)) n[k as keyof Form] = '';
+        return n;
+      });
+      setStyle((cur) => {
+        const n = { ...cur };
+        for (const k of ['perspective', 'narrationShare', 'emotion', 'voice'] as const) if (stale.has(k) && !touched.current.has(k)) (n as Record<string, unknown>)[k] = DEFAULT_STYLE[k];
+        return n;
+      });
+      setAi(new Set());
       setProject(p);
       setSuggestion(null);
       setPrepared({ id: p.id, key });
@@ -278,7 +301,19 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
           ) : prepareFailed ? (
             <>
               {project.error}{' '}
-              <button type="button" onClick={async () => (await api.retry(project.id), setPrepared({ ...prepared!, id: project.id }), setProject({ ...project, status: 'uploaded' }))}>
+              <button
+                type="button"
+                onClick={async () => {
+                  setError('');
+                  try {
+                    await api.retry(project.id);
+                    setProject({ ...project, status: 'uploaded', error: undefined });
+                    setPollNonce((n) => n + 1);
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              >
                 다시 시도
               </button>
             </>

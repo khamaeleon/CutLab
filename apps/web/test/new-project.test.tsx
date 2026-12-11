@@ -220,3 +220,72 @@ describe('NewProject', () => {
     await waitFor(() => expect(calls.find((c) => c.url === '/api/projects/prepare')?.body.reference).toMatchObject({ videoId: 'abc123' }));
   });
 });
+
+describe('NewProject review fixes', () => {
+  /** P1(첫 준비)·P2(다시 준비) 두 프로젝트를 흉내 낸다. */
+  function twoProjects(o: { p1Status?: string; p2Error?: string } = {}) {
+    const polls: Record<string, number> = {};
+    let prepares = 0;
+    handler = ((prev) => (c: Call) => {
+      if (c.url === '/api/projects/prepare') return { id: ++prepares === 1 ? 'P1' : 'P2', status: 'uploaded' };
+      const m = /^\/api\/projects\/(P\d)$/.exec(c.url);
+      if (m) {
+        const id = m[1];
+        polls[id] = (polls[id] ?? 0) + 1;
+        const ready = polls[id] > 1;
+        const status = id === 'P1' && o.p1Status && !retried ? o.p1Status : ready ? 'setup' : 'transcribing';
+        return {
+          project: { id, status, error: status === 'error' ? '준비 실패: boom' : undefined, suggestError: id === 'P2' && ready ? o.p2Error : undefined, work: { title: '' }, clips: [{ libraryId: 'L1', start: 10, end: 100 }], costUsd: 0 },
+          timeline: null,
+          suggestion: ready && status === 'setup' && !(id === 'P2' && o.p2Error) ? { work: { title: 'Inception', titleSource: 'file', synopsis: '꿈속 장면' }, prompt: '', targetSec: 60, style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto' } } : null,
+        };
+      }
+      if (c.url === '/api/projects/P1/retry') {
+        retried = true;
+        polls.P1 = 0;
+        return { ok: true };
+      }
+      return prev(c);
+    })(handler);
+    let retried = false;
+  }
+
+  it('prepares again when a resumed draft changes its ranges', async () => {
+    twoProjects();
+    render(<NewProject onCreated={() => undefined} draftId="P1" />);
+    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    const clip = await screen.findByTestId('clip-0');
+    expect((within(clip).getByLabelText('끝(초)') as HTMLInputElement).value).toBe('100');
+    fireEvent.change(within(clip).getByLabelText('끝(초)'), { target: { value: '90' } });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect((within(screen.getByTestId('clip-0')).getByLabelText('끝(초)') as HTMLInputElement).value).toBe('90');
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/projects/prepare')).toHaveLength(1));
+  }, 15000);
+
+  it('clears old AI values when a new preparation brings nothing', async () => {
+    twoProjects({ p2Error: 'quota' });
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: '이전' }));
+    fireEvent.change(within(await screen.findByTestId('clip-0')).getByLabelText('끝(초)'), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await screen.findByText(/자동 입력을 하지 못했어요/, undefined, { timeout: 5000 });
+    expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('줄거리 메모') as HTMLTextAreaElement).value).toBe('');
+  }, 15000);
+
+  it('keeps polling after "다시 시도" on a failed preparation', async () => {
+    twoProjects({ p1Status: 'error' });
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ 사용' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }, { timeout: 5000 }));
+    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception'), { timeout: 6000 });
+  }, 15000);
+});

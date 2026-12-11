@@ -17,7 +17,8 @@ import { probe } from './media/probe';
 import { assemble, validateClips, type Clip } from './media/assemble';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
 import { listLocalFiles, resolveLocal } from './folders';
-import { searchShorts } from './youtube/search';
+import { NO_API_KEY, searchShorts } from './youtube/search';
+import { usableSeconds } from './ai/suggest';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
@@ -250,7 +251,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const targetSec = parseTarget(b.targetSec ?? 60);
     const style = parseStyle(b.style);
     const pre = await store.loadJson<{ duration: number }>(id, 'preprocess.json');
-    if (pre && targetSec * 0.8 > pre.duration) throw new HttpError(400, `고른 구간이 ${targetSec / 60}분짜리로 만들기엔 짧아요. 더 짧은 길이를 골라 주세요`);
+    if (pre && targetSec * 0.8 > usableSeconds(p.clips, pre.duration)) throw new HttpError(400, `고른 구간이 ${targetSec / 60}분짜리로 만들기엔 짧아요. 더 짧은 길이를 골라 주세요`);
     await store.updateProject(id, { work: { ...b.work, title: b.work.title.trim() }, prompt: (b.prompt ?? '').trim(), targetSec, style, status: 'analyzing' });
     void runPipeline(id);
     return reply.status(202).send({ ok: true });
@@ -420,7 +421,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Querystring: { q?: string } }>('/api/youtube/search', async (req) => {
     const q = (req.query.q ?? '').trim();
     if (!q) throw new HttpError(400, '검색어를 적어 주세요');
-    if (!process.env.YT_API_KEY) throw new HttpError(400, '참고 숏츠 검색에는 .env의 YT_API_KEY가 필요해요. README의 “YouTube 연결”에서 API 키 만드는 법을 확인해 주세요');
+    if (!process.env.YT_API_KEY) throw new HttpError(400, NO_API_KEY);
     try {
       return { results: await searchShorts(q.slice(0, 100), fetchImpl) };
     } catch (e) {

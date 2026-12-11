@@ -20,7 +20,7 @@ export const Projects: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen })
         {items.map((p) => (
           <tr key={p.id} onClick={() => onOpen(p.id)}>
             <td>{new Date(p.createdAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-            <td>{p.work.title}</td>
+            <td>{p.work.title || <span className="muted">(설정 중)</span>}</td>
             <td>{p.titles?.join(' ').replace(/[\[\]]/g, '') ?? '-'}</td>
             <td>{p.format ? FORMATS[p.format].label : '-'}</td>
             <td><span className={`status ${p.status}`}>{STATUS_LABEL[p.status]}</span></td>
