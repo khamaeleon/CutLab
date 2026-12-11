@@ -1,8 +1,12 @@
-import { copyFile } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Utterance } from '@cutlab/core';
+import type { SfxName, Utterance } from '@cutlab/core';
+import { loadConfig } from '../config';
+import { getSettings } from '../settings';
+import { ensureSfx, sfxDir } from '../sfx';
+import { sfxCues } from '@cutlab/templates/src/fx';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
 import { renderVideo } from '@cutlab/templates/src/node';
 import type { ShortProps } from '@cutlab/templates/src/types';
@@ -15,7 +19,27 @@ export async function shortProps(id: string): Promise<ShortProps> {
   const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
   const audioSrcs: Record<string, string> = {};
   for (const s of t.segments) if (s.type !== 'dialogue' && s.audio) audioSrcs[s.id] = s.audio.file;
+  const dir = store.projectDir(id);
+  // 렌더러는 프로젝트 폴더만 볼 수 있으므로 쓰는 효과음·채널 아이콘을 복사해 둔다.
+  const sfxSrcs: Partial<Record<SfxName, string>> = {};
+  const used = [...new Set(sfxCues(t).map((c) => c.name))];
+  if (used.length) {
+    await ensureSfx();
+    await mkdir(join(dir, 'sfx'), { recursive: true });
+    for (const n of used) {
+      await copyFile(join(sfxDir(), `${n}.wav`), join(dir, 'sfx', `${n}.wav`));
+      sfxSrcs[n] = `sfx/${n}.wav`;
+    }
+  }
+  const settings = await getSettings();
+  let icon: string | undefined;
+  if (settings.channelIcon && existsSync(join(loadConfig().home, settings.channelIcon))) {
+    icon = `channel-icon${settings.channelIcon.slice(settings.channelIcon.lastIndexOf('.'))}`;
+    await copyFile(join(loadConfig().home, settings.channelIcon), join(dir, icon));
+  }
   return {
+    sfxSrcs,
+    channel: { name: settings.channelName, ...(icon && { icon }) },
     timeline: t,
     videoSrc: 'proxy.mp4',
     audioSrcs,

@@ -2,7 +2,8 @@ import React from 'react';
 import { Composition, registerRoot } from 'remotion';
 import { totalDuration } from '@cutlab/core';
 import { Short } from './Short';
-import { FPS, HEIGHT, WIDTH, type ShortProps } from './types';
+import { Thumbnail } from './Thumbnail';
+import { FPS, HEIGHT, WIDTH, type ShortProps, type ThumbProps } from './types';
 
 export const durationInFrames = (p: ShortProps) => Math.max(1, Math.ceil(totalDuration(p.timeline) * FPS));
 
@@ -22,7 +23,19 @@ const defaultProps: ShortProps = {
   subtitles: [{ start: 0, end: 5, text: '미리보기용 내레이션' }],
 };
 
+const thumbDefaults: ThumbProps = { image: 'thumb-frame.jpg', text: ['썸네일 첫 줄', '[강조] 둘째 줄'], format: 'story-recap' };
+
 const RemotionRoot: React.FC = () => (
+  <>
+  <Composition
+    id="Thumbnail"
+    component={Thumbnail as unknown as React.FC<Record<string, unknown>>}
+    width={WIDTH}
+    height={HEIGHT}
+    fps={FPS}
+    durationInFrames={1}
+    defaultProps={thumbDefaults as unknown as Record<string, unknown>}
+  />
   <Composition
     id="Short"
     component={Short as unknown as React.FC<Record<string, unknown>>}
@@ -33,6 +46,7 @@ const RemotionRoot: React.FC = () => (
     defaultProps={defaultProps as unknown as Record<string, unknown>}
     calculateMetadata={({ props }) => ({ durationInFrames: durationInFrames(props as unknown as ShortProps) })}
   />
+  </>
 );
 
 registerRoot(RemotionRoot);

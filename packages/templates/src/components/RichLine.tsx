@@ -23,7 +23,7 @@ export const RichText: React.FC<Props> = ({ text, accent, color = '#fff', base, 
   for (const p of parseRich(text)) for (const _ of p.text) flags.push(p.hl);
   let idx = 0;
   return (
-    <div style={{ textAlign: 'center', fontFamily: font, fontWeight: font === 'Pretendard' ? 800 : 400, fontSize: fit.fontSize, lineHeight: 1.22 }}>
+    <div style={{ textAlign: 'center', fontFamily: `"${font}", "Noto Sans JP", "Noto Sans SC", "Hiragino Sans", "PingFang SC", sans-serif`, fontWeight: font === 'Pretendard' ? 800 : 400, fontSize: fit.fontSize, lineHeight: 1.22 }}>
       {fit.lines.map((line, li) => {
         // fitLines가 단어 사이 공백 하나만 남기므로 원문에서 공백 개수 차이를 건너뛴다.
         while (idx < plain.length && plain[idx] === ' ' && line[0] !== ' ') idx++;

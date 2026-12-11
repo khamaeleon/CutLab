@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Timeline } from '@cutlab/core';
-import { renderStillFrame } from '../src/node';
+import { renderStillFrame, renderThumbnail } from '../src/node';
 import { makeLetterboxClip } from './fixtures';
 
 const timeline = (format: Timeline['format']): Timeline => ({
@@ -44,4 +44,26 @@ describe('renderStillFrame', () => {
       expect(dims).toBe('1080,1920');
     }, 240000);
   }
+
+  it('renders the comment card, effects and an emphasized subtitle without errors', async () => {
+    const out = join(publicDir, 'extras.png');
+    const t = { ...timeline('story-recap'), commentCard: { text: '여러분이라면 어떻게 했을까요?', at: 0, dur: 3 } };
+    (t.segments[0] as any).fx = [{ type: 'flash', at: 0.4 }];
+    await renderStillFrame({
+      props: { timeline: t, videoSrc: 'proxy.mp4', audioSrcs: {}, subtitles: [{ start: 0, end: 4, text: '결국 [배신]했죠' }], channel: { name: '명장면 해부' } },
+      frame: 30,
+      output: out,
+      publicDir,
+    });
+    expect(existsSync(out)).toBe(true);
+  }, 240000);
+
+  it('renders a 1080x1920 thumbnail from a frame image', async () => {
+    const img = join(publicDir, 'thumb-frame.jpg');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', '2', '-i', join(publicDir, 'proxy.mp4'), '-frames:v', '1', img]);
+    const out = join(publicDir, 'thumb.png');
+    await renderThumbnail({ props: { image: 'thumb-frame.jpg', text: ['몇 번을 살려줬는데', '결국 [배신]'], format: 'story-recap', channelName: '명장면 해부' }, output: out, publicDir });
+    const dims = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', out]).toString().trim();
+    expect(dims).toBe('1080,1920');
+  }, 240000);
 });

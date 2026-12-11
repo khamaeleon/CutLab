@@ -1,4 +1,4 @@
-import type { Timeline } from '@cutlab/core';
+import type { FormatId, SfxName, Timeline } from '@cutlab/core';
 import type { Cue } from './fit';
 
 export type ShortProps = {
@@ -10,7 +10,13 @@ export type ShortProps = {
   subtitles: Cue[];
   /** 명작 메시지 배경 이미지(선택) */
   frameImage?: string;
+  /** 효과음 이름 → 파일(프로젝트 폴더 기준) */
+  sfxSrcs?: Partial<Record<SfxName, string>>;
+  /** 댓글 카드에 쓰는 채널 정보 */
+  channel?: { name: string; icon?: string };
 };
+
+export type ThumbProps = { image: string; text: [string, string]; format: FormatId; channelName?: string };
 
 export const FPS = 30;
 export const WIDTH = 1080;

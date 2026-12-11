@@ -4,6 +4,8 @@ import 'pretendard/dist/web/static/pretendard.css';
 import '@fontsource/black-han-sans';
 import { MessageLayout } from './layouts/MessageLayout';
 import { RecapLayout } from './layouts/RecapLayout';
+import { CommentCard } from './components/CommentCard';
+import { Sfx } from './components/Sfx';
 import type { ShortProps } from './types';
 
 export const Short: React.FC<ShortProps> = (props) => {
@@ -16,5 +18,11 @@ export const Short: React.FC<ShortProps> = (props) => {
       .catch(() => undefined)
       .finally(() => continueRender(handle));
   }, [handle]);
-  return props.timeline.format === 'story-recap' ? <RecapLayout {...props} /> : <MessageLayout {...props} />;
+  return (
+    <>
+      {props.timeline.format === 'story-recap' ? <RecapLayout {...props} /> : <MessageLayout {...props} />}
+      <CommentCard card={props.timeline.commentCard} channel={props.channel} y={props.timeline.format === 'story-recap' ? 400 : 560} />
+      <Sfx t={props.timeline} srcs={props.sfxSrcs} />
+    </>
+  );
 };
