@@ -213,6 +213,14 @@ describe('style and voices', () => {
     expect((await store.getProject(id)).style?.voice).toBeUndefined();
   });
 
+  it('keeps per-project extras and rejects bad ones', async () => {
+    const ok = await app().inject({ method: 'PUT', url: `/api/projects/${id}/style`, payload: { extras: { commentCard: false, sfx: true, fx: true } } });
+    expect(ok.statusCode).toBe(200);
+    expect((await store.getProject(id)).style?.extras).toEqual({ commentCard: false, sfx: true, fx: true });
+    const bad = await app().inject({ method: 'PUT', url: `/api/projects/${id}/style`, payload: { extras: { commentCard: 'no' } } });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('lists voices and emotions', async () => {
     const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
     expect(res.voices).toHaveLength(13);

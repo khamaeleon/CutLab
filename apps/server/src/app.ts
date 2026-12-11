@@ -21,6 +21,7 @@ import * as store from './store';
 import * as library from './library';
 import { getSettings, saveSettings } from './settings';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
+import { runQa, type QaDeps, type QaReport } from './qa';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
@@ -40,6 +41,8 @@ export type AppDeps = {
   translate?: (q: string) => Promise<string>;
   /** 썸네일 렌더·AI 이미지(테스트에서 대체) */
   thumbnail?: ThumbDeps;
+  /** 자동 검수 AI(테스트에서 대체) */
+  qa?: QaDeps;
 };
 
 const MIME: Record<string, string> = {
@@ -104,7 +107,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   async function detail(id: string) {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
-    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null };
+    const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
+    if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, qa };
     const { timeline, overflow } = fitToNarration(saved);
     const recentFormats = await store.recentFormats(2, id);
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
@@ -121,6 +125,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       subtitles,
       stats: { total, narration: narrationSeconds(timeline), coverage: total ? narrationSeconds(timeline) / total : 0 },
       metadata: await store.loadJson(id, 'metadata.json'),
+      qa,
     };
   }
 
@@ -130,7 +135,10 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (!['auto', 0.6, 0.7, 0.8, 0.9].includes(s.narrationShare as never)) throw new HttpError(400, '나레이션 비중은 자동·60~90% 중에서 골라 주세요');
     if (!(s.emotion in EMOTIONS)) throw new HttpError(400, '알 수 없는 감정이에요');
     if (s.voice !== undefined && !isVoice(s.voice)) throw new HttpError(400, '알 수 없는 성우예요');
-    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }) };
+    const ex = s.extras as Record<string, unknown> | undefined | null;
+    if (ex != null && !(['commentCard', 'sfx', 'fx'] as const).every((k) => typeof ex[k] === 'boolean')) throw new HttpError(400, '부가 요소 설정이 잘못됐어요');
+    const extras = ex ? { commentCard: ex.commentCard as boolean, sfx: ex.sfx as boolean, fx: ex.fx as boolean } : undefined;
+    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }), ...(extras && { extras }) };
   };
 
   const parseTarget = (v: unknown): TargetSec => {
@@ -279,7 +287,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const d = await detail(id);
     if (!d.timeline || !d.canRender) return reply.status(409).send({ message: '확정 전이거나 해결되지 않은 차단 항목이 있어요', issues: d.issues });
     await store.saveTimeline(id, d.timeline);
-    void render(id).catch(() => undefined);
+    // 렌더링이 끝나면 자동 검수(실패해도 영상에는 영향 없음)
+    void render(id).then(() => runQa(id, deps.qa)).catch(() => undefined);
     return reply.status(202).send({ ok: true });
   });
 
@@ -299,6 +308,13 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     }
     if (b.frameTime !== undefined && !Number.isFinite(b.frameTime)) throw new HttpError(400, '장면 시각이 잘못됐어요');
     return makeThumbnail(id, { frameTime: b.frameTime, text: text as [string, string] | undefined, ai: b.ai === true }, deps.thumbnail);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/qa', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    if (!existsSync(join(store.projectDir(id), 'output.mp4')) || !(await store.loadTimeline(id))) throw new HttpError(409, '영상을 만든 뒤에 검수할 수 있어요');
+    return runQa(id, deps.qa);
   });
 
   // ── 채널 설정 ──
