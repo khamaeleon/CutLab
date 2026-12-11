@@ -6,3 +6,4 @@ dist/
 out/
 .superpowers/
 .DS_Store
+.hallmark/

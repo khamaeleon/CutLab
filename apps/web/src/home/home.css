@@ -1,0 +1,149 @@
+/* Hallmark · shape: Workbench (kept content, new composition) · genre: modern-minimal · theme: brand · redesign: full · job: try
+ * paper: oklch(96.3% 0.004 122) · accent: oklch(51.5% 0.187 8) · display: Black Han Sans · body: Pretendard · hero: Banner · nav: kept (app chrome) · footer: mast · signature: the 60% narration timeline band, the rule that makes a short monetizable, shown as the product's own segment types
+ * axes: paper/heavy-display/magenta · posture: Restrained · contrast: pass · fold: pass · v2.0.0
+ * hero-review: fix · 5 findings · 5 resolved
+ * finish-review: subagent · 7 findings · 6 resolved 1 answered (the switcher keeps four steps behind tabs; the lead and the visible step now name voice, subtitles, length and the vertical output) · gap: none */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: P, a tool home has little to argue; the argument is the 60% rule, so it sits in the hero as the band instead of a feature list */
+/* Hallmark · dropped #/p/20261211-2113-clip-52c7 · a sample project from the before capture's seed data, not a route; recent links are built from the user's own projects */
+/* Hallmark · reworded "영화 한 장면을 해설이 있는 1분 숏츠로" to "영화 한 장면을 해설이 있는 숏츠로" · the product now makes 1, 2 and 3 minute shorts, so 1분 was no longer true */
+/* Hallmark · reworded "만드는 순서" to "장면 하나가 해설 숏츠가 되기까지" · craft § 6 names a category-label head; the steps are now the real wizard steps and the finished short */
+/* Hallmark · dropped "쓸 구간 정하기", "길이와 해설 고르기", "확인하고 렌더링" · the four old steps described a flow the app replaced with a five-step wizard; the new tabs name its real steps */
+/* Hallmark · dropped 1920, "1080 × 1920 · 명작 메시지 포맷" · 63 names the dotted meta caption under the drawn phone, which 47c also names */
+/* Hallmark · dismissed 77 · the page has five sections (hero, steps, rules, recent, footer) inside the .hm wrapper; the counter reads the wrapper as one */
+/* Hallmark · waive 79 · hero: Banner, the next section's head shows at y 740 inside the first screen · a tool home where the five steps should peek above the fold, not a full-screen poster */
+/* Hallmark · waive 42 · nav: kept, the app's one shared bar on every route · this redesign covers only the home page, so the bar stays as the app has it */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* ── 히어로: Banner. 머리글과 한 문장, 동작, 그리고 서명인 타임라인 띠 ── */
+.hm-hero { padding-block: var(--space-3xl); }
+.hm-hero h1 { max-width: 14ch; }
+.hm-hero-row { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap-columns); align-items: end; }
+.hm-hero-side { display: grid; gap: var(--space-lg); padding-bottom: var(--space-xs); }
+.hm-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+.hm-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding-inline: var(--space-lg);
+  border: 1px solid var(--color-rule); border-radius: var(--radius-pill); background: var(--color-paper-3); color: var(--color-ink);
+  font-family: var(--font-body); font-weight: 700; font-size: var(--text-md); text-decoration: none; white-space: nowrap;
+  transition: transform 160ms var(--ease-out), background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
+}
+.hm-btn.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.hm-btn:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .hm-btn:hover { border-color: var(--color-ink); }
+  .hm-btn.primary:hover { background: var(--color-accent-deep); border-color: var(--color-accent-deep); }
+}
+
+.hm-band { margin: var(--space-2xl) 0 0; }
+.hm-tl { position: relative; padding-top: var(--space-xl); }
+/* 60% 기준선: 띠와 진행 막대를 함께 가로지른다 */
+.hm-threshold { position: absolute; left: 60%; top: 0; bottom: calc(-1 * var(--space-xs)); width: 2px; margin-left: -1px; background: var(--color-ink); z-index: var(--z-raised); pointer-events: none; }
+.hm-threshold span { position: absolute; top: 0; left: var(--space-xs); font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
+.hm-track { position: relative; display: flex; gap: var(--space-2xs); padding: var(--space-xs); border-radius: var(--radius-card); background: var(--color-track); overflow: hidden; }
+.hm-seg { min-width: 0; height: 80px; border-radius: var(--radius-inner); display: flex; align-items: flex-end; padding: var(--space-xs) var(--space-sm); }
+.hm-seg span { font-size: var(--text-sm); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-seg.narrate { background: var(--color-narrate); color: var(--color-on-dark); }
+.hm-seg.dialogue { background: var(--color-dialogue); color: var(--color-on-light); }
+.hm-seg.freeze { background: var(--color-freeze); color: var(--color-on-dark); }
+/* 재생헤드: 처음 한 번만 끝까지 지나간다(transform만) */
+.hm-playhead { position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: hm-sweep 2.4s var(--ease-in-out) 0.4s both; }
+.hm-playhead::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--color-accent); }
+@keyframes hm-sweep { 0% { transform: translateX(0); opacity: 1; } 88% { transform: translateX(calc(100% - 2px)); opacity: 1; } 100% { transform: translateX(calc(100% - 2px)); opacity: 0; } }
+.hm-meter { position: relative; height: 8px; margin-top: var(--space-xs); border-radius: var(--radius-pill); background: var(--color-rule); }
+.hm-meter-fill { position: absolute; inset: 0; border-radius: var(--radius-pill); background: var(--color-narrate); transform-origin: 0 50%; }
+.hm-band figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-md) var(--space-xl); margin-top: var(--space-lg); }
+.hm-band figcaption p { max-width: 62ch; color: var(--color-ink-2); }
+.hm-band figcaption strong { color: var(--color-ink); }
+.hm-legend { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-ink-2); }
+.hm-legend li { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.hm-legend li::before { content: ''; width: 12px; height: 12px; border-radius: var(--space-3xs); flex: none; }
+.hm-legend .narrate::before { background: var(--color-narrate); }
+.hm-legend .dialogue::before { background: var(--color-dialogue); }
+.hm-legend .freeze::before { background: var(--color-freeze); }
+
+/* 첫 화면 한 번의 정착(보이는 상태에서 시작하는 CSS 애니메이션) */
+.hm-rise { animation: hm-rise 560ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes hm-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ── 만드는 순서: Switcher ── */
+.hm-steps { padding-block: var(--space-xl) var(--section-gap); }
+.hm-steps-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-xl); }
+.hm-tabs { display: inline-flex; flex-wrap: wrap; gap: var(--space-2xs); padding: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-2); }
+.hm-tab {
+  display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; padding-inline: var(--space-md); border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--color-muted); font-family: var(--font-body); font-size: var(--text-sm); font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: color var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out), transform 160ms var(--ease-out);
+}
+.hm-tab .num { color: var(--color-muted); font-weight: 400; }
+.hm-tab[aria-selected='true'] { background: var(--color-paper-3); color: var(--color-ink); box-shadow: var(--shadow-card); }
+.hm-tab[aria-selected='true'] .num { color: var(--color-accent); }
+.hm-tab:active { transform: scale(0.97); }
+.hm-tab:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) { .hm-tab:hover { color: var(--color-ink); } }
+.hm-step { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--space-2xl); align-items: center; }
+.hm-frame { margin: 0; height: clamp(320px, 38vw, 560px); border-radius: var(--radius-card); background: var(--color-frame); padding: var(--space-sm); overflow: hidden; }
+/* 칸 높이는 탭마다 같게(전환해도 페이지가 들썩이지 않게), 캡처는 폭을 채우고 위쪽 기준으로 자른다 */
+.hm-frame img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: var(--radius-inner); box-shadow: var(--shadow-card); animation: hm-swap 220ms var(--ease-out); }
+/* 세로 화면(완성 숏츠)은 칸 폭을 그 비율로 줄여 빈 바탕이 생기지 않게 */
+.hm-frame.tall { justify-self: center; aspect-ratio: 9 / 16; padding: 0; background: var(--color-track); }
+.hm-frame.tall img { object-fit: contain; border-radius: var(--radius-card); }
+@keyframes hm-swap { from { opacity: 0; transform: translateY(4px); } }
+.hm-step-text { display: grid; gap: var(--space-md); justify-items: start; }
+.hm-step-text p { color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.5; }
+.hm-link { font-weight: 700; color: var(--color-accent); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--color-accent) 40%, transparent); }
+@media (hover: hover) and (pointer: fine) { .hm-link:hover { text-decoration-color: var(--color-accent); } }
+
+/* ── 규칙: 종이색을 바꾼 띠 위의 Rows ── */
+.hm-rules { padding-block: var(--section-gap-s); background: var(--color-paper-2); }
+.hm-rules-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--gap-columns); align-items: start; }
+.hm-rules dl { margin: 0; }
+.hm-rule { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap-columns); padding-block: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
+.hm-rule:last-child { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.hm-rule dt { font-size: var(--text-title); font-weight: 700; line-height: 1.3; }
+.hm-rule dd { margin: 0; color: var(--color-ink-2); }
+
+/* ── 최근 만든 숏츠: Index ── */
+.hm-recent { padding-block: var(--section-gap) var(--section-gap-s); }
+.hm-recent-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-xl); }
+.hm-muted { color: var(--color-muted); }
+.hm-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); padding-block: var(--space-xl); border-top: var(--rule-hair) solid var(--color-rule); }
+.hm-index { list-style: none; margin: 0; padding: 0; border-top: var(--rule-hair) solid var(--color-rule); }
+.hm-index li { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.hm-index a { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap-columns); align-items: baseline; padding-block: var(--space-md); text-decoration: none; transition: background-color var(--dur-short) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .hm-index a:hover { background: var(--color-paper-2); } }
+.hm-index strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-lg); }
+.hm-index .lead-row strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); }
+.hm-index strong.untitled, .hm-index .lead-row strong.untitled { font-family: var(--font-body); font-weight: 700; font-size: var(--text-lg); color: var(--color-ink-2); }
+.hm-index .lead-row a { padding-block: var(--space-lg); }
+.hm-work, .hm-date { color: var(--color-muted); font-size: var(--text-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-date { text-align: right; }
+.hm-status { font-size: var(--text-sm); font-weight: 700; }
+.hm-status.s-done { color: var(--color-success); }
+.hm-status.s-error { color: var(--color-error); }
+
+/* ── 바닥글: mast ── */
+.hm-foot { padding-block: var(--space-3xl) var(--space-2xl); border-top: var(--rule-hair) solid var(--color-rule); }
+.hm-foot-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-lg) var(--gap-columns); align-items: end; }
+.hm-mark { font-family: var(--font-display); font-size: var(--text-display-s); line-height: 1; letter-spacing: var(--tracking-display); }
+.hm-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
+.hm-foot nav a { color: var(--color-ink-2); text-decoration: none; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .hm-foot nav a:hover { color: var(--color-ink); text-decoration: underline; } }
+.hm-colophon { grid-column: 1 / -1; color: var(--color-muted); font-size: var(--text-sm); }
+
+/* ── 좁은 화면 ── */
+@media (max-width: 60rem) {
+  .hm-hero-row, .hm-step, .hm-rules-grid, .hm-rule { grid-template-columns: minmax(0, 1fr); }
+  .hm-step { gap: var(--space-lg); }
+  .hm-frame { padding: var(--space-md); }
+  .hm-seg { height: 56px; }
+  .hm-seg span { display: none; }
+  .hm-band figcaption { flex-direction: column; }
+  .hm-index a { grid-template-columns: minmax(0, 1fr) auto; }
+  .hm-work { grid-column: 1; }
+  .hm-date { display: none; }
+}
+@media (max-width: 40rem) {
+  .hm-tabs { border-radius: var(--radius-card); }
+  .hm-foot-grid { grid-template-columns: minmax(0, 1fr); }
+}
