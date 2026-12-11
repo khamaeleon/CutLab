@@ -161,7 +161,11 @@ export const sfxUrl = (name: string) => `/api/sfx/${name}.wav`;
 export const fileUrl = (id: string, path: string) => `/api/projects/${id}/files/${path}`;
 
 export const libraryFileUrl = (id: string, path: string) => `/api/library/${id}/files/${path}`;
+export const filmstripUrl = (id: string) => `/api/library/${id}/filmstrip`;
 export const voiceSampleUrl = (voice: string, emotion: string) => `/api/voices/${voice}/sample?emotion=${emotion}`;
+/** 0:00 형식(구간 표시용) */
+export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
 export const mmss = (sec: number) => {
   const m = Math.floor(sec / 60);
   const s = Math.round(sec % 60);

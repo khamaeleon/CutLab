@@ -5,6 +5,7 @@ import { ClipList } from '../new/ClipList';
 import { ReferencePicker } from '../new/ReferencePicker';
 import { SourcePicker } from '../new/SourcePicker';
 import { StylePanel } from '../new/StylePanel';
+import { WizardPreview } from '../new/WizardPreview';
 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const characters = (s: string) =>
@@ -263,6 +264,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   };
 
   return (
+    <div className="wizard-layout">
     <form className="new-project wizard" onSubmit={(e) => e.preventDefault()}>
       <ol className="stepper" aria-label="만들기 단계">
         {STEPS.map((s, i) => (
@@ -437,5 +439,18 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
         )}
       </div>
     </form>
+    <WizardPreview
+      step={step}
+      clips={clips}
+      items={items}
+      reference={reference}
+      work={f}
+      target={target}
+      style={style}
+      options={options}
+      costKrw={cost.krw}
+      status={project?.status}
+    />
+    </div>
   );
 };
