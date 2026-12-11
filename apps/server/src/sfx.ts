@@ -9,7 +9,7 @@ export const sfxDir = () => join(loadConfig().home, 'sfx');
 
 /** ffmpeg로 직접 합성하는 효과음(외부 음원 없음 → 저작권 문제 없음). [입력 소스, 후처리 필터] */
 const RECIPES: Record<SfxName, [string, string]> = {
-  whoosh: ['anoisesrc=d=0.55:c=pink:a=0.7', 'bandpass=f=1100:w=1.2,afade=t=in:d=0.25,afade=t=out:st=0.25:d=0.3'],
+  whoosh: ['anoisesrc=d=0.55:c=pink:a=0.7', 'bandpass=f=1100:w=1.2,volume=14dB,afade=t=in:d=0.25,afade=t=out:st=0.25:d=0.3'],
   swish: ['anoisesrc=d=0.3:c=white:a=0.5', 'highpass=f=2500,afade=t=in:d=0.08,afade=t=out:st=0.1:d=0.2'],
   pop: ["aevalsrc='0.8*sin(2*PI*(700-2400*t)*t)*exp(-28*t)':d=0.18", 'anull'],
   ding: ["aevalsrc='0.55*sin(2*PI*1320*t)*exp(-4*t)+0.25*sin(2*PI*2640*t)*exp(-6*t)':d=1.2", 'anull'],
