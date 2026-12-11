@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import type { FormatId, Layout } from '@cutlab/core';
+import { LayoutMock } from './LayoutMock';
 import { EMOTIONS, PERSPECTIVES, targetLabel, type Style } from '@cutlab/core';
 import { clock, filmstripUrl, mmss, type Clip, type LibraryItem, type Reference, type VoiceOptions } from '../api';
 
@@ -31,7 +33,9 @@ export const WizardPreview: React.FC<{
   options: VoiceOptions | null;
   costKrw: number;
   status?: string;
-}> = ({ step, clips, items, reference, work, target, style, options, costKrw, status }) => {
+  onLayout: (l: Layout | undefined) => void;
+}> = ({ step, clips, items, reference, work, target, style, options, costKrw, status, onLayout }) => {
+  const [fmt, setFmt] = useState<FormatId>('story-recap');
   const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
   const first = clips[0];
   const firstItem = first && items.find((i) => i.id === first.libraryId);
@@ -40,10 +44,23 @@ export const WizardPreview: React.FC<{
   const on = (s: number) => (step === s ? 'pv-sec on' : 'pv-sec');
   return (
     <aside className="wizard-preview" aria-label="선택 미리보기">
-      <div className="pv-phone">
-        {first ? <Frame item={firstItem} at={first.start} className="pv-cover" /> : <div className="pv-frame empty pv-cover" />}
-        <div className="pv-title">{work.title || '작품명'}</div>
-        <div className="pv-len">{targetLabel(target)}</div>
+      <div className="pv-layout">
+        <div className="pv-fmt" role="group" aria-label="미리보기 형식">
+          <button type="button" className={fmt === 'story-recap' ? 'on' : ''} onClick={() => setFmt('story-recap')}>스토리형</button>
+          <button type="button" className={fmt === 'movie-message' ? 'on' : ''} onClick={() => setFmt('movie-message')}>명작 메시지형</button>
+        </div>
+        <LayoutMock
+          format={fmt}
+          layout={style.layout}
+          onChange={onLayout}
+          title={[work.title || '제목 첫 줄', '[강조] 둘째 줄']}
+          bottom={work.title}
+          cover={first ? <Frame item={firstItem} at={first.start} className="lm-cover" /> : <div className="pv-frame empty lm-cover" />}
+        />
+        <div className="pv-layout-foot">
+          <span className="muted small">글자를 끌어 위치 조정 · {targetLabel(target)}</span>
+          <button type="button" className="link small" aria-label="글자 위치 기본으로" onClick={() => onLayout(undefined)} disabled={!style.layout}>기본 위치</button>
+        </div>
       </div>
 
       <section className={on(1) + ' ' + (step === 2 ? 'on' : '')}>

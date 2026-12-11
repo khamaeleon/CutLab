@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Img } from 'remotion';
-import { FORMATS } from '@cutlab/core';
+import { FORMATS, layoutY } from '@cutlab/core';
 import { RichText } from '../components/RichLine';
 import { Subtitle } from '../components/Subtitle';
 import { VideoBox, resolveSrc } from '../components/VideoBox';
@@ -28,10 +28,11 @@ const DefaultFrame: React.FC = () => (
 /** 명작 메시지: 극장풍 배경, 상단 2줄 제목(노랑 강조), 정사각 영상, 워터마크, 노란 자막. */
 export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audioSrcs, subtitles, frameImage }) => {
   const accent = FORMATS['movie-message'].accent;
+  const y = layoutY('movie-message', t.layout);
   return (
     <AbsoluteFill style={{ background: '#000' }}>
       {frameImage ? <Img src={resolveSrc(frameImage)} style={{ width: 1080, height: 1920 }} /> : <DefaultFrame />}
-      <div style={{ position: 'absolute', top: 200, left: 40, right: 40 }}>
+      <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
         {t.title.map((line, i) => (
           <RichText
             key={i}
@@ -55,7 +56,7 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
           CutLab
         </div>
       </VideoBox>
-      <Subtitle cues={subtitles} y={1420} base={60} />
+      <Subtitle cues={subtitles} y={y.subtitleY} base={60} />
     </AbsoluteFill>
   );
 };

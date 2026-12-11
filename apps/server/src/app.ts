@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
@@ -166,7 +166,10 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const ex = s.extras as Record<string, unknown> | undefined | null;
     if (ex != null && !(['commentCard', 'sfx', 'fx'] as const).every((k) => typeof ex[k] === 'boolean')) throw new HttpError(400, '부가 요소 설정이 잘못됐어요');
     const extras = ex ? { commentCard: ex.commentCard as boolean, sfx: ex.sfx as boolean, fx: ex.fx as boolean } : undefined;
-    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }), ...(extras && { extras }) };
+    const lay = LayoutSchema.safeParse(s.layout ?? undefined);
+    if (s.layout != null && (!lay.success || typeof s.layout !== 'object')) throw new HttpError(400, '글자 위치 설정이 잘못됐어요');
+    const layout = lay.success && lay.data && Object.keys(lay.data).length ? lay.data : undefined;
+    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }), ...(extras && { extras }), ...(layout && { layout }) };
   };
 
   const parseTarget = (v: unknown): TargetSec => {

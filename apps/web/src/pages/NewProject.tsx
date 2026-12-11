@@ -450,6 +450,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       options={options}
       costKrw={cost.krw}
       status={project?.status}
+      onLayout={(layout) => setStyle((s) => ({ ...s, layout }))}
     />
     </div>
   );

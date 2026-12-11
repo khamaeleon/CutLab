@@ -14,6 +14,7 @@ import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
 import { ExtrasPanel } from '../editor/ExtrasPanel';
+import { LayoutMock } from '../new/LayoutMock';
 import { QaPanel } from '../editor/QaPanel';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
@@ -264,6 +265,18 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
           onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))}
           outputStart={(i) => starts[i] ?? 0}
         />
+
+        <section className="card">
+          <h3>글자 위치</h3>
+          <div className="layout-edit">
+            <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={200} />
+            <div className="small muted">
+              <p>상단 제목·자막·하단 제목을 위아래로 끌어 옮겨요. 선택한 뒤 ↑↓로 10px, Shift+↑↓로 50px씩 움직여요.</p>
+              <p>왼쪽 미리보기 영상에 바로 반영돼요.</p>
+              <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본 위치로</button>
+            </div>
+          </div>
+        </section>
 
         <ExtrasPanel t={draft} onChange={edit} disabled={busy} />
 

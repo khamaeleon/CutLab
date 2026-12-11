@@ -206,6 +206,34 @@ describe('NewProject', () => {
     expect(calls.some((c) => c.url.endsWith('/start'))).toBe(false);
   });
 
+  it('sends the text positions chosen in the preview', async () => {
+    const created: string[] = [];
+    withPrepare();
+    render(<NewProject onCreated={(id) => created.push(id)} />);
+    const title = await screen.findByRole('slider', { name: '상단 제목 위치' });
+    const before = Number(title.getAttribute('aria-valuenow'));
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(title, { key: 'ArrowDown' });
+    expect(Number(title.getAttribute('aria-valuenow'))).toBe(before + 30);
+    fireEvent.keyDown(screen.getByRole('slider', { name: '자막 위치' }), { key: 'ArrowUp', shiftKey: true });
+    await toStep2();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Chaplin Fest'), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
+    await waitFor(() => expect(created).toEqual(['P1']));
+    expect(calls.find((c) => c.url === '/api/projects/P1/start')?.body.style.layout).toEqual({ titleDy: 30, subtitleDy: -50 });
+  }, 15000);
+
+  it('resets text positions to the default', async () => {
+    render(<NewProject onCreated={() => undefined} />);
+    const title = await screen.findByRole('slider', { name: '상단 제목 위치' });
+    const before = title.getAttribute('aria-valuenow');
+    fireEvent.keyDown(title, { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('button', { name: '글자 위치 기본으로' }));
+    expect(title.getAttribute('aria-valuenow')).toBe(before);
+  });
+
   it('imports a video from my folder', async () => {
     handler = ((prev) => (c: Call) => {
       if (c.url === '/api/folders/files') return { files: [{ name: '녹화.mp4', path: '/Users/me/Movies/녹화.mp4', folder: '/Users/me/Movies', size: 1000, mtime: '', imported: false }], missing: [] };

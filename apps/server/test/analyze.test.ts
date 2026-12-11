@@ -99,6 +99,12 @@ describe('analyze', () => {
     expect(JSON.stringify(client.calls[0].input)).toContain('명장면 해부');
   });
 
+  it('carries the chosen text positions into the script', async () => {
+    await store.updateProject(id, { style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto', layout: { titleDy: 80 } } });
+    const t = await analyze(id, { client: fakeClient([JSON.stringify(good)]) });
+    expect(t.layout).toEqual({ titleDy: 80 });
+  });
+
   it('adds the chosen perspective and narration share to the prompt', async () => {
     await store.updateProject(id, { style: { perspective: 'critique', narrationShare: 0.8, emotion: 'auto' } });
     const client = fakeClient([JSON.stringify(good)]);

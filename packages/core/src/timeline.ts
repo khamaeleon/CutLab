@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LayoutSchema } from './layout';
 import { FX_TYPES, LANG_IDS, SFX_NAMES } from './extras';
 
 export type FormatId = 'story-recap' | 'movie-message';
@@ -98,6 +99,8 @@ export const TimelineSchema = z.object({
   commentCard: z.object({ text: z.string().min(1), at: num.nonnegative(), dur: num.positive() }).optional(),
   thumbnail: z.object({ frameTime: num.nonnegative(), text: z.tuple([z.string(), z.string()]) }).optional(),
   language: z.enum(LANG_IDS).optional(),
+  /** 제목·자막·하단 제목 위치 조정 */
+  layout: LayoutSchema.optional(),
   confirmed: z.boolean(),
   overrides: z.array(z.enum(GUARDRAIL_RULES)),
 });
