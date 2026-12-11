@@ -31,7 +31,14 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
   const y = layoutY('movie-message', t.layout);
   return (
     <AbsoluteFill style={{ background: '#000' }}>
-      {frameImage ? <Img src={resolveSrc(frameImage)} style={{ width: 1080, height: 1920 }} /> : <DefaultFrame />}
+      {/* 사용자가 배경색을 고르면 그 색, 아니면 프레임 이미지 또는 기본 극장풍 */}
+      {t.layout?.background ? (
+        <AbsoluteFill style={{ background: t.layout.background }} />
+      ) : frameImage ? (
+        <Img src={resolveSrc(frameImage)} style={{ width: 1080, height: 1920 }} />
+      ) : (
+        <DefaultFrame />
+      )}
       <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
         {t.title.map((line, i) => (
           <RichText
@@ -46,7 +53,7 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
           />
         ))}
       </div>
-      <VideoBox t={t} x={0} y={520} W={1080} H={1080} videoSrc={videoSrc} audioSrcs={audioSrcs}>
+      <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs}>
         <div
           style={{
             position: 'absolute', top: 24, right: 28, fontFamily: 'Black Han Sans', fontSize: 40,

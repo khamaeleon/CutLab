@@ -58,6 +58,16 @@ describe('renderStillFrame', () => {
     expect(existsSync(out)).toBe(true);
   }, 240000);
 
+  it('paints the chosen background colour and moves the video', async () => {
+    const out = join(publicDir, 'layout.png');
+    const t = { ...timeline('story-recap'), layout: { background: '#ffffff', videoDy: 300 } };
+    await renderStillFrame({ props: { timeline: t, videoSrc: 'proxy.mp4', audioSrcs: {}, subtitles: [] }, frame: 30, output: out, publicDir });
+    // 맨 위 왼쪽 구석(영상·글자 없는 곳)은 흰색, 원래 영상 시작 위치(y=400)는 이제 배경
+    const px = (y: number) => execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-vf', `crop=1:1:5:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).toJSON().data;
+    expect(px(5)).toEqual([255, 255, 255]);
+    expect(px(400)).toEqual([255, 255, 255]);
+  }, 240000);
+
   it('renders a 1080x1920 thumbnail from a frame image', async () => {
     const img = join(publicDir, 'thumb-frame.jpg');
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', '2', '-i', join(publicDir, 'proxy.mp4'), '-frames:v', '1', img]);
