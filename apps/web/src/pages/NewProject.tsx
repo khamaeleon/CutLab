@@ -6,6 +6,8 @@ import { ReferencePicker } from '../new/ReferencePicker';
 import { SourcePicker } from '../new/SourcePicker';
 import { StylePanel } from '../new/StylePanel';
 import { WizardPreview } from '../new/WizardPreview';
+import { ScreenStep } from '../new/ScreenStep';
+import type { FormatId } from '@cutlab/core';
 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const characters = (s: string) =>
@@ -39,7 +41,7 @@ function selectionProblem(clips: Clip[], items: LibraryItem[], target: number): 
 type Form = { title: string; year: string; director: string; cast: string; platforms: string; characters: string; synopsis: string; prompt: string };
 type Key = keyof Form | 'target' | 'perspective' | 'narrationShare' | 'emotion' | 'voice';
 const EMPTY: Form = { title: '', year: '', director: '', cast: '', platforms: '', characters: '', synopsis: '', prompt: '' };
-const STEPS = ['소스', '구간', '작품 정보', '길이·스타일', '확인'];
+const STEPS = ['소스', '구간', '작품 정보', '길이·스타일', '화면 구성', '확인'];
 const PREPARING = ['uploaded', 'preprocessing', 'transcribing', 'suggesting'];
 
 export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: string }> = ({ onCreated, draftId }) => {
@@ -49,6 +51,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   const [reference, setReference] = useState<Reference | undefined>();
   const [options, setOptions] = useState<VoiceOptions | null>(null);
   const [target, setTarget] = useState<TargetSec>(60);
+  const [previewFormat, setPreviewFormat] = useState<FormatId>('story-recap');
   const [style, setStyle] = useState<Style>(DEFAULT_STYLE);
   const [f, setF] = useState<Form>(EMPTY);
   const [error, setError] = useState('');
@@ -214,6 +217,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       if (targetProblem) return setError(targetProblem);
       return setStep(5);
     }
+    if (step === 5) return setStep(6);
   };
 
   // 입력칸에서 Enter를 눌러도 만들기가 시작되지 않도록, 버튼 클릭으로만 시작한다.
@@ -256,7 +260,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   );
 
   const canNext =
-    step === 1 ? clips.length > 0 : step === 2 ? !clipProblem && !busy : step === 3 ? !preparing && !prepareFailed : step === 4 ? true : false;
+    step === 1 ? clips.length > 0 : step === 2 ? !clipProblem && !busy : step === 3 ? !preparing && !prepareFailed : step === 4 || step === 5;
   const rec = suggestion?.recognized;
   const stepStyle = (s: Style) => {
     for (const k of ['perspective', 'narrationShare', 'emotion', 'voice'] as const) if (s[k] !== style[k]) touch(k);
@@ -394,6 +398,18 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       ) : null}
 
       {step === 5 ? (
+        <ScreenStep
+          format={previewFormat}
+          onFormat={setPreviewFormat}
+          layout={style.layout}
+          onChange={(layout) => setStyle((s) => ({ ...s, layout }))}
+          title={f.title}
+          clips={clips}
+          items={items}
+        />
+      ) : null}
+
+      {step === 6 ? (
         <section className="card review">
           <h3>확인</h3>
           <dl>
@@ -428,7 +444,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
         ) : (
           <span />
         )}
-        {step < 5 ? (
+        {step < 6 ? (
           <button type="button" className="primary" onClick={() => void next()} disabled={!canNext}>
             {busy ? '준비 시작하는 중…' : '다음'}
           </button>
@@ -450,7 +466,8 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       options={options}
       costKrw={cost.krw}
       status={project?.status}
-      onLayout={(layout) => setStyle((s) => ({ ...s, layout }))}
+      format={previewFormat}
+      onFormat={setPreviewFormat}
     />
     </div>
   );

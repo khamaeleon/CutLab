@@ -10,6 +10,11 @@ export const LayoutSchema = z.object({
   /** 영상 칸 안에서 원본의 어디를 보여 줄지(0=왼쪽/위, 0.5=가운데, 1=오른쪽/아래) */
   focusX: z.number().min(0).max(1).optional(),
   focusY: z.number().min(0).max(1).optional(),
+  /** 글자 색(#rrggbb): 상단 제목, 제목의 [강조] 단어, 자막, 하단 제목 */
+  titleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  subtitleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  bottomColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   /** 배경색(#rrggbb). 없으면 포맷 기본(스토리: 검정, 명작 메시지: 극장풍 그림) */
   background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
@@ -34,9 +39,29 @@ export const LAYOUT_LIMITS = { title: [40, 900], subtitle: [700, 1780], bottom: 
 
 const clamp = (n: number, [a, b]: readonly [number, number]) => Math.min(b, Math.max(a, Math.round(n)));
 
+/** 포맷별 기본 글자 색 */
+export const TEXT_COLORS: Record<FormatId, { titleColor: string; accentColor: string; subtitleColor: string; bottomColor: string }> = {
+  'story-recap': { titleColor: '#ffffff', accentColor: '#ff3b30', subtitleColor: '#ffd600', bottomColor: '#ffffff' },
+  'movie-message': { titleColor: '#ffffff', accentColor: '#ffd600', subtitleColor: '#ffd600', bottomColor: '#ffffff' },
+};
+/** 글자 색 견본 */
+export const TEXT_SWATCHES = [
+  { id: '#ffffff', label: '흰색' },
+  { id: '#ffd600', label: '노랑' },
+  { id: '#ff3b30', label: '빨강' },
+  { id: '#5ce1e6', label: '하늘' },
+  { id: '#7ee787', label: '연두' },
+  { id: '#111111', label: '검정' },
+] as const;
+
 export function layoutY(format: FormatId, l: Layout = {}) {
   const b = LAYOUT_BASE[format];
+  const c = TEXT_COLORS[format];
   return {
+    titleColor: l.titleColor ?? c.titleColor,
+    accentColor: l.accentColor ?? c.accentColor,
+    subtitleColor: l.subtitleColor ?? c.subtitleColor,
+    bottomColor: l.bottomColor ?? c.bottomColor,
     videoY: clamp(b.videoY + (l.videoDy ?? 0), [0, 1920 - b.videoH]),
     videoH: b.videoH,
     background: l.background ?? b.background,

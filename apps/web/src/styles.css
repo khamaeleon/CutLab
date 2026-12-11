@@ -326,3 +326,23 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .focus-edit { display: grid; grid-template-columns: auto 1fr; gap: 18px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); align-items: start; }
 .focus-edit .field select { max-width: 260px; }
 .focus-edit .ghost { margin-top: 8px; }
+/* rev9: 화면 구성 단계 + 재생 미리보기 */
+.screen-step .pv-fmt { margin: 4px 0 6px; }
+.screen-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; margin-top: 16px; align-items: start; }
+.screen-controls { display: grid; gap: 22px; align-content: start; }
+.screen-controls h4 { margin: 0 0 8px; font-size: 14px; }
+.screen-controls .lm-bg, .layout-edit .lm-bg { justify-content: flex-start; }
+.text-colors { display: grid; gap: 8px; }
+.tc-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; }
+.tc-name { font-size: 13px; color: var(--graphite); }
+.layout-mock.readonly .lm-part, .layout-mock.readonly .lm-video { cursor: default; outline: 0; background: none; }
+.layout-mock.readonly .lm-video { background: #2b2f34; }
+.pv-player { display: grid; gap: 8px; justify-items: center; }
+.pv-controls { display: flex; align-items: center; gap: 10px; width: 260px; }
+.pv-play { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: var(--ink); border-color: var(--ink); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.pv-play:active:not(:disabled) { transform: scale(0.95); }
+.pv-play .ic-play { width: 0; height: 0; border-left: 12px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
+.pv-play .ic-pause { width: 12px; height: 14px; border-left: 4px solid #fff; border-right: 4px solid #fff; }
+.layout-edit .layout-wrap { align-self: start; }
+@media (max-width: 760px) { .screen-grid { grid-template-columns: 1fr; } }
+.screen-controls > button.ghost { justify-self: start; }
