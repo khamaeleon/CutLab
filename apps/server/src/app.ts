@@ -20,6 +20,7 @@ import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
 import { getSettings, saveSettings } from './settings';
+import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { searchArchive } from './pd/archive';
 import { searchCommons } from './pd/commons';
 import { abortImport, reimport, startImport } from './pd/importer';
@@ -37,6 +38,8 @@ export type AppDeps = {
   fetch?: typeof fetch;
   /** 한글 검색어 → 영어 */
   translate?: (q: string) => Promise<string>;
+  /** 썸네일 렌더·AI 이미지(테스트에서 대체) */
+  thumbnail?: ThumbDeps;
 };
 
 const MIME: Record<string, string> = {
@@ -283,6 +286,19 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {
     await ensure(req.params.id);
     return serveFile(reply, store.projectDir(req.params.id), req.params['*'], req.headers.range);
+  });
+
+  app.post<{ Params: { id: string }; Body: { frameTime?: number; text?: unknown; ai?: boolean } }>('/api/projects/:id/thumbnail', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 썸네일을 만들 수 있어요');
+    const b = req.body ?? {};
+    const text = b.text;
+    if (text !== undefined && !(Array.isArray(text) && text.length === 2 && text.every((x) => typeof x === 'string' && x.trim() && x.length <= 30))) {
+      throw new HttpError(400, '썸네일 문구는 두 줄(각 30자 이내)로 적어 주세요');
+    }
+    if (b.frameTime !== undefined && !Number.isFinite(b.frameTime)) throw new HttpError(400, '장면 시각이 잘못됐어요');
+    return makeThumbnail(id, { frameTime: b.frameTime, text: text as [string, string] | undefined, ai: b.ai === true }, deps.thumbnail);
   });
 
   // ── 채널 설정 ──
