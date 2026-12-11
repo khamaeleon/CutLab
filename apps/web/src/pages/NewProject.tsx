@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_STYLE, TARGETS, estimateCost, targetLabel, type Style, type TargetSec, type WorkInfo } from '@cutlab/core';
-import { api, mmss, type Clip, type LibraryItem, type VoiceOptions } from '../api';
+import { api, mmss, STATUS_LABEL, type Clip, type LibraryItem, type Project, type Reference, type Suggestion, type VoiceOptions } from '../api';
 import { ClipList } from '../new/ClipList';
+import { ReferencePicker } from '../new/ReferencePicker';
 import { SourcePicker } from '../new/SourcePicker';
 import { StylePanel } from '../new/StylePanel';
 
@@ -34,15 +35,30 @@ function selectionProblem(clips: Clip[], items: LibraryItem[], target: number): 
   return null;
 }
 
-export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCreated }) => {
+type Form = { title: string; year: string; director: string; cast: string; platforms: string; characters: string; synopsis: string; prompt: string };
+type Key = keyof Form | 'target' | 'perspective' | 'narrationShare' | 'emotion' | 'voice';
+const EMPTY: Form = { title: '', year: '', director: '', cast: '', platforms: '', characters: '', synopsis: '', prompt: '' };
+const STEPS = ['소스', '구간', '작품 정보', '길이·스타일', '확인'];
+const PREPARING = ['uploaded', 'preprocessing', 'transcribing', 'suggesting'];
+
+export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: string }> = ({ onCreated, draftId }) => {
+  const [step, setStep] = useState(draftId ? 3 : 1);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [reference, setReference] = useState<Reference | undefined>();
   const [options, setOptions] = useState<VoiceOptions | null>(null);
   const [target, setTarget] = useState<TargetSec>(60);
   const [style, setStyle] = useState<Style>(DEFAULT_STYLE);
-  const [f, setF] = useState({ title: '', year: '', director: '', cast: '', platforms: '', characters: '', synopsis: '', prompt: '' });
+  const [f, setF] = useState<Form>(EMPTY);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // 준비(이어붙이기·대사 인식·자동 입력) 상태
+  const [prepared, setPrepared] = useState<{ id: string; key: string } | null>(draftId ? { id: draftId, key: '' } : null);
+  const [project, setProject] = useState<Project | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  // AI가 채운 칸 / 사용자가 고친 칸
+  const [ai, setAi] = useState<Set<Key>>(new Set());
+  const touched = useRef<Set<Key>>(new Set());
 
   const refresh = useCallback(() => api.library().then(setItems).catch(() => undefined), []);
   useEffect(() => {
@@ -56,24 +72,129 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
     return () => clearInterval(t);
   }, [pending, refresh]);
 
+  const touch = (k: Key) => {
+    touched.current.add(k);
+    setAi((s) => {
+      if (!s.has(k)) return s;
+      const n = new Set(s);
+      n.delete(k);
+      return n;
+    });
+  };
+
+  /** 추천을 사용자가 아직 손대지 않은 칸에만 넣는다. */
+  const applySuggestion = useCallback((s: Suggestion) => {
+    const filled = new Set<Key>();
+    const put = (k: Key, v: string | undefined) => {
+      if (!v || touched.current.has(k)) return;
+      setF((x) => ({ ...x, [k]: v }));
+      filled.add(k);
+    };
+    put('title', s.work.title);
+    put('year', s.work.year);
+    put('director', s.work.director);
+    put('cast', s.work.cast?.join(', '));
+    put('characters', s.work.characters?.map((c) => (c.note ? `${c.name}: ${c.note}` : c.name)).join('\n'));
+    put('synopsis', s.work.synopsis);
+    put('prompt', s.prompt);
+    if (!touched.current.has('target') && TARGETS.some((t) => t.sec === s.targetSec)) {
+      setTarget(s.targetSec as TargetSec);
+      filled.add('target');
+    }
+    const styleKeys = (['perspective', 'narrationShare', 'emotion', 'voice'] as const).filter((k) => !touched.current.has(k) && s.style[k] !== undefined);
+    if (styleKeys.length) {
+      setStyle((cur) => {
+        const next = { ...cur };
+        for (const k of styleKeys) (next as Record<string, unknown>)[k] = s.style[k];
+        return next;
+      });
+      styleKeys.forEach((k) => filled.add(k));
+    }
+    setAi((cur) => new Set([...cur, ...filled]));
+  }, []);
+
+  // 준비가 끝날 때까지 상태를 묻고, 끝나면 추천을 채운다.
+  useEffect(() => {
+    if (!prepared) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const d = await api.get(prepared.id);
+        if (stop) return;
+        setProject(d.project);
+        if (draftId && !clips.length && d.project.clips) setClips(d.project.clips);
+        if (d.project.reference && !reference) setReference(d.project.reference);
+        if (d.suggestion) {
+          setSuggestion(d.suggestion);
+          applySuggestion(d.suggestion);
+        }
+        if (PREPARING.includes(d.project.status)) timer = setTimeout(poll, 800);
+      } catch (e) {
+        if (!stop) setError((e as Error).message);
+      }
+    };
+    void poll();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prepared?.id]);
+
   const use = (it: LibraryItem) => {
     setClips((c) => [...c, { libraryId: it.id, start: 0, end: Math.round(Math.min(it.duration, 120) * 10) / 10 }]);
-    if (it.attribution && !f.title) {
-      setF((x) => ({ ...x, title: it.attribution!.title, year: it.attribution!.year ?? x.year, director: it.attribution!.creator ?? x.director }));
-    }
   };
 
   const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
-  const problem = selectionProblem(clips, items, target);
+  const clipProblem = selectionProblem(clips, items, 60);
+  const targetProblem = selectionProblem(clips, items, target);
   const cost = useMemo(
     () => estimateCost({ usedSec: total, targetSec: target, share: style.narrationShare === 'auto' ? 0.65 : style.narrationShare, model: 'gpt-5.4-mini' }),
     [total, target, style.narrationShare],
   );
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    touch(k);
+    setF({ ...f, [k]: e.target.value });
+  };
+  const preparing = !!project && PREPARING.includes(project.status);
+  const prepareFailed = project?.status === 'error';
+
+  /** 2단계 → 3단계: 구간·참고가 바뀌었으면 새로 준비한다. */
+  const startPrepare = async () => {
+    const key = JSON.stringify({ clips, ref: reference?.videoId });
+    if (prepared && (prepared.key === key || draftId)) return setStep(3);
+    setBusy(true);
+    setError('');
+    try {
+      const p = await api.prepare({ clips, reference });
+      setProject(p);
+      setSuggestion(null);
+      setPrepared({ id: p.id, key });
+      setStep(3);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const next = async () => {
+    setError('');
+    if (step === 1) return setStep(2);
+    if (step === 2) return startPrepare();
+    if (step === 3) {
+      if (!f.title.trim()) return setError('작품명을 입력해 주세요');
+      return setStep(4);
+    }
+    if (step === 4) {
+      if (targetProblem) return setError(targetProblem);
+      return setStep(5);
+    }
+  };
 
   // 입력칸에서 Enter를 눌러도 만들기가 시작되지 않도록, 버튼 클릭으로만 시작한다.
   const submit = async () => {
-    if (problem) return setError(problem);
+    if (!prepared || project?.status !== 'setup') return setError('준비가 끝난 뒤에 만들 수 있어요');
     if (!f.title.trim()) return setError('작품명을 입력해 주세요');
     const work: WorkInfo = {
       title: f.title.trim(),
@@ -87,7 +208,8 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
     setBusy(true);
     setError('');
     try {
-      onCreated((await api.create({ clips, work, prompt: f.prompt.trim(), targetSec: target, style })).id);
+      await api.start(prepared.id, { work, prompt: f.prompt.trim(), targetSec: target, style });
+      onCreated(prepared.id);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -95,9 +217,12 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
     }
   };
 
-  const field = (label: string, k: keyof typeof f, placeholder = '', area = false) => (
+  const badge = (k: Key) => (ai.has(k) ? <em className="ai-badge">AI 추천</em> : null);
+  const field = (label: string, k: keyof Form, placeholder = '', area = false) => (
     <label className="field">
-      <span>{label}</span>
+      <span>
+        {label} {badge(k)}
+      </span>
       {area ? (
         <textarea aria-label={label} value={f[k]} onChange={set(k)} placeholder={placeholder} rows={3} />
       ) : (
@@ -106,51 +231,176 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void }> = ({ onCr
     </label>
   );
 
+  const canNext =
+    step === 1 ? clips.length > 0 : step === 2 ? !clipProblem && !busy : step === 3 ? !preparing && !prepareFailed : step === 4 ? true : false;
+  const rec = suggestion?.recognized;
+  const stepStyle = (s: Style) => {
+    for (const k of ['perspective', 'narrationShare', 'emotion', 'voice'] as const) if (s[k] !== style[k]) touch(k);
+    setStyle(s);
+  };
+
   return (
-    <form className="new-project" onSubmit={(e) => e.preventDefault()}>
-      <SourcePicker items={items} onUse={use} onChanged={refresh} />
+    <form className="new-project wizard" onSubmit={(e) => e.preventDefault()}>
+      <ol className="stepper" aria-label="만들기 단계">
+        {STEPS.map((s, i) => (
+          <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''} aria-current={i + 1 === step ? 'step' : undefined}>
+            <b>{i + 1}</b> {s}
+          </li>
+        ))}
+      </ol>
 
-      <section className="card">
-        <h3>2. 쓸 구간 정하기</h3>
-        <ClipList clips={clips} items={items} onChange={setClips} />
-        <p className="muted" data-testid="total">
-          선택 구간 합계 {mmss(total)} · 10초~10분, 목표 길이의 80% 이상
-        </p>
-        {problem && clips.length ? <p className="error">{problem}</p> : null}
-      </section>
+      {step === 1 ? (
+        <>
+          <SourcePicker items={items} onUse={use} onChanged={refresh} />
+          <ReferencePicker value={reference} onChange={setReference} />
+          <p className="muted small">고른 클립 {clips.length}개{clips.length ? ` · 합계 ${mmss(total)}` : ''}</p>
+        </>
+      ) : null}
 
-      <section className="card">
-        <h3>3. 작품 정보와 설정</h3>
-        <div className="grid2">
-          {field('작품명 *', 'title', '예: 네버랜드를 찾아서')}
-          {field('연도', 'year', '2004')}
-          {field('감독', 'director')}
-          {field('출연 (쉼표로 구분)', 'cast', '조니 뎁, 케이트 윈슬렛')}
-          {field('시청 가능 플랫폼 (쉼표로 구분)', 'platforms', '쿠팡플레이, 티빙')}
+      {step === 2 ? (
+        <section className="card">
+          <h3>쓸 구간 정하기</h3>
+          <ClipList clips={clips} items={items} onChange={setClips} />
+          <p className="muted" data-testid="total">
+            선택 구간 합계 {mmss(total)} · 10초~10분, 1분 이상 만들려면 48초 이상
+          </p>
+          {clipProblem && clips.length ? <p className="error">{clipProblem}</p> : null}
+          <p className="muted small">“다음”을 누르면 대사를 듣고 장면을 보고 다음 단계 입력칸을 AI가 채워요(20~40초, 약 20~40원).</p>
+        </section>
+      ) : null}
+
+      {step >= 3 && project && (preparing || prepareFailed || project.suggestError) ? (
+        <div className={`prep-status ${prepareFailed ? 'bad' : ''}`} role="status">
+          {preparing ? (
+            <>
+              <span className="spinner" aria-hidden="true" /> {STATUS_LABEL[project.status]}… 끝나면 아래 칸이 자동으로 채워져요. 그동안 직접 입력해도 돼요.
+            </>
+          ) : prepareFailed ? (
+            <>
+              {project.error}{' '}
+              <button type="button" onClick={async () => (await api.retry(project.id), setPrepared({ ...prepared!, id: project.id }), setProject({ ...project, status: 'uploaded' }))}>
+                다시 시도
+              </button>
+            </>
+          ) : (
+            <>자동 입력을 하지 못했어요({project.suggestError}). 직접 입력해 주세요.</>
+          )}
         </div>
-        {field('등장인물 (한 줄에 "이름: 설명")', 'characters', '배리: 슬럼프에 빠진 극작가\n피터: 마음을 닫은 셋째 아들', true)}
-        {field('줄거리 메모', 'synopsis', '이 장면 전후 상황을 짧게 적어 주면 내레이션이 정확해져요', true)}
-        {field('프롬프트 (선택)', 'prompt', '비워 두면 AI가 장면을 분석해서 알아서 구성해요', true)}
+      ) : null}
 
-        <fieldset className="targets">
-          <legend>만들 길이</legend>
-          {TARGETS.map((t) => (
-            <label key={t.sec} className={target === t.sec ? 'on' : ''}>
-              <input type="radio" name="target" value={t.sec} checked={target === t.sec} onChange={() => setTarget(t.sec)} />
-              {t.label}
-            </label>
-          ))}
-        </fieldset>
-        <StylePanel style={style} options={options} onChange={setStyle} />
+      {step === 3 ? (
+        <section className="card">
+          <h3>작품 정보</h3>
+          {rec ? (
+            <div className="guess">
+              <span>
+                AI가 장면을 보고 알아본 작품(추정): <strong>{rec.title}</strong>
+                {rec.year ? ` (${rec.year})` : ''}
+                {rec.director ? ` · ${rec.director}` : ''}
+                {rec.cast?.length ? ` · ${rec.cast.join(', ')}` : ''}
+              </span>
+              <button
+                type="button"
+                aria-label="추정 적용"
+                onClick={() => {
+                  setF((x) => ({ ...x, title: rec.title, year: rec.year ?? x.year, director: rec.director ?? x.director, cast: rec.cast?.join(', ') ?? x.cast }));
+                  (['title', 'year', 'director', 'cast'] as const).forEach(touch);
+                }}
+              >
+                맞으면 적용
+              </button>
+            </div>
+          ) : null}
+          <div className="grid2">
+            {field('작품명 *', 'title', '예: 네버랜드를 찾아서')}
+            {field('연도', 'year', '2004')}
+            {field('감독', 'director')}
+            {field('출연 (쉼표로 구분)', 'cast', '조니 뎁, 케이트 윈슬렛')}
+            {field('시청 가능 플랫폼 (쉼표로 구분)', 'platforms', '쿠팡플레이, 티빙')}
+          </div>
+          {field('등장인물 (한 줄에 "이름: 설명")', 'characters', '배리: 슬럼프에 빠진 극작가\n피터: 마음을 닫은 셋째 아들', true)}
+          {field('줄거리 메모', 'synopsis', '이 장면 전후 상황을 짧게 적어 주면 내레이션이 정확해져요', true)}
+          <p className="muted small">작품명은 퍼블릭 도메인 정보·파일 이름·대사에서만 자동으로 채워요. 틀린 정보는 내레이션에 그대로 들어가니 꼭 확인해 주세요.</p>
+        </section>
+      ) : null}
 
-        <p className="cost" data-testid="cost">
-          예상 비용 약 {cost.krw.toLocaleString()}원 <span className="muted small">(실제 사용량으로 기록돼요)</span>
-        </p>
-        {error ? <p className="error">{error}</p> : null}
-        <button className="primary" type="button" onClick={() => void submit()} disabled={busy || !!problem}>
-          {busy ? '시작하는 중…' : '초안 만들기'}
-        </button>
-      </section>
+      {step === 4 ? (
+        <section className="card">
+          <h3>길이·스타일</h3>
+          {field('프롬프트 (선택)', 'prompt', '비워 두면 AI가 장면을 분석해서 알아서 구성해요', true)}
+          <fieldset className="targets">
+            <legend>만들 길이 {badge('target')}</legend>
+            {TARGETS.map((t) => (
+              <label key={t.sec} className={target === t.sec ? 'on' : ''}>
+                <input
+                  type="radio"
+                  name="target"
+                  value={t.sec}
+                  checked={target === t.sec}
+                  onChange={() => {
+                    touch('target');
+                    setTarget(t.sec);
+                  }}
+                />
+                {t.label}
+              </label>
+            ))}
+          </fieldset>
+          {targetProblem ? <p className="error small">{targetProblem}</p> : null}
+          {(['perspective', 'narrationShare', 'emotion', 'voice'] as const).some((k) => ai.has(k)) ? (
+            <p className="small">
+              <em className="ai-badge">AI 추천</em> 해설 시각·비중·성우·감정을 장면 분위기에 맞춰 골랐어요.
+            </p>
+          ) : null}
+          <StylePanel style={style} options={options} onChange={stepStyle} />
+        </section>
+      ) : null}
+
+      {step === 5 ? (
+        <section className="card review">
+          <h3>확인</h3>
+          <dl>
+            <dt>작품</dt>
+            <dd>{f.title}{f.year ? ` (${f.year})` : ''}</dd>
+            <dt>구간</dt>
+            <dd>클립 {clips.length}개 · {mmss(total)}</dd>
+            <dt>길이</dt>
+            <dd>{targetLabel(target)}</dd>
+            <dt>프롬프트</dt>
+            <dd>{f.prompt || '(AI가 알아서)'}</dd>
+            {reference ? (
+              <>
+                <dt>참고 숏츠</dt>
+                <dd>{reference.title}</dd>
+              </>
+            ) : null}
+          </dl>
+          <p className="cost" data-testid="cost">
+            예상 비용 약 {cost.krw.toLocaleString()}원 <span className="muted small">(실제 사용량으로 기록돼요)</span>
+          </p>
+        </section>
+      ) : null}
+
+      {error ? <p className="error">{error}</p> : null}
+
+      <div className="wizard-nav">
+        {step > 1 ? (
+          <button type="button" className="ghost" onClick={() => (setError(''), setStep(step - 1))} disabled={busy}>
+            이전
+          </button>
+        ) : (
+          <span />
+        )}
+        {step < 5 ? (
+          <button type="button" className="primary" onClick={() => void next()} disabled={!canNext}>
+            {busy ? '준비 시작하는 중…' : '다음'}
+          </button>
+        ) : (
+          <button className="primary" type="button" onClick={() => void submit()} disabled={busy || project?.status !== 'setup'}>
+            {busy ? '시작하는 중…' : '초안 만들기'}
+          </button>
+        )}
+      </div>
     </form>
   );
 };

@@ -7,13 +7,15 @@ import { NewProject } from './pages/NewProject';
 import { Settings } from './pages/Settings';
 import './styles.css';
 
-type Route = { page: 'home' } | { page: 'new' } | { page: 'list' } | { page: 'settings' } | { page: 'edit'; id: string };
+type Route = { page: 'home' } | { page: 'new'; draft?: string } | { page: 'list' } | { page: 'settings' } | { page: 'edit'; id: string };
 
 function parse(hash: string): Route {
   const m = /^#\/p\/(.+)$/.exec(hash);
   if (m) return { page: 'edit', id: decodeURIComponent(m[1]) };
   if (hash === '#/list') return { page: 'list' };
   if (hash === '#/new') return { page: 'new' };
+  const d = /^#\/new\/(.+)$/.exec(hash);
+  if (d) return { page: 'new', draft: decodeURIComponent(d[1]) };
   if (hash === '#/settings') return { page: 'settings' };
   return { page: 'home' };
 }
@@ -41,7 +43,7 @@ const App: React.FC = () => {
       </header>
       <main className={route.page === 'home' ? 'wide' : ''}>
         {route.page === 'home' && <Home />}
-        {route.page === 'new' && <NewProject onCreated={open} />}
+        {route.page === 'new' && <NewProject key={route.draft ?? 'new'} draftId={route.draft} onCreated={open} />}
         {route.page === 'list' && <Projects onOpen={open} />}
         {route.page === 'settings' && <Settings />}
         {route.page === 'edit' && <Editor key={route.id} id={route.id} />}

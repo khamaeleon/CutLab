@@ -1,7 +1,7 @@
 import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang } from '@cutlab/core';
 
 export type ProjectStatus =
-  | 'uploaded' | 'preprocessing' | 'transcribing' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
 
 export type Project = {
   id: string;
@@ -20,9 +20,20 @@ export type Project = {
   clips?: Clip[];
   sources?: Attribution[];
   upload?: UploadRecord;
+  reference?: Reference;
+  suggestError?: string;
   translatedFrom?: { id: string; lang: string };
 };
 
+export type Reference = { videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string };
+export type Suggestion = {
+  work: WorkInfo & { titleSource: 'pd' | 'file' | 'dialogue' | 'none' };
+  recognized?: { title: string; year?: string; director?: string; cast?: string[] };
+  prompt: string;
+  targetSec: number;
+  style: Style;
+};
+export type LocalFile = { name: string; path: string; folder: string; size: number; mtime: string; imported: boolean };
 export type UploadRecord = { videoId: string; url: string; privacy: 'public' | 'private' | 'scheduled'; publishAt?: string; at: string; thumbnailError?: string };
 export type QaIssue = { kind: string; severity: 'warn' | 'info'; at?: number; segment?: string; message: string };
 export type QaReport = { at: string; issues: QaIssue[]; costUsd: number };
@@ -70,16 +81,19 @@ export type Detail = {
   recentFormats?: FormatId[];
   metadata?: Metadata | null;
   qa?: QaReport | null;
+  suggestion?: Suggestion | null;
   channel?: { name: string };
   hasThumbnail?: boolean;
 };
 
-export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'analyzing', 'voicing', 'rendering'];
+export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'rendering'];
 
 export const STATUS_LABEL: Record<ProjectStatus, string> = {
   uploaded: '업로드됨',
   preprocessing: '전처리 중',
   transcribing: '대사 인식 중',
+  suggesting: '입력칸 채우는 중',
+  setup: '설정 중',
   analyzing: '장면 분석 중',
   voicing: '음성 생성 중',
   draft: '초안',
@@ -124,6 +138,11 @@ export const api = {
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
+  prepare: (body: { clips: Clip[]; reference?: Reference }) => call<Project>('/api/projects/prepare', json('POST', body)),
+  start: (id: string, body: { work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<{ ok: true }>(`/api/projects/${id}/start`, json('POST', body)),
+  ytSearch: (q: string) => call<{ results: Reference[] }>(`/api/youtube/search?q=${encodeURIComponent(q)}`),
+  localFiles: () => call<{ files: LocalFile[]; missing: string[] }>('/api/folders/files'),
+  importLocal: (path: string) => call<LibraryItem>('/api/library/local', json('POST', { path })),
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('/api/settings', json('PUT', s)),
   ytStatus: () => call<YtStatus>('/api/youtube/status'),

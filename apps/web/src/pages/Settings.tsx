@@ -21,7 +21,7 @@ export const Settings: React.FC = () => {
   const save = async () => {
     setError('');
     try {
-      setS(await api.saveSettings(s));
+      setS(await api.saveSettings({ ...s, watchFolders: (s.watchFolders ?? []).filter((x) => x.trim()) }));
       setMsg('저장했어요');
     } catch (e) {
       setError((e as Error).message);
@@ -65,6 +65,28 @@ export const Settings: React.FC = () => {
           ))}
           {s.uploadSlots.length < 6 ? (
             <button type="button" className="ghost" onClick={() => set({ uploadSlots: [...s.uploadSlots, '12:00'] })}>+ 시간 추가</button>
+          ) : null}
+        </div>
+      </section>
+      <section className="card">
+        <h3>영상 폴더</h3>
+        <p className="muted small">새 숏츠 만들기 → “내 폴더”에 이 폴더들의 영상이 보여요. OBS 기본 저장 위치는 ~/Movies예요.</p>
+        <div className="folders">
+          {(s.watchFolders ?? []).map((p, i) => (
+            <div key={i} className="row">
+              <input
+                aria-label={`영상 폴더 ${i + 1}`}
+                value={p}
+                placeholder="~/Movies"
+                onChange={(e) => set({ watchFolders: s.watchFolders.map((x, k) => (k === i ? e.target.value : x)) })}
+              />
+              <button type="button" className="ghost" aria-label={`영상 폴더 ${i + 1} 빼기`} onClick={() => set({ watchFolders: s.watchFolders.filter((_, k) => k !== i) })}>
+                ×
+              </button>
+            </div>
+          ))}
+          {(s.watchFolders ?? []).length < 10 ? (
+            <button type="button" className="ghost" onClick={() => set({ watchFolders: [...(s.watchFolders ?? []), ''] })}>+ 폴더 추가</button>
           ) : null}
         </div>
       </section>
