@@ -13,8 +13,6 @@ const SEGMENTS: Array<{ kind: 'narrate' | 'dialogue' | 'freeze'; w: number; text
   { kind: 'narrate', w: 18, text: '상상은 상처를 낫게 하죠' },
   { kind: 'dialogue', w: 12, text: '원본 대사' },
 ];
-const KIND_LABEL = { narrate: '내레이션', dialogue: '원본 대사', freeze: '정지' } as const;
-
 /** 만들기 화면의 실제 캡처(샘플 클립) */
 const STEPS = [
   { id: 'source', tab: '소스', title: '소스 고르기', body: '내 폴더의 녹화본이나 저작권이 끝난 고전 영화를 바로 가져와요.', img: '/home/1-source.webp', w: 1600, h: 1118 },
@@ -38,13 +36,24 @@ const date = (iso: string) => {
 
 /** 만드는 순서: 탭으로 단계를 바꿔 실제 화면을 본다(←→로도 이동). */
 const Steps: React.FC = () => {
-  const [i, setI] = useState(0);
+  const stepFromHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('step');
+  const initialStep = STEPS.findIndex((step) => step.id === stepFromHash());
+  const [i, setI] = useState(initialStep < 0 ? 0 : initialStep);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const go = (n: number) => {
     const k = (n + STEPS.length) % STEPS.length;
     setI(k);
+    location.hash = `#/home?step=${STEPS[k].id}`;
     tabs.current[k]?.focus();
   };
+  useEffect(() => {
+    const syncStep = () => {
+      const next = STEPS.findIndex((step) => step.id === stepFromHash());
+      if (next >= 0) setI(next);
+    };
+    addEventListener('hashchange', syncStep);
+    return () => removeEventListener('hashchange', syncStep);
+  }, []);
   const s = STEPS[i];
   return (
     <section className="hm-steps" aria-labelledby="hm-steps-h">
@@ -63,10 +72,15 @@ const Steps: React.FC = () => {
                 aria-controls="hm-step-panel"
                 tabIndex={k === i ? 0 : -1}
                 className="hm-tab"
-                onClick={() => setI(k)}
+                onClick={() => {
+                  setI(k);
+                  location.hash = `#/home?step=${t.id}`;
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight') go(k + 1);
                   else if (e.key === 'ArrowLeft') go(k - 1);
+                  else if (e.key === 'Home') go(0);
+                  else if (e.key === 'End') go(STEPS.length - 1);
                   else return;
                   e.preventDefault();
                 }}
@@ -83,7 +97,7 @@ const Steps: React.FC = () => {
           <div className="hm-step-text">
             <h3>{s.title}</h3>
             <p>{s.body}</p>
-            <a className="hm-link" href="#/new">이 단계부터 해 보기</a>
+            <a className="hm-link" href="#/new">새 숏츠 만들기</a>
           </div>
         </div>
       </div>
@@ -125,7 +139,7 @@ export const Home: React.FC = () => {
             </div>
             <div className="hm-track">
               {SEGMENTS.map((s, k) => (
-                <div key={k} className={`hm-seg ${s.kind}`} style={{ flexGrow: s.w }} title={KIND_LABEL[s.kind]}>
+                <div key={k} className={`hm-seg ${s.kind}`} style={{ flexGrow: s.w }}>
                   <span>{s.text}</span>
                 </div>
               ))}
@@ -171,7 +185,7 @@ export const Home: React.FC = () => {
             <h2 id="hm-recent-h">최근 만든 숏츠</h2>
             <a className="hm-link" href="#/list">전체 목록</a>
           </div>
-          {projects === null ? <p className="hm-muted">불러오는 중…</p> : null}
+          {projects === null ? <p className="hm-muted" aria-live="polite" aria-busy="true">불러오는 중…</p> : null}
           {projects?.length === 0 ? (
             <div className="hm-empty">
               <p>아직 만든 숏츠가 없어요. 첫 장면을 골라 보세요.</p>

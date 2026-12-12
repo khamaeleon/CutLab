@@ -71,8 +71,12 @@ export async function listLibrary(): Promise<LibraryItem[]> {
   return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function deleteItem(id: string): Promise<void> {
-  await rm(libraryDir(id), { recursive: true, force: true });
+/** updateItem과 같은 잠금 순서로 지운다. 지우는 도중 백그라운드 쓰기가 끼어들면 ENOTEMPTY가 나므로 재시도한다. */
+export function deleteItem(id: string): Promise<void> {
+  const dir = libraryDir(id);
+  const next = (locks.get(id) ?? Promise.resolve()).then(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  locks.set(id, next.catch(() => undefined));
+  return next;
 }
 
 async function create(kind: LibraryItem['kind'], title: string, status: LibraryItem['status'], attribution?: Attribution) {

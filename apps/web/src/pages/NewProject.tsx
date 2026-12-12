@@ -46,7 +46,12 @@ const STEPS = ['소스', '구간', '작품 정보', '길이·스타일', '화면
 const PREPARING = ['uploaded', 'preprocessing', 'transcribing', 'suggesting'];
 
 export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: string }> = ({ onCreated, draftId }) => {
-  const [step, setStep] = useState(draftId ? 3 : 1);
+  const [step, setStepState] = useState(draftId ? 3 : 1);
+  const stepRef = useRef(step);
+  const setStep = (next: number) => {
+    stepRef.current = next;
+    setStepState(next);
+  };
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [clips, setClips] = useState<Clip[]>([]);
   const [reference, setReference] = useState<Reference | undefined>();
@@ -202,7 +207,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
       setProject(p);
       setSuggestion(null);
       setPrepared({ id: p.id, key });
-      setStep(3);
+      if (stepRef.current === 2) setStep(3);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -266,6 +271,16 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
   const canNext =
     step === 1 ? clips.length > 0 : step === 2 ? !clipProblem && !busy : step === 3 ? !preparing && !prepareFailed : step === 4 || step === 5;
   const rec = suggestion?.recognized;
+  const currentSourceKey = JSON.stringify({ clips, ref: reference?.videoId });
+  const reviewReady = !!prepared && prepared.key === currentSourceKey && project?.status === 'setup';
+  const stepComplete = [
+    clips.length > 0,
+    !clipProblem,
+    !!f.title.trim(),
+    !targetProblem && !!style.voice,
+    !targetProblem && !!previewFormat,
+    reviewReady && !!f.title.trim() && !targetProblem,
+  ];
   const stepStyle = (s: Style) => {
     for (const k of ['perspective', 'narrationShare', 'emotion', 'voice'] as const) if (s[k] !== style[k]) touch(k);
     setStyle(s);
@@ -276,8 +291,24 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
     <form className="new-project wizard" onSubmit={(e) => e.preventDefault()}>
       <ol className="stepper" aria-label="만들기 단계">
         {STEPS.map((s, i) => (
-          <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''} aria-current={i + 1 === step ? 'step' : undefined}>
-            <b>{i + 1}</b> {s}
+          <li
+            key={s}
+            className={`${i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''} ${stepComplete[i] ? 'complete' : 'incomplete'}`}
+            aria-current={i + 1 === step ? 'step' : undefined}
+          >
+            <button
+              type="button"
+              className="stepper-step"
+              onClick={() => {
+                setError('');
+                setStep(i + 1);
+              }}
+              aria-label={`${i + 1}단계 ${s}, ${stepComplete[i] ? '완료' : '미완료'}`}
+            >
+              <b>{i + 1}</b>
+              <span>{s}</span>
+              <span className="stepper-status">{stepComplete[i] ? '완료' : '미완료'}</span>
+            </button>
           </li>
         ))}
       </ol>
@@ -444,7 +475,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
 
       <div className="wizard-nav">
         {step > 1 ? (
-          <button type="button" className="ghost" onClick={() => (setError(''), setStep(step - 1))} disabled={busy}>
+          <button type="button" className="ghost" onClick={() => (setError(''), setStep(step - 1))}>
             이전
           </button>
         ) : (
@@ -455,7 +486,7 @@ export const NewProject: React.FC<{ onCreated: (id: string) => void; draftId?: s
             {busy ? '준비 시작하는 중…' : '다음'}
           </button>
         ) : (
-          <button className="primary" type="button" onClick={() => void submit()} disabled={busy || project?.status !== 'setup'}>
+          <button className="primary" type="button" onClick={() => void submit()} disabled={busy || !reviewReady || !f.title.trim() || !!targetProblem}>
             {busy ? '시작하는 중…' : '초안 만들기'}
           </button>
         )}

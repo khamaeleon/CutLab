@@ -153,6 +153,7 @@ describe('reference search', () => {
   });
   it('explains a missing API key', async () => {
     delete process.env.YT_API_KEY;
+    delete process.env.YOUTUBE_API_KEY; // 실제 .env에 키가 있어도 테스트가 흔들리지 않게
     const app = buildApp({ runPipeline: async () => undefined, render: async () => '' });
     const r = await app.inject({ method: 'GET', url: '/api/youtube/search?q=x' });
     expect(r.statusCode).toBe(400);

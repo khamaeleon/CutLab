@@ -12,7 +12,7 @@
   --ink: #1a1d21;
   --graphite: #5b626b;
   --line: #d5d9dd;
-  --accent: #ffd600;
+  --accent: #ff0000;
   --accent-hover: #f2c900;
   --accent-line: #9a7700;
   --accent-text: #765a00;
@@ -199,6 +199,10 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 /* rev4: 단계별 만들기 */
 .stepper { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 18px; flex-wrap: wrap; }
 .stepper li { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--graphite); font-size: 14px; white-space: nowrap; }
+.stepper-step { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; white-space: nowrap; }
+.stepper-step:hover:not(:disabled) { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.stepper-status { padding: 1px 6px; border-radius: 999px; background: var(--paper); color: var(--graphite); font-size: 11px; font-weight: 600; }
+.stepper li.complete .stepper-status { background: #dff1e6; color: var(--ok); }
 .stepper li b { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--paper); font-size: 13px; }
 .stepper li.on { border-color: var(--ink); color: var(--ink); font-weight: 700; }
 .stepper li.on b { background: var(--accent); color: var(--ink); }
