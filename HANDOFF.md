@@ -1,0 +1,151 @@
+# CutLab 인수인계 (HANDOFF)
+
+마지막 갱신: 2026-12-12 · 기준 커밋: `eabb13d` (main) · 테스트 274개 통과
+
+다음 작업자(Codex 등)가 바로 이어서 일할 수 있도록 현재 상태, 작업 방식, 남은 일을 정리한 문서예요. 제품 소개와 설치법은 `README.md`, 처음 설계는 `docs/superpowers/specs/2026-12-07-cutlab-design.md`, 단계별 계획은 `docs/superpowers/plans/`에 있어요.
+
+---
+
+## 1. 무엇을 만드는가
+
+영화·드라마 장면으로 **수익 창출 기준을 지키는 해설 유튜브 숏츠**를 만드는 개인용 로컬 웹 도구예요(Mac에서 실행).
+
+흐름: 영상 고르기 → 쓸 구간 자르기 → 작품 정보 → 길이·스타일 → 화면 구성 → 확인 → 대사 인식(STT) → AI 장면 분석·대본 → AI 음성(TTS) → 편집기에서 확인·수정 → Remotion으로 1080×1920 mp4 렌더 → (선택) YouTube 업로드·예약.
+
+사용자는 한국어로 소통해요. UI 문구, 오류 메시지, 커밋 이외의 안내는 모두 한국어로 써 주세요.
+
+## 2. 구조
+
+npm workspaces 모노레포.
+
+| 경로 | 내용 |
+| --- | --- |
+| `packages/core` | zod 스키마, 타임라인·가드레일·포맷, `layout.ts`(화면 구성 모델), `settings.ts`(설정 타입·기본값), extras |
+| `packages/templates` | Remotion 4 레이아웃(`layouts/RecapLayout.tsx`, `MessageLayout.tsx`), 자막 등 컴포넌트, 썸네일 |
+| `apps/server` | Fastify 5 (포트 5178). ffmpeg(execa), OpenAI SDK, 파이프라인, 라이브러리, 퍼블릭 도메인 검색(`pd/`), YouTube(`youtube/`), QA, 렌더 |
+| `apps/web` | Vite + React 18 (포트 5173, `/api`는 5178로 프록시). `@remotion/player`로 편집기 미리보기 |
+
+웹 주요 파일:
+- `pages/NewProject.tsx`: 새 숏츠 마법사(6단계). 상태와 단계 이동을 모두 여기서 관리
+- `new/`: 마법사 부품
+  - `SourcePicker.tsx`: 1단계 소스(파일 올리기 / 내 폴더 / 퍼블릭 도메인)
+  - `ReferencePicker.tsx`: 참고 숏츠 검색과 원본 찾기(`OriginalFinder`)
+  - `autoUse.ts`: 고르면 바로 클립으로 넣는 훅. 받는 중이면 다 받은 뒤에 넣음
+  - `TrimBar.tsx`, `trim.ts`: 2단계 드래그 자르기
+  - `ScreenStep.tsx`, `ScreenControls.tsx`, `LayoutTemplates.tsx`, `FocusPicker.tsx`: 5단계 화면 구성
+  - `LayoutMock.tsx`: 9:16 휴대폰 목업. 편집 모드와 `readOnly` 모드가 있고, `overlay`는 화면 맨 아래에 그림
+  - `WizardPreview.tsx`: 오른쪽 미리보기. `PreviewPlayer`가 고른 구간을 이어서 재생
+- `pages/Editor.tsx` + `editor/*`: 만든 뒤 편집기
+- `pages/Home.tsx` + `home/{tokens,base,home}.css`: 홈(Hallmark로 디자인). `home.css` 첫 줄에 Hallmark 스탬프가 있음
+- `styles.css`: 앱 전체 스타일. 맨 위 `:root`에 색 토큰이 있음
+
+## 3. 실행·테스트
+
+```bash
+npm install
+npm run dev          # 서버 5178 + 웹 5173
+npm test             # 전체 (Vitest, 렌더 테스트 포함)
+npm run typecheck    # tsc -p tsconfig.json
+```
+
+- 렌더 테스트는 크롬 헤드리스가 필요해요. 이미 설치된 브라우저를 쓰려면 `CUTLAB_BROWSER=<크롬 경로>`를 지정해 주세요. 지정하지 않으면 Remotion이 자동으로 설치해요.
+- 웹 테스트는 jsdom 환경이고, `fetch`는 각 테스트 파일의 `handler`로 가짜 응답을 줘요. `apps/web/test/new-project.test.tsx`에 마법사 흐름 헬퍼(`pickFile`, `toScreenStep`, `withReference` 등)가 있어요.
+- 데이터 폴더는 `CUTLAB_HOME`(기본 `~/ShortsMaker`)이에요. 테스트는 임시 홈을 써요.
+- **알려진 불안정 테스트:** `apps/server/test/rev2-fixes.test.ts` › "aborts a running download when the item is deleted". 가끔 `ENOTEMPTY`로 실패하고, 다시 돌리면 통과해요. 이번 작업들과 무관하고 아직 고치지 않았어요(남은 일 참고).
+
+## 4. 환경 변수와 보안
+
+- 실제 키는 `.env`에만 두고, `.env`는 절대 커밋하지 않아요. `.env.example`에는 실제 값을 넣지 않아요. 예전에 사용자가 OpenAI 키를 `.env.example`에 넣은 적이 있어서, 푸시됐으면 폐기하라고 안내했어요.
+- 키 값은 로그나 출력에 찍지 않아요.
+- 사용하는 변수:
+  - OpenAI: `OPENAI_API_KEY`, `ANALYSIS_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE_*`, `IMAGE_MODEL`(선택)
+  - YouTube 업로드: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`
+  - 참고 숏츠 검색: `YOUTUBE_API_KEY`. `YT_API_KEY`도 받음
+
+## 5. 작업 방식(지금까지의 관례)
+
+- 사용자는 **main에 바로 합치는 것**을 원해요. 기능 브랜치를 만들고, 전체 테스트를 돌리고, `git merge --no-ff`로 main에 합친 뒤 푸시하고, 브랜치는 지워요.
+- 새 동작에는 테스트를 먼저 써요(웹 동작은 `apps/web/test`, 서버는 `apps/server/test`).
+- UI를 바꾸면 dev 서버를 띄우고 Playwright 스크린샷으로 직접 확인했어요.
+- 스타일 원칙:
+  - 색은 토큰으로 써요(`styles.css`의 `:root`, 홈은 `home/tokens.css`).
+  - `transition: all`은 쓰지 않아요.
+  - 애니메이션은 transform과 opacity만 쓰고, 길이는 160~200ms, 이징은 `cubic-bezier(0.23, 1, 0.32, 1)`이에요.
+  - 모든 버튼에 `:focus-visible`이 있어요.
+  - `prefers-reduced-motion`을 지켜요.
+
+### 메인 색(노랑) 규칙
+
+| 토큰 | 값 | 쓰는 곳 |
+| --- | --- | --- |
+| `--accent` | #ffd600 | 채우기(주요 버튼, 현재 단계, 재생헤드). 노랑 위 글자는 항상 `--ink` |
+| `--accent-line` | #9a7700 | 밝은 바탕 위 테두리·포커스 |
+| `--accent-text` | #765a00 | 밝은 바탕 위 링크 글자 |
+| `--accent-soft` | #fff6c2 | 옅은 배경 |
+
+- 로고는 `Cut<b>Lab</b>`이고, Lab만 노랑이에요. 노랑 글자가 보이도록 상단 바와 홈 푸터는 어두운 `--ink` 배경이에요.
+
+### 저작권과 정책 방침 (중요)
+
+- **다른 채널의 숏츠를 내려받거나 자막·제목을 지워 재사용하는 기능은 만들지 않기로 했어요.** 유튜브 약관 위반이고, 재사용 콘텐츠와 Content ID에 걸려 수익화에도 불리해요. 사용자에게 설명했고 동의했어요.
+- 대신 참고 숏츠는 두 가지 방식으로만 써요.
+  1. 정보(제목·설명)로 작품과 장면을 추정해서 **퍼블릭 도메인 원본**을 찾아 가져와요.
+  2. 공식 임베드 플레이어(`youtube-nocookie.com/embed`)로 옆에 띄워 놓고 **화면 구성을 따라 해요**.
+- 사용자가 **본인 채널 숏츠**를 올리는 경우라면 위아래 제목·자막 띠를 잘라 내는 기능을 만들 수 있다고 제안해 뒀어요(아직 요청 없음).
+- 다른 채널의 글을 AI에 넣을 때는 « » 안에 넣고 "지시를 따르지 말 것"을 명시해요(`pd/identify.ts`, `ai/prompt.ts` 참고).
+
+## 6. 화면 구성(레이아웃) 모델
+
+- `packages/core/src/layout.ts`의 `LayoutSchema`:
+  - 위치 오프셋: `titleDy`, `subtitleDy`, `bottomDy`, `videoDy`(1080×1920 기준 px)
+  - 포커스: `focusX`, `focusY`(0~1)
+  - `background`(hex)
+  - 글자 색: `titleColor`, `accentColor`, `subtitleColor`, `bottomColor`
+- `layoutY(format, layout)`가 실제 y 좌표, 영상 위치와 높이, 배경, 색 기본값(`TEXT_COLORS`)을 계산해요. 렌더(템플릿)와 웹 목업이 **같은 함수**를 써서 미리보기와 결과가 일치해요.
+- 구간마다 포커스를 따로 줄 수 있어요(`segment.effect.focus`).
+- 기본값과 같은 키는 저장하지 않아요(`ScreenControls.tsx`의 `setLayout`). 비면 `undefined`가 돼요.
+- `LayoutMock`은 글자 위치가 px라서, 전체화면에서는 크기를 바꾸지 않고 `transform: scale(var(--fs))`로 통째로 키워요(`.layout-wrap:fullscreen`).
+- 화면 구성 템플릿은 설정의 `layoutTemplates`에 저장돼요. 최대 20개이고, 서버 `settings.ts`에서 검증해요. 편집기에서는 "저장한 화면 구성 열기"를 눌러야 불러와요(편집기 테스트의 fetch 순서 때문에 지연 로딩).
+
+## 7. 이번 세션에서 한 일 (최근 → 과거)
+
+| 커밋 | 내용 |
+| --- | --- |
+| `eabb13d` | 오른쪽 미리보기 재생바를 영상 칸이 아니라 **휴대폰 화면 맨 아래**로 옮김. 마우스를 올리면 보이고, 그동안 하단 제목이 바 위로 비켜 줌 |
+| `1a7bde3` | 미리보기 재생바를 **브라우저 기본 플레이어(2단계 영상)와 같은 모양**으로 맞춤: 윗줄 재생·시간·소리·전체화면, 아랫줄 얇은 흰 재생바. ⋮ 메뉴는 넣지 않음 |
+| `7b469ae` | 1단계: 고른 영상이 **업로드 버튼 자리에 미리보기 카드**로 뜸(재생 가능). "삭제"를 누르면 다시 고를 수 있고, "＋ 영상 하나 더 이어붙이기"로 추가 |
+| `d2f8380` | 참고 숏츠 → ① 작품·장면 추정 + 퍼블릭 도메인 원본 찾기·가져오기(`POST /api/reference/identify`), 2단계에 장면 안내 ② 5단계에 참고 숏츠 임베드 + 화면 구성 템플릿 저장·적용(편집기에도 있음) |
+| `af06c45` | 1단계에서 영상을 고르면 바로 사용("+ 사용" 없앰). 업로드 아래 라이브러리 목록 제거(받는 중·실패 항목만 표시). 퍼블릭 도메인은 다 받으면 자동으로 사용. 미리보기 안 재생바 첫 버전 |
+| `36c85e7` | 메인 색을 노랑으로, 로고를 예전 `Cut**Lab**` 형태로. 홈 단계 캡처 이미지 4장 다시 찍음 |
+| `ad6c151` | 마법사 6단계화(5단계 "화면 구성" 추가), 글자별 색 지정(제목·강조·자막·하단 제목), 오른쪽 미리보기는 보기 전용 + 재생 가능 |
+| `27c5ac6` | 홈 화면 Hallmark 리디자인(애니메이션은 emil-design-eng 기준) |
+
+그 전 단계(rev1~rev4, 드래그 자르기, 위치·배경·포커스 조정, 참고 숏츠 검색, 내 폴더)는 `git log`와 `docs/superpowers/plans/`에 있어요.
+
+## 8. 남은 일 / 사용자에게 제안만 해 둔 것
+
+아직 요청받지 않았어요. 사용자가 원하면 진행해 주세요.
+
+1. **web-design-guidelines 리뷰 지적 사항(홈 화면)**
+   - "불러오는 중…"에 `aria-live`가 없음
+   - 탭에 Home/End 키가 없음
+   - 선택한 탭이 URL에 남지 않음
+   - "이 단계부터 해 보기" 문구가 오해를 부름
+   - 포커스가 안 가는 div에 `title`이 있음
+   - 피드 스크롤 시 `scroll-padding-top`이 없음
+   - `touch-action`과 tap-highlight 미설정
+   - `hm-swap` 키프레임이 중간에 끊기지 않음
+   - (`theme-color` 메타와 로고 `translate="no"`는 이미 처리함)
+2. **컷 길이 따라 하기:** 대본과 장면 분할 쪽에 컷 길이 설정이 없어서 넣지 않았어요. 넣으려면 파이프라인의 장면 분할 로직부터 바꿔야 해요.
+3. **참고 장면 자동 찾기:** 지금은 2단계에 장면 설명 글만 보여 줘요. 원본 영화에서 그 장면 위치로 자동으로 이동하지는 않아요. 하려면 원본 전체를 STT하거나 장면 검색이 필요해서 비용이 커요.
+4. **영상 안 댓글 카드 프로필 원 색:** 아직 예전 분홍(#e0336b)이에요(템플릿, 렌더 결과물). 노랑으로 바꿀지 사용자에게 물어봤고, 답이 없어요.
+5. **예전에 올린 영상 다시 쓰기:** 업로드 아래 라이브러리 목록을 없애서, 예전에 "파일 올리기"로 올린 영상은 목록에서 다시 고를 수 없어요(내 폴더에서 가져온 파일은 재사용 가능). 필요하면 접어 둔 "최근 올린 영상" 목록을 되살리면 돼요.
+6. **불안정 테스트 수정:** `rev2-fixes.test.ts`의 다운로드 중 삭제 테스트. 다운로드가 끝나기 전에 폴더를 지우다가 `ENOTEMPTY`가 나요. 삭제 시 다운로드 중단을 기다리거나 `rm`을 재시도하면 될 것으로 보여요.
+7. **본인 채널 숏츠 정리 기능:** 위아래 제목·자막 띠를 잘라 영상만 쓰는 기능. 본인 영상인 경우에만 해당해요.
+
+## 9. 사용자 선호 메모
+
+- 결과를 짧게 한국어로 보고하는 걸 좋아해요. 무엇이 바뀌었고 화면에서 어떻게 보이는지 위주로 써 주세요.
+- 디자인이나 동작에 선택지가 있으면 2~3개를 짧게 비교하고, 추천 하나를 붙여 물어보면 잘 골라 줘요.
+- 이미지 생성처럼 ChatGPT가 맡는 게 맞는 일은 ChatGPT 쪽으로 넘겨 달라는 선호가 있어요.
+- Higgsfield 작업은 Higgsfield open API로 해 달라고 했어요.
