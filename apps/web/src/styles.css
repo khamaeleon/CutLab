@@ -240,15 +240,15 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .trim-handle::before { content: ''; position: absolute; inset: -6px -10px; }
 .trim-dim { position: absolute; top: 0; bottom: 0; background: rgba(12, 14, 16, 0.62); pointer-events: none; }
 .trim-dim:first-child { border-radius: 8px 0 0 8px; }
-.trim-sel { position: absolute; top: -3px; bottom: -3px; border: 3px solid #fff; border-left-width: 0; border-right-width: 0; border-radius: 6px; cursor: grab; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.trim-sel { position: absolute; top: -3px; bottom: -3px; border: 3px solid #ffd600; background-color: rgba(255, 214, 0, 0.3);border-left-width: 0; border-right-width: 0; border-radius: 6px; cursor: grab; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .trim-sel:active { cursor: grabbing; }
-.trim-handle { position: absolute; top: -3px; bottom: -3px; width: 16px; background: #fff; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
+.trim-handle { position: absolute; top: -3px; bottom: -3px; width: 16px; background: #ffd600; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
 .trim-handle::after { content: ''; width: 3px; height: 22px; border-radius: 2px; background: #1a1d21; }
 .trim-handle.left { left: -14px; border-radius: 7px 0 0 7px; }
 .trim-handle.right { right: -14px; border-radius: 0 7px 7px 0; }
 .trim-handle:focus-visible { outline: 3px solid var(--accent-line); outline-offset: 2px; }
-.trim-playhead { position: absolute; top: -8px; bottom: -8px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; border-radius: 1px; }
-.trim-playhead::before { content: ''; position: absolute; top: -2px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.trim-playhead { position: absolute; top: -8px; bottom: -8px; width: 3px; margin-left: -1px; background: rgb(255, 0, 0); pointer-events: none; border-radius: 1px; }
+/*.trim-playhead::before { content: ''; position: absolute; top: -2px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: rgb(255, 0, 0); }*/
 .trim-times { display: flex; justify-content: space-between; font-size: 13px; color: var(--graphite); margin-top: 8px; font-variant-numeric: tabular-nums; }
 .trim-times strong { color: var(--ink); }
 
