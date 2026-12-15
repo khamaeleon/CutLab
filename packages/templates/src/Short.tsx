@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { continueRender, delayRender } from 'remotion';
-import 'pretendard/dist/web/static/pretendard.css';
-import '@fontsource/black-han-sans';
+import { layoutY } from '@cutlab/core';
+import { loadFonts } from './fonts';
 import { MessageLayout } from './layouts/MessageLayout';
 import { RecapLayout } from './layouts/RecapLayout';
 import { CommentCard } from './components/CommentCard';
@@ -11,12 +11,9 @@ import type { ShortProps } from './types';
 export const Short: React.FC<ShortProps> = (props) => {
   const [handle] = useState(() => delayRender('fonts'));
   useEffect(() => {
-    Promise.all([
-      document.fonts.load('400 92px "Black Han Sans"', '가나다'),
-      document.fonts.load('800 64px "Pretendard"', '가나다'),
-    ])
-      .catch(() => undefined)
-      .finally(() => continueRender(handle));
+    const t = props.timeline;
+    const y = layoutY(t.format, t.layout, t.editingPreset);
+    loadFonts(['Black Han Sans', 'Pretendard', y.titleFont, y.subtitleFont, y.narrationFont, y.bottomFont]).finally(() => continueRender(handle));
   }, [handle]);
   return (
     <>

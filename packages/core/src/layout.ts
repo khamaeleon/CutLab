@@ -1,15 +1,42 @@
 import { z } from 'zod';
 import type { FormatId } from './timeline';
 
+/**
+ * 고를 수 있는 글꼴. 모두 상업적으로 무료(SIL OFL 1.1, Pretendard 포함)이고 영상에 넣어도 돼요.
+ * weight는 그 글꼴에서 쓰는 굵기(제목·자막은 굵게).
+ */
+export const FONTS = [
+  { id: 'Black Han Sans', label: '검은고딕', group: '굵은 제목', weight: 400 },
+  { id: 'Do Hyeon', label: '도현', group: '굵은 제목', weight: 400 },
+  { id: 'Jua', label: '주아', group: '굵은 제목', weight: 400 },
+  { id: 'Gasoek One', label: '가석', group: '굵은 제목', weight: 400 },
+  { id: 'Bagel Fat One', label: '베이글', group: '굵은 제목', weight: 400 },
+  { id: 'Pretendard', label: '프리텐다드', group: '깔끔한 고딕', weight: 800 },
+  { id: 'Noto Sans KR', label: '본고딕(Noto Sans)', group: '깔끔한 고딕', weight: 800 },
+  { id: 'Gothic A1', label: '고딕 A1', group: '깔끔한 고딕', weight: 800 },
+  { id: 'IBM Plex Sans KR', label: 'IBM Plex', group: '깔끔한 고딕', weight: 700 },
+  { id: 'Nanum Myeongjo', label: '나눔명조', group: '명조·감성', weight: 800 },
+  { id: 'Gowun Batang', label: '고운바탕', group: '명조·감성', weight: 700 },
+  { id: 'Nanum Pen Script', label: '나눔펜', group: '손글씨', weight: 400 },
+  { id: 'Gaegu', label: '개구', group: '손글씨', weight: 700 },
+  { id: 'Gamja Flower', label: '감자꽃', group: '손글씨', weight: 400 },
+] as const;
+export type FontId = (typeof FONTS)[number]['id'];
+export const FONT_IDS = FONTS.map((f) => f.id) as unknown as [FontId, ...FontId[]];
+/** 그 글꼴에서 쓰는 굵기. 모르는 이름이면 400 */
+export const fontWeight = (id: string) => FONTS.find((f) => f.id === id)?.weight ?? 400;
+
 /** 글자 위치 조정(1080x1920 화면 기준, 포맷 기본 위치에서 위아래로 몇 px 옮겼는지) */
 export const LayoutSchema = z.object({
   showTitle: z.boolean().optional(),
   showSubtitles: z.boolean().optional(),
-  titleFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  titleFont: z.enum(FONT_IDS).optional(),
   titleSize: z.number().int().min(24).max(180).optional(),
-  subtitleFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  subtitleFont: z.enum(FONT_IDS).optional(),
+  /** 내레이션 자막 글꼴(대사 자막과 구별). 없으면 검은고딕 */
+  narrationFont: z.enum(FONT_IDS).optional(),
   subtitleSize: z.number().int().min(18).max(120).optional(),
-  bottomFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  bottomFont: z.enum(FONT_IDS).optional(),
   bottomSize: z.number().int().min(18).max(120).optional(),
   titleDy: z.number().int().min(-1200).max(1200).optional(),
   subtitleDy: z.number().int().min(-1200).max(1200).optional(),
@@ -73,8 +100,8 @@ export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-st
     titleFont: l.titleFont ?? 'Black Han Sans',
     titleSize: l.titleSize ?? (format === 'story-recap' ? 92 : 84),
     subtitleFont: l.subtitleFont ?? 'Pretendard',
-    /** 내레이션 자막 글꼴. 글꼴을 직접 고르지 않았으면 대사(Pretendard)와 다른 굵은 글꼴로 구별한다 */
-    narrationFont: l.subtitleFont ?? (preset === 'reference-story' ? 'Pretendard' : 'Black Han Sans'),
+    /** 내레이션 자막 글꼴. 기본은 대사(Pretendard)와 다른 굵은 글꼴로 구별한다 */
+    narrationFont: l.narrationFont ?? (preset === 'reference-story' ? l.subtitleFont ?? 'Pretendard' : 'Black Han Sans'),
     subtitleSize: l.subtitleSize ?? (format === 'story-recap' ? 64 : 60),
     bottomFont: l.bottomFont ?? 'Black Han Sans',
     bottomSize: l.bottomSize ?? 72,

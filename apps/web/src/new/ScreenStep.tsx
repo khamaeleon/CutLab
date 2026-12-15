@@ -2,7 +2,7 @@ import React from 'react';
 import { layoutY, type FormatId, type Layout } from '@cutlab/core';
 import { libraryFileUrl, type Clip, type LibraryItem, type Reference } from '../api';
 import { AIRecommendButton } from './AIRecommendButtons';
-import { LayoutTemplates } from './LayoutTemplates';
+import { TemplateCard } from './LayoutTemplates';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
 import { BackgroundPicker, TextColors, setLayout } from './ScreenControls';
@@ -23,6 +23,8 @@ export const ScreenStep: React.FC<{
   const first = clips[0];
   const item = first && items.find((i) => i.id === first.libraryId);
   return (
+    <>
+    <TemplateCard layout={layout} onApply={onChange} reference={reference} />
     <section className="card screen-step">
       <div className="wizard-stage-head screen-stage-head">
         <div>
@@ -77,11 +79,7 @@ export const ScreenStep: React.FC<{
               onChange={([x, y]) => onChange(setLayout(layout, { focusX: x, focusY: y }, { focusX: 0.5, focusY: 0.5 }))}
             />
           </div>
- 
-          <div className="screen-template-group">
-            <h4>저장한 화면 구성</h4>
-            <LayoutTemplates layout={layout} onApply={onChange} reference={reference} />
-          </div>
+
           <div className="screen-reset-group">
             <button type="button" className="ghost" aria-label="화면 구성 기본으로" disabled={!layout} onClick={() => onChange(undefined)}>
               기본값으로 되돌리기
@@ -91,5 +89,6 @@ export const ScreenStep: React.FC<{
         </div>
       </div>
     </section>
+    </>
   );
 };

@@ -410,7 +410,7 @@ describe('NewProject', () => {
     await chooseReference();
     await toScreenStep();
     expect(screen.getByTitle('참고 숏츠: 꼬마가 돌아오는 순간')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: '남색 적용' }));
+    fireEvent.change(await screen.findByLabelText('저장한 화면 구성'), { target: { value: 'old' } });
     expect((screen.getByRole('radio', { name: '배경색 남색' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('템플릿 이름') as HTMLInputElement).value).toBe('꼬마가 돌아오는 순간');
     fireEvent.click(screen.getByRole('button', { name: '지금 구성 저장' }));

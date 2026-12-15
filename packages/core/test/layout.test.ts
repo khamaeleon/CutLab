@@ -69,8 +69,16 @@ describe('narration vs dialogue subtitles', () => {
     expect(y.subtitleFont).toBe('Pretendard');
     expect(y.narrationFont).toBe('Black Han Sans');
   });
-  it('keeps one look when the user picked a subtitle font', async () => {
+  it('lets narration and dialogue subtitles use their own fonts', async () => {
     const { layoutY } = await import('../src/index');
-    expect(layoutY('story-recap', { subtitleFont: 'Pretendard' }).narrationFont).toBe('Pretendard');
+    const y = layoutY('story-recap', { subtitleFont: 'Noto Sans KR', narrationFont: 'Jua' });
+    expect([y.subtitleFont, y.narrationFont]).toEqual(['Noto Sans KR', 'Jua']);
+    expect(layoutY('story-recap', { subtitleFont: 'Gothic A1' }).narrationFont).toBe('Black Han Sans');
+  });
+  it('only accepts known fonts', async () => {
+    const { LayoutSchema, FONTS } = await import('../src/index');
+    expect(FONTS.length).toBeGreaterThanOrEqual(14);
+    expect(LayoutSchema.safeParse({ titleFont: 'Do Hyeon' }).success).toBe(true);
+    expect(LayoutSchema.safeParse({ titleFont: 'Comic Sans' }).success).toBe(false);
   });
 });

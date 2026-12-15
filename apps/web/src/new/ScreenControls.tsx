@@ -1,5 +1,8 @@
 import React from 'react';
-import { BACKGROUNDS, LAYOUT_BASE, TEXT_COLORS, TEXT_SWATCHES, layoutY, type FormatId, type Layout } from '@cutlab/core';
+import { BACKGROUNDS, FONTS, LAYOUT_BASE, TEXT_COLORS, TEXT_SWATCHES, layoutY, type FontId, type FormatId, type Layout } from '@cutlab/core';
+import '@cutlab/templates/src/fonts';
+
+const FONT_GROUPS = [...new Set(FONTS.map((f) => f.group))];
 
 /** layout에서 한 값을 바꾸고, 기본값이면 지운다(빈 layout은 undefined). */
 export function setLayout(layout: Layout | undefined, patch: Partial<Layout>, defaults: Partial<Layout> = {}): Layout | undefined {
@@ -43,7 +46,8 @@ const TEXTS = [
 ] as const;
 const TYPOGRAPHY = [
   { id: 'title', label: '제목', fontKey: 'titleFont', sizeKey: 'titleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 92 : 84, defaultFont: 'Black Han Sans', min: 24, max: 180 },
-  { id: 'subtitle', label: '자막', fontKey: 'subtitleFont', sizeKey: 'subtitleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 64 : 60, defaultFont: 'Pretendard', min: 18, max: 120 },
+  { id: 'subtitle', label: '대사 자막', fontKey: 'subtitleFont', sizeKey: 'subtitleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 64 : 60, defaultFont: 'Pretendard', min: 18, max: 120 },
+  { id: 'narration', label: '내레이션 자막', fontKey: 'narrationFont', sizeKey: null, defaultSize: () => 0, defaultFont: 'Black Han Sans', min: 0, max: 0 },
   { id: 'bottom', label: '하단 제목', fontKey: 'bottomFont', sizeKey: 'bottomSize', defaultSize: () => 72, defaultFont: 'Black Han Sans', min: 18, max: 120 },
 ] as const;
 
@@ -74,22 +78,28 @@ export const TextColors: React.FC<{ format: FormatId; layout?: Layout; onChange:
         );
       })}
       {TYPOGRAPHY.map((t) => {
-        const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'bottomFont';
-        const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize';
+        const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'narrationFont' | 'bottomFont';
+        const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize' | null;
         const defaultSize = t.defaultSize(format);
-        const size = layout?.[sizeKey] ?? defaultSize;
-        const setFont = (font: 'Black Han Sans' | 'Pretendard') => onChange(setLayout(layout, { [fontKey]: font }, { [fontKey]: t.defaultFont }));
-        const setSize = (value: number) => onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
+        const size = sizeKey ? layout?.[sizeKey] ?? defaultSize : 0;
+        const font = layout?.[fontKey] ?? t.defaultFont;
+        const setFont = (f: FontId) => onChange(setLayout(layout, { [fontKey]: f }, { [fontKey]: t.defaultFont }));
+        const setSize = (value: number) => sizeKey && onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
         return (
           <div key={t.id} className="tc-row typography-row">
-            <span className="tc-name">{t.label} 글꼴·크기</span>
+            <span className="tc-name">{t.label} {sizeKey ? '글꼴·크기' : '글꼴'}</span>
             <div className="row">
-              <select aria-label={`${t.label} 폰트`} value={layout?.[fontKey] ?? t.defaultFont} onChange={(e) => setFont(e.target.value as 'Black Han Sans' | 'Pretendard')}>
-                <option value="Black Han Sans">검은고딕</option>
-                <option value="Pretendard">프리텐다드</option>
+              <select aria-label={`${t.label} 폰트`} value={font} style={{ fontFamily: `"${font}"` }} onChange={(e) => setFont(e.target.value as FontId)}>
+                {FONT_GROUPS.map((g) => (
+                  <optgroup key={g} label={g}>
+                    {FONTS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
-              <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
-              <strong>{size}px</strong>
+              {sizeKey ? <>
+                <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
+                <strong>{size}px</strong>
+              </> : <span className="muted small">대사 자막과 같은 크기</span>}
             </div>
           </div>
         );
