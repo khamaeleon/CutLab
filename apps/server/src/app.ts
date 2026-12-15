@@ -18,7 +18,7 @@ import { assemble, validateClips, type Clip } from './media/assemble';
 import { cachedSpeechSelection, speechOnlyClips } from './stt/speech-clips';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
 import { listLocalFiles, resolveLocal } from './folders';
-import { NO_API_KEY, apiKey, searchShorts } from './youtube/search';
+import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } from './youtube/search';
 import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
@@ -536,12 +536,13 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     ...reservedSlots,
   ];
   app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
-  app.get<{ Querystring: { q?: string } }>('/api/youtube/search', async (req) => {
+  app.get<{ Querystring: { q?: string; order?: string } }>('/api/youtube/search', async (req) => {
     const q = (req.query.q ?? '').trim();
+    const order = (SEARCH_ORDERS as readonly string[]).includes(req.query.order ?? '') ? (req.query.order as SearchOrder) : 'relevance';
     if (!q) throw new HttpError(400, '검색어를 적어 주세요');
     if (!apiKey()) throw new HttpError(400, NO_API_KEY);
     try {
-      return { results: await searchShorts(q.slice(0, 100), fetchImpl) };
+      return { results: await searchShorts(q.slice(0, 100), fetchImpl, order) };
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     }

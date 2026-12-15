@@ -334,7 +334,24 @@ describe('NewProject', () => {
     expect(await screen.findByText(/고른 클립 1개/)).toBeTruthy();
   });
 
-  // 참고 숏츠 고르기(ReferencePicker)가 1단계에서 숨겨졌어요(hidden). 다시 보이게 하면 살려 주세요.
+  it('shows reference shorts next to the upload with views and subscribers only', async () => {
+    handler = ((prev) => (c: Call) =>
+      c.url.startsWith('/api/youtube/search')
+        ? { results: [{ videoId: 'abc123', title: '차무식 참교육', channel: '드라마 파기', description: '', views: 1_810_000, durationSec: 58, url: 'https://youtube.com/shorts/abc123', likes: 42000, comments: 310, subscribers: 32000, publishedAt: '2025-01-02T00:00:00Z' }] }
+        : prev(c))(handler);
+    render(<NewProject onCreated={() => undefined} />);
+    fireEvent.change(await screen.findByLabelText('참고 숏츠 검색'), { target: { value: '카지노' } });
+    fireEvent.click(screen.getByRole('button', { name: '숏츠 검색' }));
+    expect(await screen.findByRole('link', { name: '차무식 참교육' })).toBeTruthy();
+    expect(screen.getByText(/구독자 3\.2만명/)).toBeTruthy();
+    expect(screen.getByText('181만')).toBeTruthy();
+    expect(screen.getByText('57배')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '참고로 고르기' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '조회수순' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('order=viewCount'))).toBe(true));
+  });
+
+  // 참고 숏츠 고르기(ReferencePicker)는 1단계에서 빠졌어요. 지금 1단계 참고 숏츠는 정보만 보여 줘요(ReferenceShorts).
   it.skip('picks a reference short and sends it with prepare', async () => {
     withPrepare();
     handler = ((prev) => (c: Call) =>
@@ -368,7 +385,7 @@ describe('NewProject', () => {
     fireEvent.click(await screen.findByRole('button', { name: '참고로 고르기' }));
   }
 
-  // 참고 숏츠 고르기(ReferencePicker)가 1단계에서 숨겨졌어요(hidden). 다시 보이게 하면 살려 주세요.
+  // 참고 숏츠 고르기(ReferencePicker)는 1단계에서 빠졌어요. 지금 1단계 참고 숏츠는 정보만 보여 줘요(ReferenceShorts).
   it.skip('finds the public domain original of the reference scene and uses it', async () => {
     withReference();
     render(<NewProject onCreated={() => undefined} />);
@@ -382,7 +399,7 @@ describe('NewProject', () => {
     expect(await screen.findByText(/참고 숏츠 장면: “아이를 되찾는 장면”/)).toBeTruthy();
   });
 
-  // 참고 숏츠 고르기(ReferencePicker)가 1단계에서 숨겨졌어요(hidden). 다시 보이게 하면 살려 주세요.
+  // 참고 숏츠 고르기(ReferencePicker)는 1단계에서 빠졌어요. 지금 1단계 참고 숏츠는 정보만 보여 줘요(ReferenceShorts).
   it.skip('shows the reference next to the screen layout and saves it as a template', async () => {
     withPrepare();
     withReference();
