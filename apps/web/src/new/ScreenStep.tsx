@@ -34,8 +34,7 @@ export const ScreenStep: React.FC<{
       <div className="screen-grid">
         <div className="screen-preview-pane">
           <h4>미리보기</h4>
-          <p className="muted small">현재 설정으로 영상이 어떻게 보일지 확인하세요.</p>
-          <LayoutMock format={format} layout={layout} onChange={onChange} title={[title || '제목 첫 줄', '[강조] 둘째 줄']} bottom={title} width={210} />
+          <LayoutMock format={format} layout={layout} onChange={onChange} title={[title || '제목 첫 줄', '[강조] 둘째 줄']} bottom={title} width={200} />
           <p className="screen-preview-hint">요소를 끌어 위치를 조정할 수 있어요. 키보드는 ↑↓ 10px, Shift+↑↓ 50px 단위로 움직여요.</p>
         </div>
         <div className="screen-settings-pane">
