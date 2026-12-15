@@ -17,7 +17,6 @@ import { ExtrasPanel } from '../editor/ExtrasPanel';
 import { LayoutMock } from '../new/LayoutMock';
 import { FocusPicker } from '../new/FocusPicker';
 import { ScreenSettings } from '../new/ScreenSettings';
-import { LayoutTemplates } from '../new/LayoutTemplates';
 
 import { QaPanel } from '../editor/QaPanel';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
@@ -400,7 +399,6 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                       {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} /></div>}
                     </InspectorCard>
                     {screenSettings}
-                    <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
                   </>
                 ) : null}
               </>
@@ -460,7 +458,6 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                   {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} /></div>}
                 </InspectorCard>
                 {screenSettings}
-                <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
               </>
             ) : null}
 
