@@ -1064,3 +1064,5 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .wizard-content-scroll:has(.screen-step) .screen-text-group { display: flex; flex-direction: column; }
 .wizard-content-scroll:has(.screen-step) .screen-text-group .text-colors { flex: 1; grid-auto-rows: minmax(36px, 1fr); }
 .wizard-content-scroll:has(.screen-step) .screen-text-group .tc-row { height: auto; }
+/* 5단계 미리보기 칸 폭 300px */
+.wizard-content-scroll:has(.screen-step) .screen-grid { grid-template-columns: 300px minmax(0, 1fr); }
