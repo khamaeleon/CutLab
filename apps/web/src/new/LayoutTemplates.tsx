@@ -17,14 +17,6 @@ export const LayoutTemplates: React.FC<Props & { collapsed?: boolean }> = ({ col
   );
 };
 
-/** 5단계 맨 위 "템플릿 선택" 카드 */
-export const TemplateCard: React.FC<Props> = (props) => (
-  <section className="card template-card" aria-label="템플릿 선택">
-    <h3>템플릿 선택</h3>
-    <TemplatePicker {...props} />
-  </section>
-);
-
 /** 저장한 화면 구성을 선택 상자로 골라 바로 적용하고, 지금 구성을 이름 붙여 저장한다(설정에 저장). */
 const TemplatePicker: React.FC<Props> = ({ layout, onApply, reference }) => {
   const [list, setList] = useState<LayoutTemplate[] | null>(null);

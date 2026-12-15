@@ -122,12 +122,13 @@ npm run typecheck    # tsc -p tsconfig.json
 - 구간마다 포커스를 따로 줄 수 있어요(`segment.effect.focus`).
 - 기본값과 같은 키는 저장하지 않아요(`ScreenControls.tsx`의 `setLayout`). 비면 `undefined`가 돼요.
 - `LayoutMock`은 글자 위치가 px라서, 전체화면에서는 크기를 바꾸지 않고 `transform: scale(var(--fs))`로 통째로 키워요(`.layout-wrap:fullscreen`).
-- 화면 구성 템플릿은 설정의 `layoutTemplates`에 저장돼요. 5단계에서는 맨 위 '템플릿 선택' 카드(선택 상자)로 골라요. 최대 20개이고, 서버 `settings.ts`에서 검증해요. 편집기에서는 "저장한 화면 구성 열기"를 눌러야 불러와요(편집기 테스트의 fetch 순서 때문에 지연 로딩).
+- 화면 구성 템플릿은 설정의 `layoutTemplates`에 저장돼요. 최대 20개이고, 서버 `settings.ts`에서 검증해요. 편집기에서는 "저장한 화면 구성 열기"를 눌러야 불러와요(편집기 테스트의 fetch 순서 때문에 지연 로딩).
 
 ## 7. 이번 세션에서 한 일 (최근 → 과거)
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | 5단계의 '템플릿 선택' 카드 제거(사용자 요청). 저장한 화면 구성은 편집기의 '저장한 화면 구성 열기'에만 남음(선택 상자·저장·삭제 확인) |
 | (이번) | 5단계에서 **영상 형식(스토리형/명작 메시지형) 선택 제거**(형식은 AI 추천·분석이 정함). 설정 칸을 배경색 / 글자 색 / **글꼴·크기** 카드로 분리(`TextColors typography={false}` + `TextTypography`, 편집기·검토 화면은 예전처럼 한 칸). 템플릿 삭제 전에 확인 창 |
 | (이번) | **글꼴 14종**(`core/layout.ts`의 `FONTS`, 모두 SIL OFL/상업 무료): 굵은 제목(검은고딕·도현·주아·가석·베이글), 깔끔한 고딕(프리텐다드·본고딕·고딕 A1·IBM Plex), 명조·감성(나눔명조·고운바탕), 손글씨(나눔펜·개구·감자꽃). 글꼴 파일은 `templates/src/fonts.ts`에서 한 번에 불러오고 렌더 전 `loadFonts`로 기다림. 굵기는 `fontWeight(id)`. 내레이션 자막 글꼴을 따로 고를 수 있음(`layout.narrationFont`, 기본 검은고딕). **5단계 맨 위 '템플릿 선택' 카드**(`TemplateCard`): 저장한 구성을 선택 상자로 고르면 바로 적용, 삭제·지금 구성 저장. 5단계 설정 칸은 길어지면 안에서 스크롤 |
 | (이번) | **성우 목록을 ElevenLabs 줄거리 낭독 성우로 교체**: `/api/voices`가 보이스 라이브러리(`/v1/shared-voices`, language=ko, use_cases=narrative_story·entertainment_tv)에서 한국어(`language==='ko'`, 방송용 분류엔 다른 언어가 섞여 걸러 냄)만, 줄거리 낭독 12명 + 방송용 8명을 많이 쓰인 순으로 보여 줌(`listStoryVoices`, 10분 캐시). 무료 계정에서 못 쓰는 성우는 '유료 요금제' 표시. 예전 OpenAI 성우·내 계정 목소리는 목록에서 뺌(예전 프로젝트에 저장된 성우는 '예전 성우'로 표시되고 그대로 동작). 처음 쓰는 라이브러리 성우는 TTS가 400/404면 `/v1/voices/add/{owner}/{id}`로 계정에 추가한 뒤 다시 시도. 미리듣기는 감정이 '자동'이면 라이브러리 미리듣기 mp3를 씀. 성우를 안 고르면 목록 첫 성우. 테스트는 `useTempHome`에서 ELEVENLABS_API_KEY를 지움(실제 키로 네트워크에 나가지 않게) |

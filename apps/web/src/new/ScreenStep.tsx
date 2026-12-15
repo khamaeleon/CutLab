@@ -2,7 +2,6 @@ import React from 'react';
 import { layoutY, type FormatId, type Layout } from '@cutlab/core';
 import { libraryFileUrl, type Clip, type LibraryItem, type Reference } from '../api';
 import { AIRecommendButton } from './AIRecommendButtons';
-import { TemplateCard } from './LayoutTemplates';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
 import { BackgroundPicker, TextColors, TextTypography, setLayout } from './ScreenControls';
@@ -22,8 +21,6 @@ export const ScreenStep: React.FC<{
   const first = clips[0];
   const item = first && items.find((i) => i.id === first.libraryId);
   return (
-    <>
-    <TemplateCard layout={layout} onApply={onChange} reference={reference} />
     <section className="card screen-step">
       <div className="wizard-stage-head screen-stage-head">
         <div>
@@ -85,6 +82,5 @@ export const ScreenStep: React.FC<{
         </div>
       </div>
     </section>
-    </>
   );
 };
