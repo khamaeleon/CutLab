@@ -128,6 +128,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | 편집기 구간 목록(오디오·자막·미디어 칸)은 **카드 안에서만 스크롤**(`.inspector-list`, 최대 min(440px, 52vh)). 타임라인에서 구간을 고르면 목록만 그 구간으로 스크롤(`SegmentList`의 `data-seg`) |
 | (이번) | **편집기(`#/studio/…`) 오른쪽 칸을 단계별 화면 카드 디자인으로**: `InspectorCard`(Editor.tsx 맨 아래)로 텍스트 내용·화면 형식 / 위치·배치·영상 포커스·저장한 화면 구성 / 배경색·글자 색·글꼴·크기(5단계와 같은 `TextColors typography={false}`+`TextTypography`) / 나레이션 방식·성우·감정(지금 성우 이름 표시, 오디오 칸을 열면 목록 불러옴)·선택한 구간 대본·구간 목록 / 자막을 카드로. 텍스트 탭 이름 '색상'→'색상·글꼴'. 구간 목록 줄은 [구간·유형]/[시작·끝·삭제] 두 줄, 체크박스는 글자 옆. 원래 `.card`(효과·점검)도 같은 모양 |
 | (이번) | **TMDB 로고 수정**: 예전 외부 주소가 403이라 깨져 보였음. TMDB 로고 안내 페이지(themoviedb.org/about/logos-attribution)의 공식 'Primary long (blue)' SVG를 `apps/web/public/brand/tmdb-logo.svg`로 넣고 그걸 씀(폭 180px). 로고를 바꾸려면 같은 페이지에서 받아 이 파일을 바꾸면 됨 |
 | (이번) | 3단계 작품 내용 칸(`.work-details-pane`)에 TMDB 검색 칸과 같은 배경(`--paper`). |

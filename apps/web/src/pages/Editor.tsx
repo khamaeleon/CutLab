@@ -358,7 +358,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'video' ? (
               <>
-                <InspectorCard title="영상 클립" note={selectedSourceLabel}>{segmentList}</InspectorCard>
+                <InspectorCard title="영상 클립" note={selectedSourceLabel} className="inspector-list">{segmentList}</InspectorCard>
                 <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
               </>
             ) : null}
@@ -420,7 +420,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                     <label className="inspector-check"><input type="checkbox" checked={draft.narrationMode === 'caption' || !!selectedSegment.narrationMuted} disabled={busy || draft.narrationMode === 'caption'} onChange={(event) => updateSegment({ ...selectedSegment, narrationMuted: event.target.checked })} /> 이 구간은 음성 없이 자막만</label>
                   </InspectorCard>
                 ) : null}
-                <InspectorCard title="구간 목록">{segmentList}</InspectorCard>
+                <InspectorCard title="구간 목록" className="inspector-list">{segmentList}</InspectorCard>
               </>
             ) : null}
 
@@ -470,7 +470,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                   </InspectorCard>
                 ) : <p className="muted small">타임라인에서 자막이나 원본 대사 클립을 선택하세요.</p>}
                 {draft.editingPreset && <button type="button" className="ghost" onClick={addReferenceCue}>재생 위치에 자막 추가</button>}
-                {!draft.editingPreset && <InspectorCard title="구간 목록">{segmentList}</InspectorCard>}
+                {!draft.editingPreset && <InspectorCard title="구간 목록" className="inspector-list">{segmentList}</InspectorCard>}
               </>
             ) : null}
 
