@@ -10,8 +10,8 @@ const segs: Segment[] = [
   { id: 's1', type: 'narrate', src: [4, 21], narration: '첫 내레이션', caption: 'auto' },
   { id: 's2', type: 'dialogue', src: [65, 75.5] },
 ];
-const show = (mode: 'media' | 'audio' | 'captions', onChange = vi.fn()) =>
-  render(<SegmentList mode={mode} segments={segs} onChange={onChange} onSeek={() => undefined} outputStart={() => 0} />);
+const show = (mode: 'media' | 'audio' | 'captions', onChange = vi.fn(), onSeek = vi.fn(), onSelect = vi.fn()) =>
+  render(<SegmentList mode={mode} segments={segs} onChange={onChange} onSeek={onSeek} onSelect={onSelect} outputStart={(i) => [0, 17][i]} />);
 
 describe('clip cards by tab', () => {
   it('shows times as minutes:seconds in every tab', () => {
@@ -22,7 +22,7 @@ describe('clip cards by tab', () => {
   it('media: type, start/end and delete only', () => {
     const onChange = vi.fn();
     show('media', onChange);
-    expect(screen.getAllByLabelText('구간 유형')).toHaveLength(2);
+    expect(screen.queryByLabelText('구간 유형')).toBeNull();
     expect(screen.queryByLabelText('내레이션')).toBeNull();
     expect(screen.queryByLabelText('대사 자막')).toBeNull();
     const end = screen.getAllByLabelText('끝')[1] as HTMLInputElement;
@@ -55,5 +55,21 @@ describe('clip cards by tab', () => {
     expect(screen.queryByLabelText('구간 유형')).toBeNull();
     fireEvent.change(narr, { target: { value: '짧게 바꾼 자막' } });
     expect(onChange.mock.calls.at(-1)![0][0].caption).toBe('짧게 바꾼 자막');
+  });
+});
+
+describe('picking a clip', () => {
+  it('moves the preview to that scene when the card is clicked', () => {
+    const onSeek = vi.fn(); const onSelect = vi.fn();
+    show('media', vi.fn(), onSeek, onSelect);
+    fireEvent.click(screen.getByText('#2 · 원본 대사'));
+    expect(onSelect).toHaveBeenLastCalledWith('s2');
+    expect(onSeek).toHaveBeenLastCalledWith(17);
+  });
+  it('does not jump while typing in a field of the card', () => {
+    const onSeek = vi.fn();
+    show('media', vi.fn(), onSeek);
+    fireEvent.click(screen.getAllByLabelText('시작')[1]);
+    expect(onSeek).not.toHaveBeenCalled();
   });
 });
