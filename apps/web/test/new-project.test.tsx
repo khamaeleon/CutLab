@@ -205,26 +205,22 @@ describe('NewProject', () => {
     expect(await screen.findByRole('heading', { name: '영상 소스 선택' })).toBeTruthy();
   });
 
-  it('prepares after the clip step and fills inputs only when the AI recommendation is applied', async () => {
+  it('prepares after the clip step; work info has no AI recommendation and later steps still do', async () => {
     withPrepare();
     render(<NewProject onCreated={() => undefined} />);
     await toStep2();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/projects/prepare')?.body).toMatchObject({ clips: [{ libraryId: 'L1', start: 10, end: 100 }] }));
-    // 준비가 끝나도 입력값은 자동으로 바뀌지 않는다
+    // 준비가 끝나도 입력값은 자동으로 바뀌지 않고, 작품 정보에는 AI 추천 버튼이 없다(TMDB로 가져온다)
     await waitNext();
     expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByRole('button', { name: /AI 추천$/ })).toBeNull();
     expect(calls.some((c) => c.url.endsWith('/suggest'))).toBe(false);
-    await applyAi();
-    expect(calls.find((c) => c.url === '/api/projects/P1/suggest')?.body).toEqual({ provider: 'chatgpt' });
-    expect((screen.getByLabelText('등장인물 (한 줄에 "이름: 설명")') as HTMLTextAreaElement).value).toBe('찰리: 중절모 쓴 남자');
-    expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Chaplin Fest');
-    expect(screen.getByText(/모던 타임즈/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '추정 적용' }));
-    expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('모던 타임즈');
+    fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '모던 타임즈' } });
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect((screen.getByLabelText('해설 시각') as HTMLSelectElement).value).not.toBe('critique');
     await applyAi();
+    expect(calls.find((c) => c.url === '/api/projects/P1/suggest')?.body).toEqual({ provider: 'chatgpt' });
     expect((screen.getByLabelText('해설 시각') as HTMLSelectElement).value).toBe('critique');
     expect((screen.getByLabelText('성우') as HTMLSelectElement).value).toBe('coral');
   }, 15000);
@@ -453,14 +449,6 @@ describe('NewProject review fixes', () => {
     })(handler);
     let retried = false;
   }
-  async function applyAiReview() {
-    // 준비가 끝나면 버튼이 다시 그려질 수 있어 매번 새로 찾는다
-    await waitFor(() => expect((screen.getByRole('button', { name: /AI 추천$/ }) as HTMLButtonElement).disabled).toBe(false), { timeout: 5000 });
-    fireEvent.click(screen.getByRole('button', { name: /AI 추천$/ }));
-    fireEvent.click(screen.getAllByRole('button', { name: '이 AI로 추천 요청' })[0]);
-    fireEvent.click(await screen.findByRole('button', { name: '이 추천 적용' }, { timeout: 5000 }));
-  }
-
   it('prepares again when a resumed draft changes its ranges', async () => {
     twoProjects();
     render(<NewProject onCreated={() => undefined} draftId="P1" />);
@@ -473,26 +461,6 @@ describe('NewProject review fixes', () => {
     expect(within(screen.getByTestId('clip-0')).getByRole('slider', { name: '구간 끝' }).getAttribute('aria-valuenow')).toBe('90');
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/projects/prepare')).toHaveLength(1));
-  }, 15000);
-
-  it('clears old AI values when a new preparation brings nothing', async () => {
-    twoProjects({ p2Error: 'quota' });
-    render(<NewProject onCreated={() => undefined} />);
-    await pickFile();
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    const first = await screen.findByTestId('clip-0');
-    slideTo(within(first).getByRole('slider', { name: '구간 시작' }), 10);
-    slideTo(within(first).getByRole('slider', { name: '구간 끝' }), 100);
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    await applyAiReview();
-    expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('Inception');
-    fireEvent.click(screen.getByRole('button', { name: '이전' }));
-    slideTo(within(await screen.findByTestId('clip-0')).getByRole('slider', { name: '구간 끝' }), 80);
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    await waitFor(() => expect(calls.filter((c) => c.url === '/api/projects/prepare')).toHaveLength(2));
-    await screen.findByLabelText('작품명 *');
-    expect((screen.getByLabelText('작품명 *') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('줄거리 메모') as HTMLTextAreaElement).value).toBe('');
   }, 15000);
 
   it('keeps polling after "다시 시도" on a failed preparation', async () => {
