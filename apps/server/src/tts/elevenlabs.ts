@@ -82,10 +82,10 @@ const TONE: Record<string, string> = {
   calm: '차분함', deep: '낮고 묵직', warm: '따뜻함', confident: '자신감', professional: '또렷함', soft: '부드러움', husky: '허스키',
   mature: '성숙함', casual: '편안함', serious: '진지함', crisp: '또렷함', smooth: '매끄러움', expressive: '표현력', gentle: '부드러움',
   energetic: '활기', intense: '긴장감', dramatic: '극적', raspy: '거친 음색', relaxed: '편안함', classy: '세련됨', formal: '격식',
+  excited: '신남', chill: '느긋함', cute: '귀여움', modulated: '억양 풍부', upbeat: '경쾌함', meditative: '잔잔함', sassy: '당돌함',
 };
-/** 드라마·영화 줄거리 낭독에 맞는 용도 태그 */
-const STORY_USE_CASES = ['narrative_story', 'entertainment_tv'] as const;
-const MAX_STORY_VOICES = 20;
+/** 드라마·영화 줄거리 낭독에 맞는 용도 태그와 각 몇 명을 보여 줄지(방송용은 덜 쓰여 따로 자리를 둔다) */
+const STORY_USE_CASES = [['narrative_story', 12], ['entertainment_tv', 8]] as const;
 
 /**
  * ElevenLabs 보이스 라이브러리에서 한국어로 이야기를 읽어 주는(줄거리 낭독·방송) 목소리를 많이 쓰인 순서로 고른다.
@@ -94,28 +94,30 @@ const MAX_STORY_VOICES = 20;
 export async function listStoryVoices(deps: { apiKey?: string; fetch?: typeof fetch }): Promise<StoryVoice[]> {
   if (!deps.apiKey) return [];
   const f = deps.fetch ?? fetch;
-  type Shared = { voice_id: string; public_owner_id: string; name: string; gender?: string; age?: string; descriptive?: string; preview_url?: string; usage_character_count_1y?: number };
+  type Shared = { voice_id: string; public_owner_id: string; name: string; language?: string; gender?: string; age?: string; descriptive?: string; preview_url?: string; usage_character_count_1y?: number; free_users_allowed?: boolean };
   const found = new Map<string, Shared>();
-  for (const useCase of STORY_USE_CASES) {
+  for (const [useCase, take] of STORY_USE_CASES) {
     try {
       const sp = new URLSearchParams({ page_size: '30', language: 'ko', use_cases: useCase, sort: 'usage_character_count_1y' });
       const res = await f(`${API}/shared-voices?${sp}`, { headers: { 'xi-api-key': deps.apiKey } });
       if (!res.ok) continue;
       const j = (await res.json()) as { voices?: Shared[] };
-      for (const v of j.voices ?? []) {
-        if (/^[A-Za-z0-9]{8,64}$/.test(v.voice_id) && v.public_owner_id && !found.has(v.voice_id)) found.set(v.voice_id, v);
-      }
+      // 언어 필터가 느슨한 분류가 있어(방송용에 영어·스페인어가 섞임) 한국어만 남긴다.
+      const korean = (j.voices ?? [])
+        .filter((v) => (v.language ?? 'ko') === 'ko' && /^[A-Za-z0-9]{8,64}$/.test(v.voice_id) && v.public_owner_id && !found.has(v.voice_id))
+        .sort((a, b) => (b.usage_character_count_1y ?? 0) - (a.usage_character_count_1y ?? 0))
+        .slice(0, take);
+      for (const v of korean) found.set(v.voice_id, v);
     } catch {
       /* 다음 용도로 계속 */
     }
   }
   return [...found.values()]
     .sort((a, b) => (b.usage_character_count_1y ?? 0) - (a.usage_character_count_1y ?? 0))
-    .slice(0, MAX_STORY_VOICES)
     .map((v) => {
       libraryOwners.set(v.voice_id, v.public_owner_id);
       libraryNames.set(v.voice_id, v.name);
-      const tags = [GENDER[v.gender ?? ''], AGE[v.age ?? ''], TONE[v.descriptive ?? '']].filter(Boolean);
+      const tags = [GENDER[v.gender ?? ''], AGE[v.age ?? ''], TONE[v.descriptive ?? ''], v.free_users_allowed === false ? '유료 요금제' : ''].filter(Boolean);
       return {
         id: `${ELEVEN_PREFIX}${v.voice_id}`,
         label: [v.name.trim(), ...tags].join(' · '),

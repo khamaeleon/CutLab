@@ -73,11 +73,12 @@ describe('ElevenLabs voice', () => {
     const reqs: Req[] = [];
     const f = fakeFetch(reqs, (r) => Response.json({ voices: r.url.includes('narrative_story')
       ? [shared(), shared({ voice_id: 'storyVoice0002', name: '서연', gender: 'female', age: 'young', descriptive: 'calm', usage_character_count_1y: 99 })]
-      : [shared(), shared({ voice_id: 'bad/../id' })] }));
+      : [shared(), shared({ voice_id: 'bad/../id' }), shared({ voice_id: 'englishVoice1', language: 'en' }), shared({ voice_id: 'paidVoice0001', name: 'Jina', gender: 'female', age: 'middle_aged', descriptive: 'confident', usage_character_count_1y: 5, free_users_allowed: false })] }));
     const voices = await listStoryVoices({ apiKey: 'k', fetch: f });
     expect(voices).toEqual([
       { id: 'el:storyVoice0002', label: '서연 · 여 · 청년 · 차분함', previewUrl: 'https://cdn.example/p.mp3' },
       { id: 'el:storyVoice0001', label: '민준 · 남 · 중년 · 낮고 묵직', previewUrl: 'https://cdn.example/p.mp3' },
+      { id: 'el:paidVoice0001', label: 'Jina · 여 · 중년 · 자신감 · 유료 요금제', previewUrl: 'https://cdn.example/p.mp3' },
     ]);
     expect(reqs.map((r) => r.url)).toEqual([
       expect.stringContaining('/shared-voices?page_size=30&language=ko&use_cases=narrative_story'),
@@ -86,6 +87,15 @@ describe('ElevenLabs voice', () => {
     expect((reqs[0].init!.headers as Record<string, string>)['xi-api-key']).toBe('k');
     expect(await listStoryVoices({ apiKey: undefined, fetch: f })).toEqual([]);
     expect(await listStoryVoices({ apiKey: 'k', fetch: fakeFetch([], () => new Response('no', { status: 401 })) })).toEqual([]);
+  });
+
+  it('keeps room for drama-friendly broadcast voices next to the most used storytellers', async () => {
+    resetStoryVoices();
+    const many = (prefix: string, n: number, uses: number) => Array.from({ length: n }, (_, i) => shared({ voice_id: `${prefix}${String(i).padStart(8, '0')}`, usage_character_count_1y: uses - i }));
+    const f = fakeFetch([], (r) => Response.json({ voices: r.url.includes('narrative_story') ? many('story', 30, 1_000_000) : many('tvshow', 30, 100) }));
+    const voices = await listStoryVoices({ apiKey: 'k', fetch: f });
+    expect(voices).toHaveLength(20);
+    expect(voices.filter((v) => v.id.startsWith('el:tvshow'))).toHaveLength(8);
   });
 
   it('adds a library voice to the account the first time it is used, then speaks', async () => {
