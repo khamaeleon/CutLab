@@ -59,7 +59,7 @@ npm run typecheck    # tsc -p tsconfig.json
 - 키 값은 로그나 출력에 찍지 않아요.
 - 사용하는 변수:
   - OpenAI: `OPENAI_API_KEY`, `ANALYSIS_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE_*`, `IMAGE_MODEL`(선택)
-  - ElevenLabs 음성(선택): `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`(기본 `eleven_multilingual_v2`). 성우 id가 `el:<voice_id>`이면 `tts/route.ts`가 ElevenLabs로 보내요. 감정은 문장형 지시 대신 `voice_settings`(안정성·스타일)로 옮겨요(`tts/elevenlabs.ts`). 목록은 `/api/voices`가 10분 기억해요. 예상 비용(`cost.ts`)은 아직 OpenAI 요금 기준이에요.
+  - ElevenLabs 음성(**사실상 필수**, 성우 목록이 여기서 나옴): `ELEVENLABS_API_KEY`(`sk_`로 시작하는 실제 키. 키 ID를 넣으면 목록이 비어요), `ELEVENLABS_MODEL`(기본 `eleven_multilingual_v2`). 성우 id가 `el:<voice_id>`이면 `tts/route.ts`가 ElevenLabs로 보내요. 감정은 문장형 지시 대신 `voice_settings`(안정성·스타일)로 옮겨요(`tts/elevenlabs.ts`). 목록은 `/api/voices`가 10분 기억해요. 예상 비용(`cost.ts`)은 아직 OpenAI 요금 기준이에요.
   - 단계별 AI 추천(선택): `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`; `GEMINI_API_KEY`, `GEMINI_MODEL`. 키가 설정된 공급자 버튼만 활성화돼요. 기본 모델은 `claude-sonnet-5`, `gemini-3.8-flash`예요.
   - TMDB 작품 검색(선택): `TMDB_API_READ_ACCESS_TOKEN`. 3단계에서 영화·드라마를 검색해 제목·연도·감독/제작자·출연진·줄거리를 입력해요. TMDB 로고와 고지 문구를 UI에 표시하며, 상업적 사용 라이선스를 확인해야 해요.
   - YouTube 업로드: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`
@@ -128,6 +128,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | **성우 목록을 ElevenLabs 줄거리 낭독 성우로 교체**: `/api/voices`가 보이스 라이브러리(`/v1/shared-voices`, language=ko, use_cases=narrative_story·entertainment_tv)에서 많이 쓰인 순으로 최대 20명을 보여 줌(`listStoryVoices`, 10분 캐시). 예전 OpenAI 성우·내 계정 목소리는 목록에서 뺌(예전 프로젝트에 저장된 성우는 '예전 성우'로 표시되고 그대로 동작). 처음 쓰는 라이브러리 성우는 TTS가 400/404면 `/v1/voices/add/{owner}/{id}`로 계정에 추가한 뒤 다시 시도. 미리듣기는 감정이 '자동'이면 라이브러리 미리듣기 mp3를 씀. 성우를 안 고르면 목록 첫 성우. 테스트는 `useTempHome`에서 ELEVENLABS_API_KEY를 지움(실제 키로 네트워크에 나가지 않게) |
 | (이번) | 3단계(작품 정보)에서 **AI 추천 버튼 제거**. 작품 정보는 TMDB 검색이나 직접 입력으로 채움. 서버의 3단계 추천(`suggest`)과 다른 단계(2·4·5)의 AI 추천은 그대로 |
 | (이번) | 1단계 **참고 숏츠** 다시 넣음: 업로드 오른쪽(`new/ReferenceShorts.tsx`, 좁으면 아래로). 검색 결과의 조회수·좋아요·댓글·구독자 수·구독자 대비 조회수·길이·올린 날을 **참고로만** 보여 줌(고르기·원본 찾기·가져오기 없음). 정렬: 관련도/조회수/최신(`/api/youtube/search?order=`). 구독자 수는 `channels.list`로 받고 비공개면 표시 안 함. 예전 `ReferencePicker`는 코드만 남아 있음 |
 | (이번) | 드라마 숏츠 제작 기법 반영: ① 분석 후 원본 대사 구간의 **호흡(말 없는 틈) 자르기**(`core/breaths.ts`의 `trimBreaths`, STT 기준, 0.35초 넘는 틈) ② 나뉜 대사 조각 두 번째부터 **1.1배 펀치인**(`effect.punch`) ③ **음량 기준**: 프록시·내레이션을 -16 LUFS로 맞추고(`preprocess`, `normalizeVoice`), 효과음 -9dB, 내레이션 밑 원본 -16.5dB(`AUDIO_LEVELS`) ④ 3단계 **작품 선정 점검**(`GET /api/work-check`: 같은 작품 숏츠 최고 조회수=수요, 1년 넘게 남은 숏츠 수=참고) ⑤ **내레이션/대사 자막 구분**(대사 흰색 Pretendard, 내레이션 노랑 Black Han Sans, `Cue.kind`, `layout.dialogueColor`) ⑥ **첫 장면 규칙**: 프롬프트 '첫 장면(후킹)' + 경고 `silent-opening` |

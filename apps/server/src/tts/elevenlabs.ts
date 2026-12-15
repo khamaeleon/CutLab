@@ -16,6 +16,10 @@ const EMOTION_SETTINGS: Record<Exclude<Emotion, 'auto'>, VoiceSettings> = {
   serious: { stability: 0.65, similarity_boost: 0.75, style: 0.1, use_speaker_boost: true },
 };
 
+/** 보이스 라이브러리 목소리 id → 올린 사람 id, 이름(내 계정에 추가할 때 쓴다). 목록을 불러올 때 채운다. */
+const libraryOwners = new Map<string, string>();
+const libraryNames = new Map<string, string>();
+
 export type ElevenDeps = {
   apiKey: string;
   model: string;
@@ -42,13 +46,27 @@ export function elevenVoice(deps: ElevenDeps): VoiceProvider {
   const probe = deps.probe ?? audioDurationMs;
   return {
     async synthesize(text, { voice, emotion, outFile }) {
-      const id = voice.startsWith(ELEVEN_PREFIX) ? voice.slice(ELEVEN_PREFIX.length) : voice;
+      let id = voice.startsWith(ELEVEN_PREFIX) ? voice.slice(ELEVEN_PREFIX.length) : voice;
       const settings = emotion && emotion !== 'auto' ? EMOTION_SETTINGS[emotion] : undefined;
-      const res = await f(`${API}/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_128`, {
+      const speak = () => f(`${API}/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_128`, {
         method: 'POST',
         headers: { 'xi-api-key': deps.apiKey, 'content-type': 'application/json', accept: 'audio/mpeg' },
         body: JSON.stringify({ text, model_id: deps.model, ...(settings && { voice_settings: settings }) }),
       });
+      let res = await speak();
+      // 보이스 라이브러리 목소리는 내 계정에 추가해야 API로 쓸 수 있다. 처음 쓸 때 한 번 추가하고 다시 시도한다.
+      const owner = libraryOwners.get(id);
+      if (!res.ok && owner && (res.status === 400 || res.status === 404)) {
+        const added = await f(`${API}/voices/add/${encodeURIComponent(owner)}/${encodeURIComponent(id)}`, {
+          method: 'POST',
+          headers: { 'xi-api-key': deps.apiKey, 'content-type': 'application/json' },
+          body: JSON.stringify({ new_name: libraryNames.get(id) ?? id }),
+        });
+        if (!added.ok) throw await failure(added, '성우 추가');
+        const j = (await added.json().catch(() => ({}))) as { voice_id?: string };
+        if (j.voice_id && /^[A-Za-z0-9]{8,64}$/.test(j.voice_id)) id = j.voice_id;
+        res = await speak();
+      }
       if (!res.ok) throw await failure(res, '음성 생성');
       await writeFile(outFile, Buffer.from(await res.arrayBuffer()));
       return { durationMs: await probe(outFile) };
@@ -56,17 +74,66 @@ export function elevenVoice(deps: ElevenDeps): VoiceProvider {
   };
 }
 
-/** 계정에서 쓸 수 있는 목소리. 키가 없거나 실패하면 빈 목록(OpenAI 목소리는 그대로 쓸 수 있게). */
-export async function listElevenVoices(deps: { apiKey?: string; fetch?: typeof fetch }): Promise<Array<{ id: string; label: string }>> {
+export type StoryVoice = { id: string; label: string; previewUrl?: string };
+
+const GENDER: Record<string, string> = { male: '남', female: '여', neutral: '중성' };
+const AGE: Record<string, string> = { young: '청년', middle_aged: '중년', old: '노년' };
+const TONE: Record<string, string> = {
+  calm: '차분함', deep: '낮고 묵직', warm: '따뜻함', confident: '자신감', professional: '또렷함', soft: '부드러움', husky: '허스키',
+  mature: '성숙함', casual: '편안함', serious: '진지함', crisp: '또렷함', smooth: '매끄러움', expressive: '표현력', gentle: '부드러움',
+  energetic: '활기', intense: '긴장감', dramatic: '극적', raspy: '거친 음색', relaxed: '편안함', classy: '세련됨', formal: '격식',
+};
+/** 드라마·영화 줄거리 낭독에 맞는 용도 태그 */
+const STORY_USE_CASES = ['narrative_story', 'entertainment_tv'] as const;
+const MAX_STORY_VOICES = 20;
+
+/**
+ * ElevenLabs 보이스 라이브러리에서 한국어로 이야기를 읽어 주는(줄거리 낭독·방송) 목소리를 많이 쓰인 순서로 고른다.
+ * 키가 없거나 실패하면 빈 목록.
+ */
+export async function listStoryVoices(deps: { apiKey?: string; fetch?: typeof fetch }): Promise<StoryVoice[]> {
   if (!deps.apiKey) return [];
-  try {
-    const res = await (deps.fetch ?? fetch)(`${API}/voices`, { headers: { 'xi-api-key': deps.apiKey } });
-    if (!res.ok) return [];
-    const j = (await res.json()) as { voices?: Array<{ voice_id: string; name: string }> };
-    return (j.voices ?? [])
-      .filter((v) => /^[A-Za-z0-9]{8,64}$/.test(v.voice_id))
-      .map((v) => ({ id: `${ELEVEN_PREFIX}${v.voice_id}`, label: `ElevenLabs · ${v.name}` }));
-  } catch {
-    return [];
+  const f = deps.fetch ?? fetch;
+  type Shared = { voice_id: string; public_owner_id: string; name: string; gender?: string; age?: string; descriptive?: string; preview_url?: string; usage_character_count_1y?: number };
+  const found = new Map<string, Shared>();
+  for (const useCase of STORY_USE_CASES) {
+    try {
+      const sp = new URLSearchParams({ page_size: '30', language: 'ko', use_cases: useCase, sort: 'usage_character_count_1y' });
+      const res = await f(`${API}/shared-voices?${sp}`, { headers: { 'xi-api-key': deps.apiKey } });
+      if (!res.ok) continue;
+      const j = (await res.json()) as { voices?: Shared[] };
+      for (const v of j.voices ?? []) {
+        if (/^[A-Za-z0-9]{8,64}$/.test(v.voice_id) && v.public_owner_id && !found.has(v.voice_id)) found.set(v.voice_id, v);
+      }
+    } catch {
+      /* 다음 용도로 계속 */
+    }
   }
+  return [...found.values()]
+    .sort((a, b) => (b.usage_character_count_1y ?? 0) - (a.usage_character_count_1y ?? 0))
+    .slice(0, MAX_STORY_VOICES)
+    .map((v) => {
+      libraryOwners.set(v.voice_id, v.public_owner_id);
+      libraryNames.set(v.voice_id, v.name);
+      const tags = [GENDER[v.gender ?? ''], AGE[v.age ?? ''], TONE[v.descriptive ?? '']].filter(Boolean);
+      return {
+        id: `${ELEVEN_PREFIX}${v.voice_id}`,
+        label: [v.name.trim(), ...tags].join(' · '),
+        ...(v.preview_url?.startsWith('https://') && { previewUrl: v.preview_url }),
+      };
+    });
 }
+
+let storyCache: { at: number; voices: StoryVoice[] } | undefined;
+/** 10분 동안 기억한다(성우 선택을 열 때마다 부르지 않게). */
+export async function cachedStoryVoices(deps: { apiKey?: string; fetch?: typeof fetch }): Promise<StoryVoice[]> {
+  if (!deps.apiKey) return [];
+  if (storyCache && Date.now() - storyCache.at < 10 * 60_000) return storyCache.voices;
+  const voices = await listStoryVoices(deps);
+  if (voices.length) storyCache = { at: Date.now(), voices };
+  return voices;
+}
+/** 마지막으로 불러온 목록(네트워크를 쓰지 않는다). AI 추천에서 성우를 고를 때 쓴다. */
+export const lastStoryVoices = () => storyCache?.voices ?? [];
+/** 테스트용 */
+export const resetStoryVoices = () => { storyCache = undefined; libraryOwners.clear(); libraryNames.clear(); };

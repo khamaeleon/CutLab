@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, VOICES, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, isVoice,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
@@ -40,7 +40,7 @@ import { toEnglishQuery } from './pd/translate';
 import { identifyReference, type Identified, type RefInfo } from './pd/identify';
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
-import { elevenVoice, listElevenVoices } from './tts/elevenlabs';
+import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
 import { voiceSample } from './tts/samples';
@@ -119,16 +119,6 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const voice =
     deps.voice ??
     routedVoice(openaiVoice(), cfg.elevenlabsKey ? elevenVoice({ apiKey: cfg.elevenlabsKey, model: cfg.elevenlabsModel }) : undefined);
-  /** ElevenLabs 목소리 목록은 10분 동안 기억한다(성우 선택을 열 때마다 부르지 않게). */
-  let elevenCache: { at: number; voices: Array<{ id: string; label: string }> } | undefined;
-  const elevenVoices = async () => {
-    const apiKey = loadConfig().elevenlabsKey;
-    if (!apiKey) return [];
-    if (elevenCache && Date.now() - elevenCache.at < 10 * 60_000) return elevenCache.voices;
-    const voices = await listElevenVoices({ apiKey, fetch: deps.fetch });
-    if (voices.length) elevenCache = { at: Date.now(), voices };
-    return voices;
-  };
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
   const render = deps.render ?? realRender;
   const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
@@ -420,11 +410,22 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     return detail(id);
   });
 
-  app.get('/api/voices', async () => ({
-    voices: [...VOICES, ...(await elevenVoices())],
+  // 성우는 ElevenLabs 보이스 라이브러리의 한국어 줄거리 낭독용 목소리만 보여 준다(예전 OpenAI 목소리는 목록에서 뺐다).
+  app.get('/api/voices', async () => {
+    const apiKey = loadConfig().elevenlabsKey;
+    const voices = await cachedStoryVoices({ apiKey, fetch: deps.fetch });
+    const voiceNotice = voices.length
+      ? undefined
+      : apiKey
+        ? 'ElevenLabs에서 성우 목록을 가져오지 못했어요. .env의 ELEVENLABS_API_KEY가 sk_로 시작하는 실제 키인지 확인해 주세요'
+        : '.env에 ELEVENLABS_API_KEY(sk_로 시작)를 넣으면 줄거리 낭독용 성우 목록이 나와요';
+    return {
+    voices,
+    ...(voiceNotice && { voiceNotice }),
     emotions: Object.entries(EMOTIONS).map(([id, e]) => ({ id, label: e.label })),
     perspectives: Object.entries(PERSPECTIVES).map(([id, x]) => ({ id, label: x.label })),
-  }));
+    };
+  });
 
   app.get<{ Params: { voice: string }; Querystring: { emotion?: string } }>('/api/voices/:voice/sample', async (req, reply) => {
     const v = req.params.voice;

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { EMOTIONS, LayoutSchema, PERSPECTIVES, TARGETS, VOICES, type Emotion, type FormatId, type Layout, type NarrationShareChoice, type Perspective, type Style, type TargetSec, type Utterance, type WorkInfo } from '@cutlab/core';
+import { EMOTIONS, LayoutSchema, PERSPECTIVES, TARGETS, type Emotion, type FormatId, type Layout, type NarrationShareChoice, type Perspective, type Style, type TargetSec, type Utterance, type WorkInfo } from '@cutlab/core';
+import { lastStoryVoices } from '../tts/elevenlabs';
 import { loadConfig } from '../config';
 import { textCost } from '../cost';
 import { listLibrary } from '../library';
@@ -172,7 +173,7 @@ export async function suggest(id: string, deps: { provider?: AIProvider; client?
     `- segments: 이어 붙인 영상 타임라인에서 맥락이 완결되는 장면 구간을 필요한 만큼 고르세요. 구간 개수 제한은 두지 않습니다. 각 항목은 {start, end} 초 단위이며 시작 시간 순으로 정렬하고, 겹치지 않게 하세요. 장면 전환이나 의미 있는 대사·행동이 끝나는 지점에서 나누고, 한 장면 중간을 임의로 자르지 마세요. 모든 구간의 합계는 최소 ${Math.ceil((allowed[0] ?? 60) * 0.8)}초 이상, 10분 이하이며 전체 길이 ${Math.floor(pre.duration)}초를 넘지 않게 하세요.`,
     '- screenFormat: story-recap 또는 movie-message 중 장면에 맞는 화면 구성.',
     '- layout: 모바일 세로 영상에서 인물과 자막이 잘 보이도록 추천. 위치 값은 기본 위치에서 움직일 px, focusX/Y는 0~1, 색은 #rrggbb 또는 null(기본값 사용).',
-    `성우 목록: ${VOICES.map((v) => `${v.id}(${v.label})`).join(', ')}`,
+    `성우 목록: ${lastStoryVoices().map((v) => `${v.id}(${v.label})`).join(', ') || '(없음 — voice는 null)'}`,
     `해설 시각: ${Object.entries(PERSPECTIVES).map(([k, v]) => `${k}(${v.label})`).join(', ')}`,
     ...(ref
       ? [
@@ -226,7 +227,7 @@ export async function suggest(id: string, deps: { provider?: AIProvider; client?
     perspective: (j.perspective in PERSPECTIVES ? j.perspective : 'auto') as Perspective,
     narrationShare: share,
     emotion: (j.emotion in EMOTIONS ? j.emotion : 'auto') as Emotion,
-    ...(VOICES.some((v) => v.id === j.voice) && { voice: j.voice }),
+    ...(lastStoryVoices().some((v) => v.id === j.voice) && { voice: j.voice }),
   };
   const total = pre.duration;
   const minimumRange = Math.min(total, Math.ceil((allowed[0] ?? 60) * 0.8));
