@@ -83,7 +83,7 @@ const TemplatePicker: React.FC<Props> = ({ layout, onApply, reference }) => {
             className="ghost"
             aria-label={current ? `${current.name} 삭제` : '템플릿 삭제'}
             disabled={!current}
-            onClick={() => current && void save(list.filter((x) => x.id !== current.id)).then((ok) => ok && setPicked(''))}
+            onClick={() => current && window.confirm(`“${current.name}” 템플릿을 지울까요? 되돌릴 수 없어요.`) && void save(list.filter((x) => x.id !== current.id)).then((ok) => ok && setPicked(''))}
           >
             삭제
           </button>

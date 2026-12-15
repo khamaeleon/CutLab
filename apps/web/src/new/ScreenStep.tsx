@@ -5,12 +5,11 @@ import { AIRecommendButton } from './AIRecommendButtons';
 import { TemplateCard } from './LayoutTemplates';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
-import { BackgroundPicker, TextColors, setLayout } from './ScreenControls';
+import { BackgroundPicker, TextColors, TextTypography, setLayout } from './ScreenControls';
 
 /** 5단계 화면 구성: 미리보기와 스타일 설정을 나란히 보여 준다. */
 export const ScreenStep: React.FC<{
   format: FormatId;
-  onFormat: (f: FormatId) => void;
   layout?: Layout;
   onChange: (l: Layout | undefined) => void;
   title: string;
@@ -19,7 +18,7 @@ export const ScreenStep: React.FC<{
   reference?: Reference;
   onRecommend?: () => void;
   recommendBusy?: boolean;
-}> = ({ format, onFormat, layout, onChange, title, clips, items, reference, onRecommend, recommendBusy }) => {
+}> = ({ format, layout, onChange, title, clips, items, reference, onRecommend, recommendBusy }) => {
   const first = clips[0];
   const item = first && items.find((i) => i.id === first.libraryId);
   return (
@@ -48,20 +47,17 @@ export const ScreenStep: React.FC<{
             <p className="muted small">색상과 글자 스타일은 각 요소별로 바꿀 수 있어요.</p>
           </div>
           <div className="screen-controls">
-          <div className="screen-control-group screen-format-group">
-            <h4>영상 형식</h4>
-            <div className="pv-fmt" role="group" aria-label="구성할 형식">
-              <button type="button" className={format === 'story-recap' ? 'on' : ''} onClick={() => onFormat('story-recap')}>스토리형</button>
-              <button type="button" className={format === 'movie-message' ? 'on' : ''} onClick={() => onFormat('movie-message')}>명작 메시지형</button>
-            </div>
-          </div>
           <div className="screen-bg-group">
             <h4>배경색</h4>
             <BackgroundPicker format={format} layout={layout} onChange={onChange} />
           </div>
           <div className="screen-text-group">
             <h4>글자 색</h4>
-            <TextColors format={format} layout={layout} onChange={onChange} />
+            <TextColors format={format} layout={layout} onChange={onChange} typography={false} />
+          </div>
+          <div className="screen-text-group screen-type-group">
+            <h4>글꼴·크기</h4>
+            <TextTypography format={format} layout={layout} onChange={onChange} />
           </div>
           <div className="screen-focus-group">
             <h4>영상 포커스</h4>

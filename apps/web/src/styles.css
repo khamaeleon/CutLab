@@ -1049,4 +1049,6 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .tpl-pick select { flex: 1; min-width: 0; }
 /* 템플릿을 위 카드로 옮긴 뒤: 포커스 칸을 넓히고, 설정이 길어지면 겹치지 않고 스크롤 */
 .screen-controls .screen-focus-group { grid-column: 1 / -1; }
-.wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: repeat(4, max-content); height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding-right: 2px; }
+.wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: repeat(5, max-content); height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding-right: 2px; }
+/* 영상 형식 선택을 뺀 뒤 배경색 칸을 한 줄 전체로 */
+.screen-controls .screen-bg-group { grid-column: 1 / -1; }

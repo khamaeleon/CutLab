@@ -128,6 +128,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | 5단계에서 **영상 형식(스토리형/명작 메시지형) 선택 제거**(형식은 AI 추천·분석이 정함). 설정 칸을 배경색 / 글자 색 / **글꼴·크기** 카드로 분리(`TextColors typography={false}` + `TextTypography`, 편집기·검토 화면은 예전처럼 한 칸). 템플릿 삭제 전에 확인 창 |
 | (이번) | **글꼴 14종**(`core/layout.ts`의 `FONTS`, 모두 SIL OFL/상업 무료): 굵은 제목(검은고딕·도현·주아·가석·베이글), 깔끔한 고딕(프리텐다드·본고딕·고딕 A1·IBM Plex), 명조·감성(나눔명조·고운바탕), 손글씨(나눔펜·개구·감자꽃). 글꼴 파일은 `templates/src/fonts.ts`에서 한 번에 불러오고 렌더 전 `loadFonts`로 기다림. 굵기는 `fontWeight(id)`. 내레이션 자막 글꼴을 따로 고를 수 있음(`layout.narrationFont`, 기본 검은고딕). **5단계 맨 위 '템플릿 선택' 카드**(`TemplateCard`): 저장한 구성을 선택 상자로 고르면 바로 적용, 삭제·지금 구성 저장. 5단계 설정 칸은 길어지면 안에서 스크롤 |
 | (이번) | **성우 목록을 ElevenLabs 줄거리 낭독 성우로 교체**: `/api/voices`가 보이스 라이브러리(`/v1/shared-voices`, language=ko, use_cases=narrative_story·entertainment_tv)에서 한국어(`language==='ko'`, 방송용 분류엔 다른 언어가 섞여 걸러 냄)만, 줄거리 낭독 12명 + 방송용 8명을 많이 쓰인 순으로 보여 줌(`listStoryVoices`, 10분 캐시). 무료 계정에서 못 쓰는 성우는 '유료 요금제' 표시. 예전 OpenAI 성우·내 계정 목소리는 목록에서 뺌(예전 프로젝트에 저장된 성우는 '예전 성우'로 표시되고 그대로 동작). 처음 쓰는 라이브러리 성우는 TTS가 400/404면 `/v1/voices/add/{owner}/{id}`로 계정에 추가한 뒤 다시 시도. 미리듣기는 감정이 '자동'이면 라이브러리 미리듣기 mp3를 씀. 성우를 안 고르면 목록 첫 성우. 테스트는 `useTempHome`에서 ELEVENLABS_API_KEY를 지움(실제 키로 네트워크에 나가지 않게) |
 | (이번) | 3단계(작품 정보)에서 **AI 추천 버튼 제거**. 작품 정보는 TMDB 검색이나 직접 입력으로 채움. 서버의 3단계 추천(`suggest`)과 다른 단계(2·4·5)의 AI 추천은 그대로 |
