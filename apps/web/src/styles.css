@@ -679,7 +679,7 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .tmdb-result-copy > span { display: -webkit-box; overflow: hidden; color: var(--graphite); font-size: 11px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tmdb-credit { display: grid; justify-items: start; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--graphite); font-size: 11px; }
 .tmdb-credit a { display: inline-flex; align-items: center; min-height: 24px; }
-.tmdb-credit img { display: block; width: 90px; max-height: 22px; }
+.tmdb-credit img { display: block; width: 180px; height: auto; }
 .tmdb-credit small { font-size: 10px; }
 
 
