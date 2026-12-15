@@ -32,9 +32,14 @@ export const LayoutSchema = z.object({
   showSubtitles: z.boolean().optional(),
   titleFont: z.enum(FONT_IDS).optional(),
   titleSize: z.number().int().min(24).max(180).optional(),
+  /** 제목·하단 제목의 [강조] 단어 글꼴(없으면 제목 글꼴)과 크기(둘레 글자 대비 %, 없으면 100) */
+  accentFont: z.enum(FONT_IDS).optional(),
+  accentSize: z.number().int().min(60).max(200).optional(),
   subtitleFont: z.enum(FONT_IDS).optional(),
   /** 내레이션 자막 글꼴(대사 자막과 구별). 없으면 검은고딕 */
   narrationFont: z.enum(FONT_IDS).optional(),
+  /** 내레이션 자막 크기(없으면 대사 자막 크기) */
+  narrationSize: z.number().int().min(18).max(120).optional(),
   subtitleSize: z.number().int().min(18).max(120).optional(),
   bottomFont: z.enum(FONT_IDS).optional(),
   bottomSize: z.number().int().min(18).max(120).optional(),
@@ -100,9 +105,13 @@ export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-st
     titleFont: l.titleFont ?? 'Black Han Sans',
     titleSize: l.titleSize ?? (format === 'story-recap' ? 92 : 84),
     subtitleFont: l.subtitleFont ?? 'Pretendard',
+    accentFont: l.accentFont ?? l.titleFont ?? 'Black Han Sans',
+    /** [강조] 단어 크기 배율(1 = 둘레 글자와 같음) */
+    accentScale: (l.accentSize ?? 100) / 100,
     /** 내레이션 자막 글꼴. 기본은 대사(Pretendard)와 다른 굵은 글꼴로 구별한다 */
     narrationFont: l.narrationFont ?? (preset === 'reference-story' ? l.subtitleFont ?? 'Pretendard' : 'Black Han Sans'),
     subtitleSize: l.subtitleSize ?? (format === 'story-recap' ? 64 : 60),
+    narrationSize: l.narrationSize ?? l.subtitleSize ?? (format === 'story-recap' ? 64 : 60),
     bottomFont: l.bottomFont ?? 'Black Han Sans',
     bottomSize: l.bottomSize ?? 72,
     titleColor: l.titleColor ?? c.titleColor,

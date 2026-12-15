@@ -13,7 +13,7 @@ export const Short: React.FC<ShortProps> = (props) => {
   useEffect(() => {
     const t = props.timeline;
     const y = layoutY(t.format, t.layout, t.editingPreset);
-    loadFonts(['Black Han Sans', 'Pretendard', y.titleFont, y.subtitleFont, y.narrationFont, y.bottomFont]).finally(() => continueRender(handle));
+    loadFonts(['Black Han Sans', 'Pretendard', y.titleFont, y.accentFont, y.subtitleFont, y.narrationFont, y.bottomFont]).finally(() => continueRender(handle));
   }, [handle]);
   return (
     <>
