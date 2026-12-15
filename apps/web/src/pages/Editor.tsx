@@ -14,7 +14,6 @@ import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
 import { ExtrasPanel } from '../editor/ExtrasPanel';
-import { LayoutMock } from '../new/LayoutMock';
 import { FocusPicker } from '../new/FocusPicker';
 import { ScreenSettings } from '../new/ScreenSettings';
 
@@ -24,6 +23,7 @@ import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
 import { FinalTimeline, type EditorTool } from '../editor/FinalTimeline';
 import { CueList } from '../editor/CueList';
+import { PreviewLayoutOverlay } from '../editor/PreviewLayoutOverlay';
 
 export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, reviewMode = false }) => {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -214,20 +214,14 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
     <div className="reference-layout-controls">
       <label><input type="checkbox" checked={draft.layout?.showTitle !== false} onChange={(e) => edit({ layout: { ...draft.layout, showTitle: e.target.checked } })} /> 제목 표시</label>
       <label><input type="checkbox" checked={draft.layout?.showSubtitles !== false} onChange={(e) => edit({ layout: { ...draft.layout, showSubtitles: e.target.checked } })} /> 자막 표시</label>
-      {([
-        ['titleSize', '제목 크기', 24, 180, 92],
-        ['subtitleSize', '자막 크기', 18, 120, 64],
-        ['titleDy', '제목 세로 위치', -1200, 1200, 0],
-        ['subtitleDy', '자막 세로 위치', -1200, 1200, 0],
-        ['videoDy', '영상 세로 위치', -1200, 1200, 0],
-      ] as const).map(([key, label, min, max, fallback]) => (
-        <label className="field" key={key}>
-          <span>{label} · {draft.layout?.[key] ?? fallback}</span>
-          <input type="range" min={min} max={max} value={draft.layout?.[key] ?? fallback}
-            onChange={(e) => edit({ layout: { ...draft.layout, [key]: Number(e.target.value) } })} />
-        </label>
-      ))}
     </div>
+  );
+  // 배치는 큰 미리보기에서 바로 옮긴다(PreviewLayoutOverlay). 카드에는 안내와 표시 여부만.
+  const placementGuide = (
+    <>
+      <p className="muted small inspector-card-note">왼쪽 미리보기에서 제목·자막·하단 제목을 눌러 고른 뒤 위아래로 끌어 옮겨요. 고른 뒤 ↑↓는 10px, Shift+↑↓는 50px씩 움직여요. 영상은 '영상 ↕' 손잡이로 옮겨요.</p>
+      {draft.editingPreset ? referenceLayoutControls : null}
+    </>
   );
   // 5단계 화면 구성과 같은 설정(좁은 칸이라 한 줄에 한 카드)
   const screenSettings = (
@@ -324,6 +318,9 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                 controls
                 style={{ width: '100%', aspectRatio: '9 / 16' }}
               />
+              {activeTool === 'text' || activeTool === 'layout' ? (
+                <PreviewLayoutOverlay format={draft.format} layout={draft.layout} preset={draft.editingPreset} onChange={(layout) => edit({ layout })} />
+              ) : null}
             </div>
           </div>
           <div className="capcut-preview-footer">
@@ -395,9 +392,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                 ) : null}
                 {textInspectorTab === 'screen' ? (
                   <>
-                    <InspectorCard title="위치·배치" note={draft.editingPreset ? undefined : '텍스트를 끌어 옮기거나, 선택한 뒤 ↑↓로 미세 조정해요'}>
-                      {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} /></div>}
-                    </InspectorCard>
+                    <InspectorCard title="위치·배치">{placementGuide}</InspectorCard>
                     {screenSettings}
                   </>
                 ) : null}
@@ -454,9 +449,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'layout' ? (
               <>
-                <InspectorCard title="화면 구성" note={draft.editingPreset ? undefined : '제목·자막·하단 제목을 끌어 옮기거나 선택한 뒤 ↑↓로 미세 조정해요'}>
-                  {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} /></div>}
-                </InspectorCard>
+                <InspectorCard title="위치·배치">{placementGuide}</InspectorCard>
                 {screenSettings}
               </>
             ) : null}
