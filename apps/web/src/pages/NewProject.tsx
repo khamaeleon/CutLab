@@ -660,8 +660,11 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
               <p className="muted small">영상의 길이와 나레이션 스타일을 설정해요. 초보자도 쉽게 원하는 분위기로 만들 수 있어요.</p>
             </div>
           </div>
-          <fieldset className="targets">
+          <section className="style-length-pane">
+          <fieldset className="length-options">
             <legend>영상 길이 {badge('target')}</legend>
+            <p className="muted small">숏츠 한 편의 목표 길이예요. 고른 구간이 목표 길이의 80% 이상이어야 해요.</p>
+            <div className="length-choices">
             {TARGETS.map((t, index) => (
               <label key={t.sec} className={target === t.sec ? 'on' : ''}>
                 <input
@@ -674,12 +677,17 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
                     setTarget(t.sec);
                   }}
                 />
-                <strong>{t.label}</strong>
-                <small>{['가볍고 핵심만', '조금 더 자세하게', '여유 있게 깊이 있게'][index]}</small>
+                <span className="length-dot" aria-hidden="true" />
+                <span className="length-text">
+                  <strong>{t.label}</strong>
+                  <small>{['가볍고 핵심만', '조금 더 자세하게', '여유 있게 깊이 있게'][index]}</small>
+                </span>
               </label>
             ))}
+            </div>
           </fieldset>
           {targetProblem ? <p className="error small">{targetProblem}</p> : null}
+          </section>
           <div className="style-step-grid">
           <section className="style-request-pane">
             <div className="style-request-head">
