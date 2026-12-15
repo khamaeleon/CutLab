@@ -16,6 +16,7 @@ export type Project = {
   formatReason?: string;
   renderProgress?: number;
   targetSec?: number;
+  editingPreset?: 'reference-story';
   style?: Style;
   clips?: Clip[];
   sources?: Attribution[];
@@ -32,7 +33,22 @@ export type Suggestion = {
   prompt: string;
   targetSec: number;
   style: Style;
+  range: { start: number; end: number };
+  ranges?: Array<{ start: number; end: number }>;
+  format: FormatId;
+  layout: NonNullable<Style['layout']>;
 };
+export type AIProvider = 'chatgpt' | 'claude' | 'gemini';
+export type AIProviderStatus = Record<AIProvider, boolean>;
+export type TmdbSearchResult = {
+  id: number;
+  mediaType: 'movie' | 'tv';
+  title: string;
+  year?: string;
+  overview: string;
+  posterUrl?: string;
+};
+export type TmdbWorkDetails = TmdbSearchResult & { director?: string; cast: string[] };
 export type LocalFile = { name: string; path: string; folder: string; size: number; mtime: string; imported: boolean };
 export type UploadRecord = { videoId: string; url: string; privacy: 'public' | 'private' | 'scheduled'; publishAt?: string; at: string; thumbnailError?: string };
 export type QaIssue = { kind: string; severity: 'warn' | 'info'; at?: number; segment?: string; message: string };
@@ -96,7 +112,7 @@ export const STATUS_LABEL: Record<ProjectStatus, string> = {
   uploaded: '업로드됨',
   preprocessing: '전처리 중',
   transcribing: '대사 인식 중',
-  suggesting: '입력칸 채우는 중',
+  suggesting: 'AI 추천 중',
   setup: '설정 중',
   analyzing: '장면 분석 중',
   voicing: '음성 생성 중',
@@ -123,6 +139,7 @@ export const api = {
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
+  quick: (libraryId: string) => call<Project>('/api/projects/quick', json('POST', { libraryId })),
   library: () => call<LibraryItem[]>('/api/library'),
   uploadToLibrary: (file: File) => {
     const form = new FormData();
@@ -143,6 +160,13 @@ export const api = {
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
   prepare: (body: { clips: Clip[]; reference?: Reference }) => call<Project>('/api/projects/prepare', json('POST', body)),
+  detectSpeechClips: (clips: Clip[]) => call<{ clips: Clip[] }>('/api/speech/detect', json('POST', { clips })),
+  aiProviders: () => call<AIProviderStatus>('/api/ai/providers'),
+  tmdbStatus: () => call<{ configured: boolean }>('/api/tmdb/status'),
+  tmdbSearch: (query: string) => call<{ results: TmdbSearchResult[] }>(`/api/tmdb/search?q=${encodeURIComponent(query)}`),
+  tmdbDetails: (mediaType: TmdbSearchResult['mediaType'], id: number) =>
+    call<TmdbWorkDetails>(`/api/tmdb/${mediaType}/${id}`),
+  suggest: (id: string, provider: AIProvider) => call<Suggestion>(`/api/projects/${id}/suggest`, json('POST', { provider })),
   start: (id: string, body: { work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<{ ok: true }>(`/api/projects/${id}/start`, json('POST', body)),
   ytSearch: (q: string) => call<{ results: Reference[] }>(`/api/youtube/search?q=${encodeURIComponent(q)}`),
   localFiles: () => call<{ files: LocalFile[]; missing: string[] }>('/api/folders/files'),

@@ -1,4 +1,7 @@
 import { createReadStream } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { execa } from 'execa';
 import { join } from 'node:path';
 import OpenAI from 'openai';
 import type { Utterance } from '@cutlab/core';
@@ -37,4 +40,29 @@ export async function transcribe(id: string, deps: { client?: TranscriptionClien
   await store.saveJson(id, 'utterances.json', utterances);
   await store.addCost(id, (Number(res.duration ?? 0) / 60) * PER_MINUTE.stt);
   return utterances;
+}
+
+/** 긴 원본도 API 파일 크기 제한 안에서 시간표시를 유지하며 인식한다. */
+export async function transcribeLong(id: string): Promise<Utterance[]> {
+  const pre = await store.loadJson<{ duration: number }>(id, 'preprocess.json');
+  if (!pre || pre.duration <= 600) return transcribe(id);
+  const client = openaiClient();
+  const dir = await mkdtemp(join(tmpdir(), 'cutlab-stt-'));
+  const lines: Utterance[] = [];
+  try {
+    for (let offset = 0; offset < pre.duration; offset += 480) {
+      const file = join(dir, 'chunk.mp3');
+      await execa('ffmpeg', ['-v', 'error', '-y', '-ss', String(offset), '-i', join(store.projectDir(id), 'audio.mp3'), '-t', String(Math.min(480, pre.duration - offset)), '-ac', '1', '-ar', '16000', '-b:a', '48k', file]);
+      const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment'] });
+      for (const s of res.segments ?? []) {
+        const text = String(s.text).trim();
+        if (text) lines.push({ start: offset + Number(s.start), end: offset + Number(s.end), text, lang: res.language });
+      }
+      await store.addCost(id, (Number(res.duration ?? 0) / 60) * PER_MINUTE.stt);
+    }
+    await store.saveJson(id, 'utterances.json', lines);
+    return lines;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

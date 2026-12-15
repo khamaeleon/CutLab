@@ -1,8 +1,21 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { clock, filmstripUrl, type LibraryItem } from '../api';
 import { dragRange, nudge, secAt, type Range } from './trim';
 
-const fmt = (s: number) => `${clock(s)}.${Math.round((s % 1) * 10) % 10}`;
+const fmt = (s: number) => {
+  const tenths = Math.round(s * 10);
+  const whole = Math.floor(tenths / 10);
+  const minutes = Math.floor(whole / 60);
+  return `${String(minutes).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}.${tenths % 10}`;
+};
+const rulerFmt = (s: number) => clock(s).split(':').map((n) => n.padStart(2, '0')).join(':');
+const parseTime = (value: string): number | null => {
+  const parts = value.trim().split(':').map(Number);
+  if (!value.trim() || parts.some((part) => !Number.isFinite(part) || part < 0) || parts.length > 3) return null;
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] * 3600 + parts[1] * 60 + parts[2];
+};
 
 /** CapCut처럼 필름스트립 위에서 양쪽 손잡이를 끌어 구간을 정한다. 가운데를 끌면 구간째 이동, 빈 곳을 누르면 그 위치로 재생 위치 이동. */
 export const TrimBar: React.FC<{
@@ -14,6 +27,10 @@ export const TrimBar: React.FC<{
 }> = ({ item, range, playhead, onChange, onSeek }) => {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ mode: 'start' | 'end' | 'move'; x0: number; r0: Range; moved: boolean } | null>(null);
+  const [startText, setStartText] = useState(fmt(range.start));
+  const [endText, setEndText] = useState(fmt(range.end));
+  useEffect(() => setStartText(fmt(range.start)), [range.start]);
+  useEffect(() => setEndText(fmt(range.end)), [range.end]);
   const d = Math.max(0.1, item.duration);
   const pct = (s: number) => `${(s / d) * 100}%`;
   const at = (x: number) => {
@@ -49,6 +66,17 @@ export const TrimBar: React.FC<{
     e.preventDefault();
     onChange(n);
     onSeek(which === 'end' ? n.end : n.start);
+  };
+  const commitTime = (which: 'start' | 'end') => {
+    const value = parseTime(which === 'start' ? startText : endText);
+    if (value === null) {
+      if (which === 'start') setStartText(fmt(range.start));
+      else setEndText(fmt(range.end));
+      return;
+    }
+    const next = dragRange(range, which, value, d);
+    onChange(next);
+    onSeek(which === 'start' ? next.start : next.end);
   };
   if (!(item.duration > 0)) return <p className="muted small">영상 길이를 확인하는 중이에요. 잠시 뒤 구간을 정할 수 있어요.</p>;
   return (
@@ -92,10 +120,22 @@ export const TrimBar: React.FC<{
         </div>
         <div className="trim-playhead" style={{ left: pct(Math.min(d, Math.max(0, playhead))) }} />
       </div>
+      <div className="trim-ruler" aria-hidden="true">
+        {[0, 0.25, 0.5, 0.75, 1].map((part, index) => (
+          <span key={part} className={index === 0 ? 'first' : index === 4 ? 'last' : ''} style={{ left: `${part * 100}%` }}>{rulerFmt(d * part)}</span>
+        ))}
+      </div>
       <div className="trim-times">
-        <span>{fmt(range.start)}</span>
-        <strong>{fmt(range.end - range.start)} 사용</strong>
-        <span>{fmt(range.end)}</span>
+        <label className="trim-time-field">
+          <span>시작</span>
+          <input aria-label="구간 시작 시간" inputMode="decimal" value={startText} onChange={(e) => setStartText(e.target.value)} onBlur={() => commitTime('start')} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        </label>
+        <label className="trim-time-field">
+          <span>끝</span>
+          <input aria-label="구간 끝 시간" inputMode="decimal" value={endText} onChange={(e) => setEndText(e.target.value)} onBlur={() => commitTime('end')} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        </label>
+        <div className="trim-time-badge selected"><span>선택 구간</span><strong>{fmt(range.end - range.start)}</strong></div>
+        <div className="trim-time-badge"><span>전체 시간</span><strong>{fmt(d)}</strong></div>
       </div>
     </div>
   );

@@ -15,10 +15,11 @@ import {
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import { probe } from './media/probe';
 import { assemble, validateClips, type Clip } from './media/assemble';
+import { cachedSpeechSelection, speechOnlyClips } from './stt/speech-clips';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
 import { listLocalFiles, resolveLocal } from './folders';
 import { NO_API_KEY, apiKey, searchShorts } from './youtube/search';
-import { usableSeconds } from './ai/suggest';
+import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
 import * as store from './store';
 import * as library from './library';
@@ -40,11 +41,14 @@ import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
+import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
   runPipeline?: (id: string) => Promise<void>;
   /** 2단계 "다음"의 준비 작업(테스트에서 대체) */
   prepare?: (id: string) => Promise<void>;
+  /** 사용자가 각 단계에서 누른 AI 추천(테스트에서 대체) */
+  suggest?: (id: string, provider?: AIProvider) => Promise<Suggestion>;
   voice?: VoiceProvider;
   render?: (id: string) => Promise<string>;
   /** 외부 HTTP(퍼블릭 도메인 검색·다운로드) */
@@ -111,6 +115,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
   const render = deps.render ?? realRender;
   const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
+  const suggestRecommendation = deps.suggest ?? ((id: string, provider?: AIProvider) => realSuggest(id, { provider }));
   const fetchImpl = deps.fetch ?? fetch;
   const translate = deps.translate ?? ((q: string) => toEnglishQuery(q));
   const identify = deps.identify ?? ((r: RefInfo) => identifyReference(r));
@@ -131,6 +136,20 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       qaRunning.delete(id);
     }
   };
+
+  app.get('/api/tmdb/status', async () => ({ configured: tmdbConfigured() }));
+  app.get<{ Querystring: { q?: string } }>('/api/tmdb/search', async (req) => {
+    const query = (req.query.q ?? '').trim();
+    if (query.length < 2) return { results: [] };
+    if (query.length > 120) throw new HttpError(400, '검색어는 120자 이내로 입력해 주세요');
+    return { results: await searchTmdb(query, fetchImpl) };
+  });
+  app.get<{ Params: { mediaType: string; id: string } }>('/api/tmdb/:mediaType/:id', async (req) => {
+    const { mediaType, id } = req.params;
+    if (mediaType !== 'movie' && mediaType !== 'tv') throw new HttpError(400, '영화 또는 드라마를 선택해 주세요');
+    if (!/^\d+$/.test(id) || Number(id) <= 0) throw new HttpError(400, '작품 정보 요청이 올바르지 않아요');
+    return getTmdbDetails(mediaType as TmdbMediaType, Number(id), fetchImpl);
+  });
 
   async function detail(id: string) {
     const project = await store.getProject(id);
@@ -164,16 +183,17 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const parseStyle = (v: Partial<Style> | undefined): Style => {
     const s = { ...DEFAULT_STYLE, ...(v ?? {}) };
     if (!(s.perspective in PERSPECTIVES)) throw new HttpError(400, '알 수 없는 해설 시각이에요');
-    if (!['auto', 0.6, 0.7, 0.8, 0.9].includes(s.narrationShare as never)) throw new HttpError(400, '나레이션 비중은 자동·60~90% 중에서 골라 주세요');
+    if (s.narrationShare !== 'auto' && (typeof s.narrationShare !== 'number' || s.narrationShare < 0.1 || s.narrationShare > 0.6)) throw new HttpError(400, '나레이션 비중은 자동 또는 10~60%로 지정해 주세요');
     if (!(s.emotion in EMOTIONS)) throw new HttpError(400, '알 수 없는 감정이에요');
     if (s.voice !== undefined && !isVoice(s.voice)) throw new HttpError(400, '알 수 없는 성우예요');
+    if (s.narrationMode !== undefined && !['voice', 'caption'].includes(s.narrationMode)) throw new HttpError(400, '나레이션 설정이 올바르지 않아요');
     const ex = s.extras as Record<string, unknown> | undefined | null;
     if (ex != null && !(['commentCard', 'sfx', 'fx'] as const).every((k) => typeof ex[k] === 'boolean')) throw new HttpError(400, '부가 요소 설정이 잘못됐어요');
     const extras = ex ? { commentCard: ex.commentCard as boolean, sfx: ex.sfx as boolean, fx: ex.fx as boolean } : undefined;
     const lay = LayoutSchema.safeParse(s.layout ?? undefined);
     if (s.layout != null && (!lay.success || typeof s.layout !== 'object')) throw new HttpError(400, '글자 위치 설정이 잘못됐어요');
     const layout = lay.success && lay.data && Object.keys(lay.data).length ? lay.data : undefined;
-    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.voice && { voice: s.voice }), ...(extras && { extras }), ...(layout && { layout }) };
+    return { perspective: s.perspective, narrationShare: s.narrationShare, emotion: s.emotion, ...(s.narrationMode && { narrationMode: s.narrationMode }), ...(s.voice && { voice: s.voice }), ...(extras && { extras }), ...(layout && { layout }) };
   };
 
   const parseTarget = (v: unknown): TargetSec => {
@@ -197,6 +217,45 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       throw new HttpError(404, '프로젝트를 찾을 수 없어요');
     }
   };
+
+  /** 바로 만들기는 사용자가 누른 요청에 한해 초안 확정과 렌더까지 진행한다. */
+  const finishReferenceStory = async (id: string) => {
+    try {
+      await runPipeline(id);
+      const p = await store.getProject(id);
+      if (p.status === 'error') return;
+      const d = await detail(id);
+      if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
+      const confirmed = { ...d.timeline, confirmed: true };
+      if (!canRender(confirmed, d.issues)) {
+        await store.updateProject(id, { status: 'draft', error: '렌더링 전 확인할 항목이 있어요. 편집실에서 수정해 주세요.' });
+        return;
+      }
+      await store.saveTimeline(id, confirmed);
+      await render(id);
+      await qaOnce(id);
+    } catch (e) {
+      const p = await store.getProject(id);
+      if (p.status !== 'done' && p.status !== 'error') await store.updateProject(id, { status: 'error', error: `바로 만들기 실패: ${(e as Error).message}` });
+    }
+  };
+
+  app.post<{ Body: { libraryId?: string } }>('/api/projects/quick', async (req, reply) => {
+    const id = req.body?.libraryId;
+    const item = (await library.listLibrary()).find((it) => it.id === id);
+    if (!item?.file || item.status !== 'ready') throw new HttpError(400, '업로드가 끝난 영상을 선택해 주세요');
+    if (item.duration < 10) throw new HttpError(400, '10초 이상 영상을 올려 주세요');
+    const targetSec = item.duration <= 90 ? 60 : item.duration <= 160 ? 120 : 180;
+    const title = basename(item.title, extname(item.title)).trim() || '스토리 영상';
+    const project = await store.createProject({
+      file: join(library.libraryDir(item.id), item.file),
+      work: { title }, prompt: '', targetSec, editingPreset: 'reference-story',
+      style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: { subtitleColor: '#ffffff', background: '#000000' } },
+      sources: item.attribution ? [item.attribution] : [],
+    });
+    void finishReferenceStory(project.id);
+    return reply.status(202).send(project);
+  });
 
   app.post<{ Body: { clips?: Clip[]; work?: WorkInfo; prompt?: string; targetSec?: number; style?: Partial<Style> } }>(
     '/api/projects',
@@ -230,9 +289,29 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     return { clips, sources };
   };
 
-  // 2단계 "다음": 작품 정보 없이 프로젝트를 만들고 준비·추천을 시작한다.
+  app.post<{ Body: { clips?: Clip[] } }>('/api/speech/detect', async (req) => {
+    const clips = (Array.isArray(req.body?.clips) ? req.body.clips : []).map((c) => ({ libraryId: String(c.libraryId), start: Number(c.start), end: Number(c.end) }));
+    const items = await library.listLibrary();
+    if (!clips.length) throw new HttpError(400, '음성을 분석할 영상을 선택해 주세요');
+    for (const clip of clips) {
+      const item = items.find((entry) => entry.id === clip.libraryId);
+      if (!item || item.status !== 'ready' || !item.file) throw new HttpError(400, '준비가 끝난 영상을 선택해 주세요');
+      if (!(clip.end > clip.start) || clip.start < 0 || clip.end > item.duration + 0.5) throw new HttpError(400, '분석 구간이 영상 길이를 벗어났어요');
+    }
+    try {
+      const result = await speechOnlyClips(clips);
+      return { clips: result.clips };
+    } catch (e) {
+      throw new HttpError(500, `음성 구간을 분석하지 못했어요: ${(e as Error).message}`);
+    }
+  });
+
+  // 2단계 "다음": 작품 정보 없이 프로젝트를 만들고 대사 인식까지 준비한다.
   app.post<{ Body: { clips?: Clip[]; reference?: unknown } }>('/api/projects/prepare', async (req, reply) => {
-    const { clips, sources } = await pickClips(req.body?.clips, 60);
+    const selected = await pickClips(req.body?.clips, 60);
+    const clips = selected.clips;
+    const speech = await cachedSpeechSelection(clips);
+    const sources = selected.sources;
     const r = req.body?.reference as Record<string, unknown> | undefined;
     const reference =
       r && typeof r.videoId === 'string' && /^[\w-]{6,20}$/.test(r.videoId)
@@ -243,9 +322,23 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
           }
         : undefined;
     const project = await store.createProject({ clips, prompt: '', work: { title: '' }, sources });
+    if (speech) {
+      await store.saveJson(project.id, 'utterances.json', speech.utterances);
+      if (speech.costUsd) await store.addCost(project.id, speech.costUsd);
+    }
     if (reference) await store.updateProject(project.id, { reference });
     void prepareJob(project.id);
     return reply.status(201).send(await store.getProject(project.id));
+  });
+
+  app.get('/api/ai/providers', async () => aiProviderStatus());
+
+  app.post<{ Params: { id: string }; Body: { provider?: AIProvider } }>('/api/projects/:id/suggest', async (req) => {
+    const p = await ensureIdle(req.params.id);
+    if (p.status !== 'setup') throw new HttpError(409, '대사 인식이 끝난 뒤 AI 추천을 사용할 수 있어요');
+    const provider = req.body?.provider ?? 'chatgpt';
+    if (!['chatgpt', 'claude', 'gemini'].includes(provider)) throw new HttpError(400, '지원하지 않는 AI예요');
+    return suggestRecommendation(req.params.id, provider);
   });
 
   // 5단계 "초안 만들기": 확인한 입력으로 분석부터 이어 간다.
@@ -274,7 +367,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.post<{ Params: { id: string } }>('/api/projects/:id/retry', async (req, reply) => {
     const p = await ensureIdle(req.params.id);
     // 작품 정보를 넣기 전(준비 단계)에 실패한 프로젝트는 준비부터 다시
-    void (p.work.title.trim() ? runPipeline(req.params.id) : prepareJob(req.params.id));
+    void (p.editingPreset === 'reference-story' ? finishReferenceStory(req.params.id) : p.work.title.trim() ? runPipeline(req.params.id) : prepareJob(req.params.id));
     return reply.status(202).send({ ok: true });
   });
 
@@ -300,7 +393,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await store.updateProject(id, { style });
     const t = await store.loadTimeline(id);
     if (t) {
-      await store.saveTimeline(id, markEdited(t));
+      await store.saveTimeline(id, markEdited({ ...t, ...(body.narrationMode && { narrationMode: body.narrationMode }) }));
       try {
         await narrateAll(id, voice);
       } catch {
@@ -327,7 +420,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
 
   app.put<{ Params: { id: string } }>('/api/projects/:id/timeline', async (req) => {
     const id = req.params.id;
-    await ensureIdle(id);
+    const project = await ensureIdle(id);
     let t;
     try {
       t = markEdited(parseTimeline(req.body));
@@ -335,6 +428,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       throw new HttpError(400, `타임라인 형식 오류: ${(e as Error).message}`);
     }
     await store.saveTimeline(id, t);
+    await store.updateProject(id, { style: { ...(project.style ?? DEFAULT_STYLE), narrationMode: t.narrationMode ?? 'voice' } });
     try {
       await narrateAll(id, voice);
     } catch {

@@ -2,7 +2,7 @@ import { segmentDuration, type Timeline, type Utterance } from '@cutlab/core';
 
 export type FitOptions = { maxWidth: number; base: number; min: number; maxLines: number };
 export type FitResult = { lines: string[]; fontSize: number; overflow: boolean };
-export type Cue = { start: number; end: number; text: string };
+export type Cue = { id?: string; start: number; end: number; text: string };
 
 /** 글자 폭 추정(em 단위). 한글·한자는 1em, 영숫자 약 0.58em, 공백 0.3em. */
 function charEm(ch: string): number {
@@ -63,6 +63,7 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
   const cues: Cue[] = [];
   let cursor = 0;
   for (const seg of t.segments) {
+    const firstCue = cues.length;
     const dur = segmentDuration(seg);
     if (seg.type === 'dialogue') {
       if (seg.caption) {
@@ -75,7 +76,7 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
         }
       }
     } else if (seg.narration && seg.caption !== '') {
-      const spoken = Math.min(dur, seg.audio ? seg.audio.durationMs / 1000 : dur);
+      const spoken = t.narrationMode === 'caption' || seg.narrationMuted ? dur : Math.min(dur, seg.audio ? seg.audio.durationMs / 1000 : dur);
       const custom = seg.caption && seg.caption !== 'auto';
       const parts = custom ? [seg.caption as string] : splitSentences(seg.narration);
       const total = parts.reduce((n, p) => n + p.length, 0) || 1;
@@ -86,9 +87,42 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
         at += len;
       }
     }
+    if (t.editingPreset) for (let i = firstCue; i < cues.length; i++) cues[i].id = `${seg.id}:${i - firstCue}`;
     cursor += dur;
   }
-  return cues;
+  const applyOverrides = (items: Cue[]) => [...items, ...(t.customSubtitles ?? [])]
+    .map((cue) => ({ ...cue, text: cue.id && t.subtitleOverrides?.[cue.id] !== undefined ? t.subtitleOverrides[cue.id] : cue.text }))
+    .sort((a, b) => a.start - b.start);
+  if (!t.editingPreset) return applyOverrides(cues);
+  // 단어와 강조 표기를 보존하면서 읽기 짧은 구절로 나눈다.
+  return applyOverrides(cues.flatMap((cue) => {
+    const words = cue.text.match(/\[[^\]]+\]|[^\s]+/g) ?? [];
+    const parts: string[] = [];
+    let part = '';
+    for (const word of words) {
+      if (part && (part + ' ' + word).length > 18) { parts.push(part); part = ''; }
+      part = part ? part + ' ' + word : word;
+    }
+    if (part) parts.push(part);
+    if (parts.length < 2) {
+      const text = cue.text.includes('[') ? cue.text : cue.text.replace(
+        /(?:\d+[\d,]*[억만천원%]?|배신|위험|분노|사랑|갈등|비밀|반전|돈)/,
+        (word) => '[' + word + ']',
+      );
+      return [{ ...cue, text }];
+    }
+    const total = parts.reduce((n, v) => n + v.length, 0);
+    let at = cue.start;
+    return parts.map((text, index) => {
+      const start = at;
+      at += (cue.end - cue.start) * text.length / total;
+      const highlighted = text.includes('[') ? text : text.replace(
+        /(?:\d+[\d,]*[억만천원%]?|배신|위험|분노|사랑|갈등|비밀|반전|돈)/,
+        (word) => '[' + word + ']',
+      );
+      return { id: `${cue.id}:${index}`, start, end: at, text: highlighted };
+    });
+  }));
 }
 
 const LAYOUT = {

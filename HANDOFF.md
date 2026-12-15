@@ -59,6 +59,8 @@ npm run typecheck    # tsc -p tsconfig.json
 - 키 값은 로그나 출력에 찍지 않아요.
 - 사용하는 변수:
   - OpenAI: `OPENAI_API_KEY`, `ANALYSIS_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE_*`, `IMAGE_MODEL`(선택)
+  - 단계별 AI 추천(선택): `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`; `GEMINI_API_KEY`, `GEMINI_MODEL`. 키가 설정된 공급자 버튼만 활성화돼요. 기본 모델은 `claude-sonnet-5`, `gemini-3.8-flash`예요.
+  - TMDB 작품 검색(선택): `TMDB_API_READ_ACCESS_TOKEN`. 3단계에서 영화·드라마를 검색해 제목·연도·감독/제작자·출연진·줄거리를 입력해요. TMDB 로고와 고지 문구를 UI에 표시하며, 상업적 사용 라이선스를 확인해야 해요.
   - YouTube 업로드: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`
   - 참고 숏츠 검색: `YOUTUBE_API_KEY`. `YT_API_KEY`도 받음
 
@@ -74,16 +76,28 @@ npm run typecheck    # tsc -p tsconfig.json
   - 모든 버튼에 `:focus-visible`이 있어요.
   - `prefers-reduced-motion`을 지켜요.
 
-### 메인 색(노랑) 규칙
+### 메인 색(노랑) 규칙 · 스튜디오 다크 테마 (2026-12-15)
+
+앱 전체가 어두운 테마예요. 공통 토큰은 `theme-c.css`의 `:root`가 최종값이고(`styles.css`의 `:root`를 덮어씀), 홈은 `home/home.css`의 `.hm` 블록이 같은 값을 써요.
 
 | 토큰 | 값 | 쓰는 곳 |
 | --- | --- | --- |
-| `--accent` | #ffd600 | 채우기(주요 버튼, 현재 단계, 재생헤드). 노랑 위 글자는 항상 `--ink` |
-| `--accent-line` | #9a7700 | 밝은 바탕 위 테두리·포커스 |
-| `--accent-text` | #765a00 | 밝은 바탕 위 링크 글자 |
-| `--accent-soft` | #fff6c2 | 옅은 배경 |
+| `--paper` / `--panel` / `--panel-2` | #0d0e11 / #1b1e24 / #23262d | 바탕 / 카드·입력칸 / 한 단계 밝은 면 |
+| `--ink` / `--graphite` / `--line` | #f3f2ee / #9aa1ab / #2f333b | 글자 / 보조 글자 / 구분선 |
+| `--accent` | #ffd600 | 채우기(주요 버튼, 현재 단계, 재생헤드) |
+| `--accent-ink` | #111214 | 노랑 위 글자. 노랑 바탕에는 항상 이 색 |
+| `--accent-soft` | rgba(255,214,0,.12) | 옅은 강조 배경 |
 
-- 로고는 `Cut<b>Lab</b>`이고, Lab만 노랑이에요. 노랑 글자가 보이도록 상단 바와 홈 푸터는 어두운 `--ink` 배경이에요.
+- 새 스타일에 밝은 색(#fff 바탕 등)을 하드코딩하지 말고 토큰을 써 주세요. 영상 미리보기 안의 흰 글자(`.pv-*`, `.lm-*`)는 예외예요.
+- 로고는 `Cut<b>Lab</b>`이고, Lab만 노랑이에요.
+
+### 수익 창출 규칙 (2026-12-15 결정)
+
+- 내레이션 60% 미만은 **경고(warn)** 예요. 렌더링을 막지 않아요(원본 대사 중심 숏츠를 만들 수 있게). 자막만 모드(`narrationMode: 'caption'`)와 참고 스타일 편집(`editingPreset`)은 비중을 점검하지 않아요.
+- 내레이션 비중을 직접 정할 때는 10~60%만 허용해요(서버 `app.ts`, AI 추천 `suggest.ts`, `shareRange`가 같은 범위를 씀). 범위 밖 값은 서버가 400으로 거절하고, AI 추천은 `auto`로 바꿔요.
+- 원본 대사 5초 초과(`raw-audio-run`)는 여전히 차단(block)이고 "무시하고 진행"할 수 있어요. 음성 없는 내레이션(`missing-audio`)은 무시할 수 없는 차단이에요.
+- AI 추천은 영상 준비(`prepare`) 때 자동으로 돌지 않아요. 각 단계의 "AI 추천" 버튼으로 공급자(ChatGPT/Claude/Gemini)를 골라 요청해요(`POST /api/projects/:id/suggest`).
+- 1단계에서 퍼블릭 도메인·내 폴더 탭과 참고 숏츠는 화면에서 빠져 있어요(코드는 남아 있음). 관련 웹 테스트 7개는 `it.skip`으로 둬서, 다시 넣으면 살리면 돼요.
 
 ### 저작권과 정책 방침 (중요)
 

@@ -19,16 +19,20 @@ const dlg = (id: string, a: number, b: number): Segment => ({ id, type: 'dialogu
 const rules = (t: Timeline, recent: any[] = []) => checkGuardrails(t, { recentFormats: recent }).map((i) => `${i.rule}:${i.severity}`);
 
 describe('narration coverage', () => {
-  it('blocks below 60%', () => {
-    // total 80s, narration 47s
+  it('warns below 60% without blocking rendering', () => {
+    // total 80s, narration 47s · 60% 미만은 경고만 한다(원본 대사 중심 숏츠도 만들 수 있게)
     const t = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 0)]);
     const issue = checkGuardrails(t, { recentFormats: [] }).find((i) => i.rule === 'narration-coverage');
-    expect(issue?.severity).toBe('block');
+    expect(issue?.severity).toBe('warn');
     expect(issue?.message).toContain('60%');
   });
   it('passes at 60%', () => {
     const t = base([narr('a', 0, 48, 48), dlg('b', 48, 52), narr('c', 52, 80, 0)]);
-    expect(rules(t)).not.toContain('narration-coverage:block');
+    expect(rules(t).some((r) => r.startsWith('narration-coverage'))).toBe(false);
+  });
+  it('does not check coverage for caption-only narration', () => {
+    const t = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 0)], { narrationMode: 'caption' });
+    expect(rules(t).some((r) => r.startsWith('narration-coverage'))).toBe(false);
   });
 });
 
@@ -61,12 +65,17 @@ describe('format repeat and banned words', () => {
 });
 
 describe('render gate', () => {
-  const t = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 0)]);
+  // 원본 대사가 6초 이어져 raw-audio-run 차단이 생기는 타임라인
+  const t = base([narr('a', 0, 47, 47), dlg('b', 47, 53), narr('c', 53, 80, 27)]);
   const issues = checkGuardrails(t, { recentFormats: [] });
   it('blocks unconfirmed', () => expect(canRender(t, issues)).toBe(false));
   it('blocks confirmed with unoverridden block', () => expect(canRender({ ...t, confirmed: true }, issues)).toBe(false));
   it('allows confirmed with overrides', () =>
-    expect(canRender({ ...t, confirmed: true, overrides: ['narration-coverage'] }, issues)).toBe(true));
+    expect(canRender({ ...t, confirmed: true, overrides: ['raw-audio-run'] }, issues)).toBe(true));
+  it('does not block on low narration coverage alone', () => {
+    const low = base([narr('a', 0, 47, 47), dlg('b', 47, 51), narr('c', 51, 80, 29)]);
+    expect(canRender({ ...low, confirmed: true }, checkGuardrails(low, { recentFormats: [] }))).toBe(true);
+  });
   it('markEdited resets confirmation', () => expect(markEdited({ ...t, confirmed: true }).confirmed).toBe(false));
 });
 

@@ -3,22 +3,7 @@ import type { FormatId } from '@cutlab/core';
 import { LayoutMock } from './LayoutMock';
 import { libraryFileUrl } from '../api';
 import { EMOTIONS, PERSPECTIVES, targetLabel, type Style } from '@cutlab/core';
-import { clock, filmstripUrl, mmss, type Clip, type LibraryItem, type Reference, type VoiceOptions } from '../api';
-
-const FRAMES = 20;
-const range = (c: Clip) => `${clock(c.start)} – ${clock(c.end)}`;
-
-/** 필름스트립에서 해당 시각에 가장 가까운 한 장을 잘라 보여 준다. */
-const Frame: React.FC<{ item?: LibraryItem; at: number; className?: string }> = ({ item, at, className }) => {
-  if (!item || item.status !== 'ready') return <div className={`pv-frame empty ${className ?? ''}`} />;
-  const i = Math.min(FRAMES - 1, Math.max(0, Math.floor((at / Math.max(0.1, item.duration)) * FRAMES)));
-  return (
-    <div
-      className={`pv-frame ${className ?? ''}`}
-      style={{ backgroundImage: `url(${filmstripUrl(item.id)})`, backgroundSize: `${FRAMES * 100}% 100%`, backgroundPosition: `${(i / (FRAMES - 1)) * 100}% 0` }}
-    />
-  );
-};
+import { clock, mmss, type Clip, type LibraryItem, type VoiceOptions } from '../api';
 
 export type PreviewWork = { title: string; year: string; director: string; characters: string; synopsis: string; prompt: string };
 
@@ -27,7 +12,6 @@ export const WizardPreview: React.FC<{
   step: number;
   clips: Clip[];
   items: LibraryItem[];
-  reference?: Reference;
   work: PreviewWork;
   target: number;
   style: Style;
@@ -36,8 +20,7 @@ export const WizardPreview: React.FC<{
   status?: string;
   format: FormatId;
   onFormat: (f: FormatId) => void;
-}> = ({ step, clips, items, reference, work, target, style, options, costKrw, status, format: fmt, onFormat: setFmt }) => {
-  const total = clips.reduce((s, c) => s + Math.max(0, c.end - c.start), 0);
+}> = ({ step, clips, items, work, target, style, options, costKrw, status, format: fmt, onFormat: setFmt }) => {
   const first = clips[0];
   const firstItem = first && items.find((i) => i.id === first.libraryId);
   const voice = style.voice ? options?.voices.find((v) => v.id === style.voice)?.label ?? style.voice : '자동';
@@ -46,48 +29,16 @@ export const WizardPreview: React.FC<{
   return (
     <aside className="wizard-preview" aria-label="선택 미리보기">
       <div className="pv-layout">
-        <div className="pv-fmt" role="group" aria-label="미리보기 형식">
-          <button type="button" className={fmt === 'story-recap' ? 'on' : ''} onClick={() => setFmt('story-recap')}>스토리형</button>
-          <button type="button" className={fmt === 'movie-message' ? 'on' : ''} onClick={() => setFmt('movie-message')}>명작 메시지형</button>
-        </div>
+        {/*<div className="pv-fmt" role="group" aria-label="미리보기 형식">*/}
+        {/*  <button type="button" className={fmt === 'story-recap' ? 'on' : ''} onClick={() => setFmt('story-recap')}>스토리형</button>*/}
+        {/*  <button type="button" className={fmt === 'movie-message' ? 'on' : ''} onClick={() => setFmt('movie-message')}>명작 메시지형</button>*/}
+        {/*</div>*/}
         <PreviewPlayer clips={clips} items={items} format={fmt} style={style} title={work.title} />
       </div>
 
-      <section className={on(1) + ' ' + (step === 2 ? 'on' : '')}>
-        <h4>소스·구간</h4>
-        {clips.length ? (
-          <ul className="pv-clips">
-            {clips.map((c, i) => {
-              const it = items.find((x) => x.id === c.libraryId);
-              const d = Math.max(0.1, it?.duration ?? c.end);
-              return (
-                <li key={`${c.libraryId}-${i}`}>
-                  <Frame item={it} at={c.start} />
-                  <div>
-                    <strong>{it?.title ?? '(삭제된 항목)'}</strong>
-                    <span className="muted small">{range(c)}</span>
-                    <span className="pv-bar" aria-hidden="true">
-                      <i style={{ left: `${(c.start / d) * 100}%`, width: `${((c.end - c.start) / d) * 100}%` }} />
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="muted small">아직 고른 클립이 없어요</p>
-        )}
-        {clips.length ? <p className="small">합계 {mmss(total)}</p> : null}
-        {reference ? (
-          <p className="pv-ref small">
-            참고: {reference.title} <span className="muted">· {reference.channel}</span>
-          </p>
-        ) : null}
-      </section>
-
       <section className={on(3)}>
         <h4>작품 정보</h4>
-        {status && ['uploaded', 'preprocessing', 'transcribing', 'suggesting'].includes(status) && step >= 3 ? <p className="muted small">AI가 채우는 중…</p> : null}
+        {status && ['uploaded', 'preprocessing', 'transcribing', 'suggesting'].includes(status) && step >= 3 ? <p className="muted small">영상을 준비하는 중…</p> : null}
         <p className="small">
           <strong>{work.title || '—'}</strong>
           {work.year ? ` (${work.year})` : ''}
@@ -123,7 +74,7 @@ export const WizardPreview: React.FC<{
 };
 
 /** 오른쪽 9:16 미리보기: 고른 구간을 순서대로 재생한다(화면 구성은 5단계에서 정한 그대로, 보여 주기만). */
-const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: FormatId; style: Style; title: string }> = ({ clips, items, format, style, title }) => {
+export const PreviewPlayer: React.FC<{ clips: Clip[]; items: LibraryItem[]; format: FormatId; style: Style; title: string }> = ({ clips, items, format, style, title }) => {
   const video = useRef<HTMLVideoElement>(null);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);

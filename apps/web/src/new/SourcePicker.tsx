@@ -53,60 +53,65 @@ const UploadBox: React.FC<{
     }
   };
   const inFlight = items.filter((it) => (it.status === 'downloading' && !clips.some((c) => c.libraryId === it.id)) || it.status === 'error');
+  const uniqueSources = clips.reduce<Array<{ clip: Clip; firstClipIndex: number }>>((sources, clip, index) => {
+    if (!sources.some((source) => source.clip.libraryId === clip.libraryId)) sources.push({ clip, firstClipIndex: index });
+    return sources;
+  }, []);
   return (
-    <div>
-      {clips.length ? (
-        <div className="picked-grid">
-          {clips.map((c, i) => (
-            <PickedPreview key={`${c.libraryId}-${i}`} index={i} clip={c} item={items.find((x) => x.id === c.libraryId)} onRemove={() => onRemove(i)} />
-          ))}
-        </div>
-      ) : null}
-      <label className={`drop ${clips.length ? 'small add' : ''}`}>
+    <div className={`source-upload-layout ${clips.length ? 'has-clips' : ''}`}>
+      {uniqueSources.map(({ clip, firstClipIndex }) => <PickedPreview key={clip.libraryId} index={firstClipIndex} clip={clip} item={items.find((x) => x.id === clip.libraryId)} onRemove={() => onRemove(firstClipIndex)} />)}
+      <label className={`drop source-drop ${clips.length ? 'small add' : ''}`}>
         <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" aria-label="클립 파일" hidden disabled={busy} onChange={(e) => upload(e.currentTarget)} />
-        {busy ? '올리는 중…' : clips.length ? '＋ 영상 하나 더 이어붙이기' : '＋ 영상 파일 고르기 (고르면 바로 써요 · OBS 녹화본 등)'}
+        <span className="source-upload-icon" aria-hidden="true">↑</span>
+        <strong>{busy ? '올리는 중…' : clips.length ? '영상 하나 더 추가하기' : '영상을 여기에 끌어 놓거나'}</strong>
+        <span className="source-upload-action">{busy ? '업로드 중' : '영상 파일 선택'}</span>
+        <small>MP4, MOV, MKV, WEBM 지원</small>
       </label>
-      {error ? <p className="error" role="alert">{error}</p> : null}
-      {inFlight.length ? (
-        <ul className="lib" aria-label="가져오는 중인 영상">
-          {inFlight.map((it) => (
-            <li key={it.id}>
-              <div>
-                <strong>{it.title}</strong>
-                <span className="muted small"> · {KIND[it.kind]}</span>
-                {it.status === 'downloading' ? <span className="muted small" aria-live="polite"> · 받는 중 {it.progress ?? 0}% · 다 받으면 바로 써요</span> : null}
-                {it.status === 'error' ? <span className="error small"> · {it.error}</span> : null}
-              </div>
-              <div className="row-actions">
-                {it.status === 'error' && it.origin ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        onPicked(await api.reimport(it.id));
-                      } finally {
+      {error || inFlight.length ? (
+        <div className="source-upload-status">
+          {error ? <p className="error" role="alert">{error}</p> : null}
+          {inFlight.length ? (
+            <ul className="lib" aria-label="가져오는 중인 영상">
+              {inFlight.map((it) => (
+                <li key={it.id}>
+                  <div>
+                    <strong>{it.title}</strong>
+                    <span className="muted small"> · {KIND[it.kind]}</span>
+                    {it.status === 'downloading' ? <span className="muted small" aria-live="polite"> · 받는 중 {it.progress ?? 0}% · 다 받으면 바로 써요</span> : null}
+                    {it.status === 'error' ? <span className="error small"> · {it.error}</span> : null}
+                  </div>
+                  <div className="row-actions">
+                    {it.status === 'error' && it.origin ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            onPicked(await api.reimport(it.id));
+                          } finally {
+                            onChanged();
+                          }
+                        }}
+                      >
+                        다시 받기
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`${it.title} 삭제`}
+                      onClick={async () => {
+                        await api.deleteFromLibrary(it.id);
                         onChanged();
-                      }
-                    }}
-                  >
-                    다시 받기
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="ghost"
-                  aria-label={`${it.title} 삭제`}
-                  onClick={async () => {
-                    await api.deleteFromLibrary(it.id);
-                    onChanged();
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -256,34 +261,14 @@ const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem)
 
 /** onUse는 받는 중인 항목도 받을 수 있다(다 받으면 쓰는 건 부모가 맡는다). */
 export const SourcePicker: React.FC<{ items: LibraryItem[]; clips: Clip[]; onRemove: (i: number) => void; onUse: (it: LibraryItem) => void; onChanged: () => void }> = ({ items, clips, onRemove, onUse, onChanged }) => {
-  const [tab, setTab] = useState<'upload' | 'folder' | 'pd'>('upload');
   const picked = onUse;
-  const tabBtn = (id: typeof tab, label: string) => (
-    <button role="tab" type="button" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-      {label}
-    </button>
-  );
   return (
-    <section className="card">
-      <h3>소스 고르기</h3>
-      <div role="tablist" className="tabs">
-        {tabBtn('upload', '파일 올리기')}
-        {tabBtn('folder', '내 폴더')}
-        {tabBtn('pd', '퍼블릭 도메인 찾기')}
+    <section className="card source-picker-card">
+      <div className="source-picker-heading">
+        <div><h3>영상 소스 선택</h3><p>숏츠에 사용할 영상을 선택해 주세요.</p></div>
+        <span className="source-step-chip">STEP 1</span>
       </div>
-      {tab === 'upload' ? (
-        <UploadBox items={items} clips={clips} onRemove={onRemove} onPicked={picked} onChanged={onChanged} />
-      ) : tab === 'folder' ? (
-        <FolderList items={items} onImported={(it) => { picked(it); onChanged(); setTab('upload'); }} />
-      ) : (
-        <PdSearch
-          onImported={(it) => {
-            picked(it);
-            onChanged();
-            setTab('upload');
-          }}
-        />
-      )}
+      <UploadBox items={items} clips={clips} onRemove={onRemove} onPicked={picked} onChanged={onChanged} />
     </section>
   );
 };

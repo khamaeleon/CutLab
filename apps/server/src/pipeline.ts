@@ -1,12 +1,11 @@
 import { analyze } from './ai/analyze';
-import { suggest } from './ai/suggest';
 import { generateMetadata } from './ai/metadata';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { assemble } from './media/assemble';
 import { preprocess } from './media/preprocess';
 import * as store from './store';
-import { transcribe } from './stt/transcribe';
+import { transcribe, transcribeLong } from './stt/transcribe';
 import { narrateAll } from './tts/narrate';
 import type { VoiceProvider } from './tts/types';
 
@@ -28,7 +27,7 @@ export async function runPipeline(id: string, voice: VoiceProvider): Promise<voi
       await step('preprocessing', '클립 이어붙이기', () => assemble(id));
     }
     if (!(await store.loadJson(id, 'preprocess.json'))) await step('preprocessing', '전처리', () => preprocess(id));
-    if (!(await store.loadJson(id, 'utterances.json'))) await step('transcribing', '대사 인식', () => transcribe(id));
+    if (!(await store.loadJson(id, 'utterances.json'))) await step('transcribing', '대사 인식', () => p.editingPreset === 'reference-story' ? transcribeLong(id) : transcribe(id));
     if (!(await store.loadTimeline(id))) await step('analyzing', '장면 분석', () => analyze(id));
     await step('voicing', '음성 생성', () => narrateAll(id, voice));
     // 번역판은 번역된 설명란을 이미 갖고 있다(한국어로 다시 만들면 덮어써짐)
@@ -39,8 +38,8 @@ export async function runPipeline(id: string, voice: VoiceProvider): Promise<voi
   }
 }
 
-/** 2단계 "다음": 이어붙이기·전처리·대사 인식을 먼저 하고 입력칸 추천을 만든다. 추천이 실패해도 직접 입력할 수 있게 setup으로 간다. */
-export async function prepare(id: string, deps: NonNullable<Parameters<typeof suggest>[1]> = {}): Promise<void> {
+/** 2단계 "다음": 이어붙이기·전처리·대사 인식만 진행한다. 각 단계의 AI 추천은 사용자가 눌렀을 때 실행한다. */
+export async function prepare(id: string, _unusedDeps?: unknown): Promise<void> {
   const set = (patch: Partial<store.Project>) => store.updateProject(id, patch);
   try {
     const p = await store.getProject(id);
@@ -60,11 +59,5 @@ export async function prepare(id: string, deps: NonNullable<Parameters<typeof su
     await set({ status: 'error', error: `준비 실패: ${(e as Error).message}` });
     return;
   }
-  await set({ status: 'suggesting', suggestError: undefined });
-  try {
-    await suggest(id, deps);
-    await set({ status: 'setup' });
-  } catch (e) {
-    await set({ status: 'setup', suggestError: (e as Error).message });
-  }
+  await set({ status: 'setup', error: undefined, suggestError: undefined });
 }

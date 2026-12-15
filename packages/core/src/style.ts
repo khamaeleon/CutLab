@@ -4,8 +4,9 @@ import type { Extras } from './settings';
 import type { Layout } from './layout';
 
 export type Perspective = 'auto' | 'empathy' | 'critique' | 'psychology' | 'foreshadow' | 'viewpoint' | 'playbyplay';
-export type NarrationShareChoice = 'auto' | 0.6 | 0.7 | 0.8 | 0.9;
+export type NarrationShareChoice = 'auto' | number;
 export type Emotion = 'auto' | 'calm' | 'warm' | 'cheerful' | 'tense' | 'serious';
+export type NarrationMode = 'voice' | 'caption';
 
 export type Style = {
   perspective: Perspective;
@@ -13,6 +14,8 @@ export type Style = {
   /** OpenAI TTS 목소리. 없으면 포맷 기본(.env) */
   voice?: string;
   emotion: Emotion;
+  /** 음성과 자막을 함께 쓰거나 대본을 자막으로만 표시한다. */
+  narrationMode?: NarrationMode;
   /** 댓글 카드·효과음·강조 효과 사용 여부. 없으면 채널 설정 기본값 */
   extras?: Extras;
   /** 제목·자막·하단 제목 위치(만들기 화면에서 정함) */
@@ -67,6 +70,8 @@ export const isVoice = (v: unknown): v is string => VOICES.some((x) => x.id === 
 /** 프롬프트에 넣을 목표 내레이션 비중 범위. */
 export function shareRange(style: Pick<Style, 'narrationShare'>, format: FormatId): [number, number] {
   if (style.narrationShare === 'auto') return FORMATS[format].narrationShare;
-  const s = style.narrationShare;
-  return [Math.round((s - 0.02) * 100) / 100, Math.round((s + 0.02) * 100) / 100];
+  // 허용 범위는 10~60%. 예전에 저장된 값(0.8 등)도 범위 안으로 맞춰 최소가 최대보다 커지지 않게 한다.
+  const s = Math.min(0.6, Math.max(0.1, style.narrationShare));
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return [Math.max(0.1, round(s - 0.02)), Math.min(0.6, round(s + 0.02))];
 }

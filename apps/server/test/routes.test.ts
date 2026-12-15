@@ -100,14 +100,14 @@ describe('REST API', () => {
     await library.updateItem(lib, { attribution: { title: 'Chaplin Fest', license: 'Public Domain', sourceUrl: 'https://archive.org/details/c', sourceName: 'Internet Archive' } });
     const res = await post(app(), {
       clips: [{ libraryId: lib, start: 0, end: 50 }], work, targetSec: 60, prompt: '',
-      style: { perspective: 'critique', narrationShare: 0.8, voice: 'coral', emotion: 'warm' },
+      style: { perspective: 'critique', narrationShare: 0.5, voice: 'coral', emotion: 'warm' },
     });
     expect(res.statusCode).toBe(201);
     const p = res.json();
     expect(p.status).toBe('uploaded');
     expect(p.targetSec).toBe(60);
     expect(p.prompt).toBe('');
-    expect(p.style).toEqual({ perspective: 'critique', narrationShare: 0.8, voice: 'coral', emotion: 'warm' });
+    expect(p.style).toEqual({ perspective: 'critique', narrationShare: 0.5, voice: 'coral', emotion: 'warm' });
     expect(p.sources.map((x: any) => x.title)).toEqual(['Chaplin Fest']);
   });
 

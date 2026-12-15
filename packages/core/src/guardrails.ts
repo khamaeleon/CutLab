@@ -28,10 +28,10 @@ export function checkGuardrails(
 
   if (total > 0) {
     const cov = narrationSeconds(t) / total;
-    if (cov < LIMITS.minCoverage - 1e-9) {
+    if (!t.editingPreset && t.narrationMode !== 'caption' && cov < LIMITS.minCoverage - 1e-9) {
       issues.push({
         rule: 'narration-coverage',
-        severity: 'block',
+        severity: 'warn',
         message: `내레이션 비중 ${Math.round(cov * 100)}%: 60% 이상이어야 재사용 콘텐츠로 판정될 위험이 줄어요`,
       });
     }
@@ -40,7 +40,7 @@ export function checkGuardrails(
   let run: string[] = [];
   let runSec = 0;
   const flush = () => {
-    if (runSec > LIMITS.maxRawRun + 1e-9) {
+    if (!t.editingPreset && runSec > LIMITS.maxRawRun + 1e-9) {
       issues.push({
         rule: 'raw-audio-run',
         severity: 'block',
@@ -92,7 +92,7 @@ export function checkGuardrails(
       segmentIds: ctx.overflow,
     });
   }
-  const silent = t.segments.filter((s) => s.type !== 'dialogue' && s.narration && !s.audio).map((s) => s.id);
+  const silent = t.segments.filter((s) => t.narrationMode !== 'caption' && s.type !== 'dialogue' && !s.narrationMuted && s.narration && !s.audio).map((s) => s.id);
   if (silent.length) {
     issues.push({
       rule: 'missing-audio',

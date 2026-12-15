@@ -8,7 +8,7 @@ import { Short } from '@cutlab/templates/src/Short';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
 import { api, BUSY, fileUrl, sfxUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
-import { StylePanel } from '../new/StylePanel';
+import { NarrationModeControl, StylePanel } from '../new/StylePanel';
 import { DEFAULT_STYLE, layoutY, type Layout, type Style } from '@cutlab/core';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
@@ -23,8 +23,9 @@ import { QaPanel } from '../editor/QaPanel';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
+import { FinalTimeline, type EditorTool } from '../editor/FinalTimeline';
 
-export const Editor: React.FC<{ id: string }> = ({ id }) => {
+export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, reviewMode = false }) => {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [draft, setDraft] = useState<Timeline | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -34,9 +35,23 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceOptions, setVoiceOptions] = useState<VoiceOptions | null>(null);
   const [voiceStyle, setVoiceStyle] = useState<Style | null>(null);
+  const [activeTool, setActiveTool] = useState<EditorTool>(reviewMode ? 'summary' : 'text');
+  const [textInspectorTab, setTextInspectorTab] = useState<'text' | 'position' | 'color'>('text');
+  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
+  const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
+  const [playhead, setPlayhead] = useState(0);
+  const [timelineZoom, setTimelineZoom] = useState(1);
   const player = useRef<PlayerRef>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const time = (player.current?.getCurrentFrame() ?? 0) / 30;
+      setPlayhead((current) => Math.abs(current - time) > 0.2 ? time : current);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const apply = useCallback((d: Detail) => {
     setDetail(d);
@@ -144,6 +159,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const busy = BUSY.includes(p.status);
   const renderable = !dirty && !busy && canRender(t, issues);
   const starts = t.segments.reduce<number[]>((acc, s, i) => [...acc, i ? acc[i - 1] + segmentDuration(t.segments[i - 1]) : 0], []);
+  const selectedSegment = draft.segments.find((segment) => segment.id === selectedSegmentId) ?? null;
   /** 플레이어의 현재 위치(완성본 시각)를 원본 클립 시각으로 바꾼다. */
   const sourceTimeNow = () => {
     const now = (player.current?.getCurrentFrame() ?? 0) / 30;
@@ -153,198 +169,345 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     return seg.type === 'freeze' ? seg.src : Math.min(seg.src[1], seg.src[0] + (now - (starts[i] ?? 0)));
   };
 
-  return (
-    <div className="editor">
-      <div className="left">
-        <div className="player-wrap">
-          <Player
-            ref={player}
-            component={Short as unknown as React.FC<Record<string, unknown>>}
-            inputProps={props as unknown as Record<string, unknown>}
-            durationInFrames={Math.max(1, Math.ceil(total * 30))}
-            compositionWidth={1080}
-            compositionHeight={1920}
-            fps={30}
-            controls
-            style={{ width: '100%', aspectRatio: '9 / 16' }}
-          />
-        </div>
-        <p className="muted small">
-          {total.toFixed(1)}초 · 비용 약 {Math.round(p.costUsd * 1450).toLocaleString()}원 · {STATUS_LABEL[p.status]}
-          {p.status === 'rendering' ? ` ${p.renderProgress ?? 0}%` : ''}
-        </p>
-      </div>
+  const selectTimelineItem = (tool: EditorTool, segmentId: string | null, time: number) => {
+    setActiveTool(tool);
+    setSelectedSegmentId(segmentId);
+    setSelectedCueId(null);
+    setPlayhead(time);
+    player.current?.seekTo(Math.round(time * 30));
+  };
+  const selectedCue = props.subtitles.find((cue) => cue.id === selectedCueId)
+    ?? props.subtitles.find((cue) => selectedSegmentId && cue.id?.startsWith(selectedSegmentId + ':'))
+    ?? props.subtitles[0];
+  const editCue = (id: string, text: string | undefined) => {
+    const overrides = { ...(draft.subtitleOverrides ?? {}) };
+    if (text === undefined) delete overrides[id];
+    else overrides[id] = text;
+    edit({ subtitleOverrides: overrides });
+  };
+  const addReferenceCue = () => {
+    const start = Math.min(Math.max(0, playhead), Math.max(0, total - 0.1));
+    const end = Math.min(total, start + 2);
+    if (end <= start) return;
+    const id = 'custom-' + crypto.randomUUID();
+    edit({ customSubtitles: [...(draft.customSubtitles ?? []), { id, start, end, text: '새 자막' }] });
+    setSelectedCueId(id);
+  };
+  const customCue = draft.customSubtitles?.find((cue) => cue.id === selectedCue?.id);
+  const changeCustomCueTime = (key: 'start' | 'end', value: number) => {
+    if (!customCue || !Number.isFinite(value)) return;
+    const start = key === 'start' ? Math.max(0, Math.min(value, customCue.end - 0.1)) : customCue.start;
+    const end = key === 'end' ? Math.min(total, Math.max(customCue.start + 0.1, value)) : customCue.end;
+    edit({ customSubtitles: draft.customSubtitles?.map((cue) => cue.id === customCue.id ? { ...cue, start, end } : cue) });
+  };
+  const referenceLayoutControls = (
+    <div className="reference-layout-controls">
+      <label><input type="checkbox" checked={draft.layout?.showTitle !== false} onChange={(e) => edit({ layout: { ...draft.layout, showTitle: e.target.checked } })} /> 제목 표시</label>
+      <label><input type="checkbox" checked={draft.layout?.showSubtitles !== false} onChange={(e) => edit({ layout: { ...draft.layout, showSubtitles: e.target.checked } })} /> 자막 표시</label>
+      {([
+        ['titleSize', '제목 크기', 24, 180, 92],
+        ['subtitleSize', '자막 크기', 18, 120, 64],
+        ['titleDy', '제목 세로 위치', -1200, 1200, 0],
+        ['subtitleDy', '자막 세로 위치', -1200, 1200, 0],
+        ['videoDy', '영상 세로 위치', -1200, 1200, 0],
+      ] as const).map(([key, label, min, max, fallback]) => (
+        <label className="field" key={key}>
+          <span>{label} · {draft.layout?.[key] ?? fallback}</span>
+          <input type="range" min={min} max={max} value={draft.layout?.[key] ?? fallback}
+            onChange={(e) => edit({ layout: { ...draft.layout, [key]: Number(e.target.value) } })} />
+        </label>
+      ))}
+    </div>
+  );
+  const updateSegment = (segment: Segment) => edit({ segments: draft.segments.map((item) => item.id === segment.id ? segment : item) });
+  const segmentList = (
+    <SegmentList
+      segments={draft.segments}
+      narrationMode={draft.narrationMode}
+      selectedId={selectedSegmentId ?? undefined}
+      onSelect={setSelectedSegmentId}
+      onChange={(segments: Segment[]) => edit({ segments })}
+      onSeek={(sec) => { setPlayhead(sec); player.current?.seekTo(Math.round(sec * 30)); }}
+      outputStart={(i) => starts[i] ?? 0}
+    />
+  );
 
-      <div className="right">
-        <section className="card head">
-          <div className="row">
-            <label>
-              포맷
-              <select aria-label="포맷" value={draft.format} onChange={(e) => edit({ format: e.target.value as FormatId })}>
-                {Object.entries(FORMATS).map(([k, f]) => (
-                  <option key={k} value={k}>{f.label}</option>
-                ))}
-              </select>
-            </label>
-            {p.formatReason ? <span className="muted small">AI 추천 이유: {p.formatReason}</span> : null}
+  const tools: Array<{ id: EditorTool; label: string; icon: string }> = reviewMode ? [
+    { id: 'summary', label: '영상 미리보기', icon: '▣' },
+    { id: 'video', label: '클립 구성', icon: '▧' },
+    { id: 'captions', label: '자막·텍스트', icon: 'Aa' },
+    { id: 'layout', label: '설정 요약', icon: '◇' },
+  ] : [
+    { id: 'video', label: '미디어', icon: '▧' },
+    { id: 'text', label: '텍스트', icon: 'T' },
+    { id: 'audio', label: '오디오', icon: '♫' },
+    { id: 'effects', label: '효과', icon: '✦' },
+    { id: 'captions', label: '자막', icon: 'CC' },
+  ];
+  const toolLabel = tools.find((tool) => tool.id === activeTool)?.label ?? (activeTool === 'quality' ? '검수' : '텍스트');
+  const startVoiceEdit = async () => {
+    setVoiceOpen(true);
+    setVoiceStyle(p.style ?? DEFAULT_STYLE);
+    setVoiceOptions(await api.voices().catch(() => null));
+  };
+  const selectedSourceLabel = selectedSegment
+    ? selectedSegment.type === 'freeze'
+      ? `정지 화면 · ${selectedSegment.dur.toFixed(1)}초`
+      : `${selectedSegment.src[0].toFixed(1)}초–${selectedSegment.src[1].toFixed(1)}초`
+    : '타임라인에서 클립을 선택하세요';
+
+  return (
+    <div className={'capcut-editor' + (reviewMode ? ' review-c' : '')}>
+      <header className="capcut-editor-toolbar">
+        <div className="capcut-project-name">
+          <a href="#/list" className="capcut-back" aria-label="만든 숏츠로">‹</a>
+          <a href="#/" className="capcut-editor-logo" aria-label="CutLab 홈">Cut<b>Lab</b></a>
+          <span className="capcut-toolbar-divider" />
+          <span className="capcut-project-folder" aria-hidden="true">▱</span>
+          <div>
+            <strong>{reviewMode ? '최종 확인' : p.work.title || '제목 없는 숏츠'}</strong>
+            <span>{reviewMode ? '초안 내용을 확인하고 수정해 주세요' : draft.editingPreset ? '참고 스타일 · 편집실' : '6단계 · 최종 편집'} · {STATUS_LABEL[p.status]}{p.status === 'rendering' ? ` ${p.renderProgress ?? 0}%` : ''}</span>
           </div>
-          <div className="row">
-            <label>
-              목표 길이
-              <select
-                aria-label="목표 길이"
-                value={target ?? draft.targetSec ?? p.targetSec ?? 60}
-                onChange={(e) => setTarget(Number(e.target.value))}
-                disabled={busy}
-              >
-                {TARGETS.map((x) => (
-                  <option key={x.sec} value={x.sec}>{x.label}</option>
-                ))}
+        </div>
+        <div className="capcut-save-status" aria-live="polite">☁ {dirty ? '수정 중' : '저장됨'}</div>
+        <div className="capcut-toolbar-actions">
+          {p.status === 'error' && !dirty ? <button type="button" onClick={() => run(async () => (await api.retry(id), api.get(id)))}>다시 시도</button> : null}
+          <button type="button" onClick={() => { setActiveTool('video'); player.current?.play(); }}>▶ 미리보기</button>
+          <button type="button" onClick={() => setActiveTool('quality')}>최종 검수</button>
+          <button type="button" onClick={save} disabled={!dirty || saving || busy}>{saving ? '저장 중…' : '변경 저장'}</button>
+          <button type="button" onClick={() => run(() => api.confirm(id))} disabled={dirty || busy || draft.confirmed}>확정</button>
+          <button type="button" className="primary" disabled={!renderable} onClick={() => run(async () => (await api.render(id), api.get(id)))}>
+            {p.status === 'rendering' ? '렌더링 중…' : '렌더링'}
+          </button>
+          {p.status === 'done' ? <a className="button" href={fileUrl(id, 'output.mp4')} download={`${p.work.title}.mp4`}>다운로드</a> : null}
+        </div>
+      </header>
+
+      <div className="capcut-workspace">
+        <nav className="capcut-tool-rail" aria-label="편집 도구">
+          {tools.map((tool) => (
+            <button key={tool.id} type="button" className={activeTool === tool.id ? 'active' : ''} onClick={() => setActiveTool(tool.id)} aria-pressed={activeTool === tool.id}>
+              <b aria-hidden="true">{tool.icon}</b><span>{tool.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <section className="capcut-preview-panel" aria-label="최종 영상 미리보기">
+          <div className="capcut-preview-heading">
+            <strong>미리보기</strong>
+            <span>9:16 · 1080 × 1920</span>
+          </div>
+          <div className="capcut-preview-stage">
+            <div className="capcut-player-wrap">
+              <Player
+                ref={player}
+                component={Short as unknown as React.FC<Record<string, unknown>>}
+                inputProps={props as unknown as Record<string, unknown>}
+                durationInFrames={Math.max(1, Math.ceil(total * 30))}
+                compositionWidth={1080}
+                compositionHeight={1920}
+                fps={30}
+                controls
+                style={{ width: '100%', aspectRatio: '9 / 16' }}
+              />
+            </div>
+          </div>
+          <div className="capcut-preview-footer">
+            <span>{total.toFixed(1)}초 · {Math.round(p.costUsd * 1450).toLocaleString()}원</span>
+            <label>목표 길이
+              <select aria-label="목표 길이" value={target ?? draft.targetSec ?? p.targetSec ?? 60} onChange={(event) => setTarget(Number(event.target.value))} disabled={busy}>
+                {TARGETS.map((item) => <option key={item.sec} value={item.sec}>{item.label}</option>)}
               </select>
             </label>
-            {target && target !== (draft.targetSec ?? p.targetSec ?? 60) ? (
+          </div>
+          {target && target !== (draft.targetSec ?? p.targetSec ?? 60) ? (
+            <div className="capcut-regenerate">
+              <button type="button" onClick={() => run(async () => (await api.regenerate(id, target), setTarget(null), api.get(id)))} disabled={busy || dirty}>이 길이로 다시 만들기</button>
+              <span>다시 만들면 현재 편집 내용이 새 AI 초안으로 바뀝니다.</span>
+            </div>
+          ) : null}
+        </section>
+
+        <aside className="capcut-inspector" aria-label="선택 요소 설정">
+          <div className="capcut-inspector-heading">
+            <strong>선택 요소</strong>
+            <span>{activeTool === 'video' || activeTool === 'audio' || activeTool === 'captions' ? selectedSegment?.id ?? '—' : toolLabel}</span>
+          </div>
+          <div className="capcut-inspector-body">
+            {activeTool === 'summary' && (
+              <section className="c-summary">
+                <h3>주요 설정</h3>
+                {([
+                  ['작품 제목', p.work.title || draft.workTitle, 'text'],
+                  ['영상 형식', FORMATS[draft.format].label, 'text'],
+                  ['영상 길이', total.toFixed(1) + '초 · 클립 ' + draft.segments.length + '개', 'video'],
+                  ['나레이션', draft.narrationMode === 'caption' ? '자막만' : '음성·자막', 'audio'],
+                ] as const).map(([label, value, tool]) => (
+                  <div className="c-summary-row" key={label}>
+                    <strong>{label}</strong><span>{value}</span>
+                    <button type="button" onClick={() => setActiveTool(tool)}>수정</button>
+                  </div>
+                ))}
+                <div className="c-summary-cost"><span>현재 AI 비용</span><strong>약 {Math.round(p.costUsd * 1450).toLocaleString()}원</strong></div>
+              </section>
+            )}
+
+            {activeTool === 'video' ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => run(async () => (await api.regenerate(id, target), setTarget(null), api.get(id)))}
-                >
-                  이 길이로 다시 만들기
-                </button>
-                <span className="muted small">지금 편집한 내용은 사라지고 AI가 새로 구성해요</span>
+                <h3>영상 클립</h3>
+                <p className="muted small">{selectedSourceLabel}</p>
+                {segmentList}
+                <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+              </>
+            ) : null}
+
+            {activeTool === 'text' ? (
+              <>
+                <div className="capcut-inspector-tabs" role="tablist" aria-label="텍스트 설정">
+                  {([['text', '텍스트'], ['position', '위치'], ['color', '색상']] as const).map(([tab, label]) => (
+                    <button key={tab} type="button" role="tab" aria-selected={textInspectorTab === tab} className={textInspectorTab === tab ? 'active' : ''} onClick={() => setTextInspectorTab(tab)}>{label}</button>
+                  ))}
+                </div>
+                {textInspectorTab === 'text' ? (
+                  <>
+                    <h3>텍스트 내용</h3>
+                    <label className="field"><span>제목 1줄</span><input aria-label="제목 1줄" value={draft.title[0]} onChange={(event) => edit({ title: [event.target.value, draft.title[1]] })} /></label>
+                    <label className="field"><span>제목 2줄 ([강조])</span><input aria-label="제목 2줄" value={draft.title[1]} onChange={(event) => edit({ title: [draft.title[0], event.target.value] })} /></label>
+                    {!draft.editingPreset && <label className="field"><span>하단 제목</span><input aria-label="하단 제목" value={draft.workTitle} onChange={(event) => edit({ workTitle: event.target.value })} /></label>}
+                    <label className="field"><span>화면 형식</span><select aria-label="포맷" value={draft.format} onChange={(event) => edit({ format: event.target.value as FormatId })}>{Object.entries(FORMATS).map(([key, format]) => <option key={key} value={key}>{format.label}</option>)}</select></label>
+                    {p.formatReason ? <p className="muted small">AI 추천 이유: {p.formatReason}</p> : null}
+                  </>
+                ) : null}
+                {textInspectorTab === 'position' ? (
+                  <>
+                    <h3>위치·배치</h3>
+                    {draft.editingPreset ? referenceLayoutControls : <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} />}
+                    {!draft.editingPreset && <p className="muted small">미리보기에서 텍스트를 끌어 위치를 조정하거나, 선택한 뒤 ↑↓로 미세 조정할 수 있어요.</p>}
+                    <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
+                    <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+                  </>
+                ) : null}
+                {textInspectorTab === 'color' ? (
+                  <>
+                    <h3>색상·스타일</h3>
+                    <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
+                    <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
+                    <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본 색상으로</button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+
+            {activeTool === 'audio' ? (
+              <>
+                <h3>내레이션·음성</h3>
+                <NarrationModeControl value={draft.narrationMode} onChange={(narrationMode) => edit({ narrationMode })} disabled={busy} />
+                {!voiceOpen ? <button type="button" className="ghost" disabled={busy} onClick={() => void startVoiceEdit()}>🎙️ 성우·감정 바꾸기</button> : voiceStyle ? (
+                  <>
+                    <StylePanel style={voiceStyle} options={voiceOptions} onChange={setVoiceStyle} showGeneration={false} />
+                    <button type="button" disabled={busy || dirty} title={dirty ? '먼저 변경 저장을 눌러 주세요' : undefined} onClick={() => run(async () => { const updated = await api.updateStyle(id, { voice: voiceStyle.voice ?? null, emotion: voiceStyle.emotion } as Partial<Style>); setVoiceOpen(false); return updated; })}>성우 적용</button>
+                  </>
+                ) : null}
+                {selectedSegment && selectedSegment.type !== 'dialogue' ? (
+                  <>
+                    <label className="field"><span>선택한 구간 대본 · {selectedSegment.id}</span><textarea rows={6} value={selectedSegment.narration ?? ''} onChange={(event) => updateSegment({ ...selectedSegment, narration: event.target.value })} /></label>
+                    <label><input type="checkbox" checked={draft.narrationMode === 'caption' || !!selectedSegment.narrationMuted} disabled={busy || draft.narrationMode === 'caption'} onChange={(event) => updateSegment({ ...selectedSegment, narrationMuted: event.target.checked })} /> 이 구간은 음성 없이 자막만</label>
+                  </>
+                ) : null}
+                {segmentList}
+              </>
+            ) : null}
+
+            {activeTool === 'captions' ? (
+              <>
+                {reviewMode && <div className="c-review-title-edit">
+                  <h3>제목 편집</h3>
+                  <label className="field"><span>제목 1줄</span><input value={draft.title[0]} onChange={(e) => edit({ title: [e.target.value, draft.title[1]] })} /></label>
+                  <label className="field"><span>제목 2줄</span><input value={draft.title[1]} onChange={(e) => edit({ title: [draft.title[0], e.target.value] })} /></label>
+                </div>}
+                <h3>자막·원본 대사</h3>
+                {draft.editingPreset && selectedCue?.id ? (
+                  <>
+                    <label className="field">
+                      <span>자막 구절 선택</span>
+                      <select aria-label="자막 구절 선택" value={selectedCue.id} onChange={(event) => {
+                        const cue = props.subtitles.find((item) => item.id === event.target.value);
+                        setSelectedCueId(event.target.value);
+                        if (cue) { setPlayhead(cue.start); player.current?.seekTo(Math.round(cue.start * 30)); }
+                      }}>
+                        {props.subtitles.map((cue) => <option key={cue.id} value={cue.id}>{cue.start.toFixed(1)}초 · {cue.text.replace(/[\[\]]/g, '').slice(0, 28) || '(빈 자막)'}</option>)}
+                      </select>
+                    </label>
+                    <label className="field"><span>선택한 자막 내용</span>
+                      <textarea aria-label="선택한 자막 내용" rows={3} value={selectedCue.text}
+                        onChange={(event) => editCue(selectedCue.id!, event.target.value)} />
+                    </label>
+                    <p className="muted small">[강조할 단어]처럼 대괄호를 넣으면 컬러로 표시해요. 내용을 비우면 해당 자막이 숨겨져요.</p>
+                    <button type="button" className="ghost" onClick={() => editCue(selectedCue.id!, undefined)}>이 자막을 원래대로</button>
+                    {customCue && <>
+                      {(['start', 'end'] as const).map((key) => <label className="field" key={key}>
+                        <span>{key === 'start' ? '시작' : '끝'} 시간(초)</span>
+                        <input type="number" min={0} max={total} step="0.1" value={Number(customCue[key].toFixed(2))}
+                          onChange={(e) => changeCustomCueTime(key, Number(e.target.value))} />
+                      </label>)}
+                      <button type="button" className="ghost" onClick={() => {
+                        const overrides = { ...(draft.subtitleOverrides ?? {}) };
+                        delete overrides[customCue.id];
+                        edit({ customSubtitles: draft.customSubtitles?.filter((cue) => cue.id !== customCue.id), subtitleOverrides: overrides });
+                        setSelectedCueId(null);
+                      }}>추가한 자막 삭제</button>
+                    </>}
+                  </>
+                ) : selectedSegment && !draft.editingPreset ? (
+                  <label className="field"><span>선택한 구간 자막 · {selectedSegment.id}</span><textarea rows={4} value={selectedSegment.caption ?? ''} placeholder="비우면 인식된 대사가 자막으로 나와요" onChange={(event) => updateSegment({ ...selectedSegment, caption: event.target.value || undefined })} /></label>
+                ) : <p className="muted small">타임라인에서 자막이나 원본 대사 클립을 선택하세요.</p>}
+                {draft.editingPreset && <button type="button" className="ghost" onClick={addReferenceCue}>재생 위치에 자막 추가</button>}
+                {!draft.editingPreset && segmentList}
+              </>
+            ) : null}
+
+            {activeTool === 'effects' ? <><h3>댓글 카드·효과</h3><ExtrasPanel t={draft} onChange={edit} disabled={busy} /></> : null}
+
+            {activeTool === 'layout' ? (
+              <>
+                <h3>화면 구성</h3>
+                {draft.editingPreset ? referenceLayoutControls : <>
+                  <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} />
+                  <p className="muted small">미리보기에서 제목·자막·하단 제목을 끌어 옮기거나 선택한 뒤 ↑↓로 미세 조정할 수 있어요.</p>
+                </>}
+                <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
+                <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
+                <h4>저장한 화면 구성</h4>
+                <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
+                <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
+                <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+              </>
+            ) : null}
+
+            {activeTool === 'quality' ? (
+              <>
+                <h3>최종 점검</h3>
+                <GuardrailPanel issues={issues} timeline={t} coverage={coverage} onOverride={(rule: GuardrailRule) => run(() => api.override(id, rule))} disabled={dirty || busy} />
+                {p.status === 'done' || detail.qa ? <QaPanel qa={detail.qa} disabled={busy || p.status !== 'done'} onRerun={() => run(async () => (await api.qa(id), api.get(id)))} onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))} /> : <p className="muted small">렌더링 후 자동 검수가 진행돼요.</p>}
+                {error ? <p className="error">{error}</p> : null}
+                {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
               </>
             ) : null}
           </div>
-          <label className="field">
-            <span>제목 1줄</span>
-            <input aria-label="제목 1줄" value={draft.title[0]} onChange={(e) => edit({ title: [e.target.value, draft.title[1]] })} />
-          </label>
-          <label className="field">
-            <span>제목 2줄 ([강조])</span>
-            <input aria-label="제목 2줄" value={draft.title[1]} onChange={(e) => edit({ title: [draft.title[0], e.target.value] })} />
-          </label>
-        </section>
-
-        <section className="card">
-          {!voiceOpen ? (
-            <button
-              type="button"
-              className="ghost"
-              disabled={busy}
-              onClick={async () => {
-                setVoiceOpen(true);
-                setVoiceStyle(p.style ?? DEFAULT_STYLE);
-                setVoiceOptions(await api.voices().catch(() => null));
-              }}
-            >
-              🎙️ 성우·감정 바꾸기
-            </button>
-          ) : voiceStyle ? (
-            <>
-              <h3>성우·감정</h3>
-              <StylePanel style={voiceStyle} options={voiceOptions} onChange={setVoiceStyle} showGeneration={false} />
-              <div className="row">
-                <button
-                  type="button"
-                  disabled={busy || dirty}
-                  title={dirty ? '먼저 변경 저장을 눌러 주세요' : undefined}
-                  onClick={() =>
-                    run(async () => {
-                      const d = await api.updateStyle(id, { voice: voiceStyle.voice ?? null, emotion: voiceStyle.emotion } as Partial<Style>);
-                      setVoiceOpen(false);
-                      return d;
-                    })
-                  }
-                >
-                  성우 적용
-                </button>
-                <span className="muted small">적용하면 내레이션 음성을 새 목소리로 다시 만들어요</span>
-              </div>
-            </>
-          ) : null}
-        </section>
-
-        <SegmentList
-          segments={draft.segments}
-          onChange={(segments: Segment[]) => edit({ segments })}
-          onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))}
-          outputStart={(i) => starts[i] ?? 0}
-        />
-
-        <section className="card">
-          <h3>화면 구성</h3>
-          <div className="layout-edit">
-            <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={200} />
-            <div className="small muted">
-              <p>상단 제목·자막·하단 제목을 위아래로 끌어 옮겨요. 선택한 뒤 ↑↓로 10px, Shift+↑↓로 50px씩 움직여요.</p>
-              <p>왼쪽 미리보기 영상에 바로 반영돼요.</p>
-              <p className="small"><strong>배경색</strong></p>
-              <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-              <p className="small"><strong>글자 색</strong></p>
-              <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-              <h4>저장한 화면 구성</h4>
-              <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
-              <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
-            </div>
-          </div>
-          <FocusEditor
-            t={draft}
-            videoSrc={fileUrl(id, 'proxy.mp4')}
-            onChange={edit}
-          />
-        </section>
-
-        <ExtrasPanel t={draft} onChange={edit} disabled={busy} />
-
-        <GuardrailPanel
-          issues={issues}
-          timeline={t}
-          coverage={coverage}
-          onOverride={(rule: GuardrailRule) => run(() => api.override(id, rule))}
-          disabled={dirty || busy}
-        />
-
-        {error ? <p className="error">{error}</p> : null}
-        {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
-
-        <div className="actions">
-          {p.status === 'error' && !dirty ? (
-            <button type="button" onClick={() => run(async () => (await api.retry(id), api.get(id)))}>
-              다시 시도
-            </button>
-          ) : null}
-          <button type="button" onClick={save} disabled={!dirty || saving || busy}>
-            {saving ? '저장·음성 생성 중…' : '변경 저장'}
-          </button>
-          <button type="button" onClick={() => run(() => api.confirm(id))} disabled={dirty || busy || draft.confirmed}>
-            확정
-          </button>
-          <button
-            type="button"
-            className="primary"
-            disabled={!renderable}
-            onClick={() => run(async () => (await api.render(id), api.get(id)))}
-          >
-            렌더링
-          </button>
-          {p.status === 'done' ? (
-            <a className="button" href={fileUrl(id, 'output.mp4')} download={`${p.work.title}.mp4`}>
-              다운로드
-            </a>
-          ) : null}
-        </div>
-
-        {p.status === 'done' || detail.qa ? (
-          <QaPanel qa={detail.qa} disabled={busy || p.status !== 'done'} onRerun={() => run(async () => (await api.qa(id), api.get(id)))} onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))} />
-        ) : null}
-
-        <ThumbnailPanel id={id} t={t} has={!!detail.hasThumbnail} disabled={busy || dirty} sourceTimeNow={sourceTimeNow} onDone={() => void load()} />
-
-        {p.status === 'done' ? <UploadPanel id={id} metadata={detail.metadata} sources={p.sources} upload={p.upload} qa={detail.qa} onDone={() => void load()} /> : null}
-
-        <TranslatePanel id={id} disabled={busy || dirty} from={p.translatedFrom} />
-
-        <MetadataPanel metadata={detail.metadata} sources={p.sources} />
+        </aside>
       </div>
+
+      <FinalTimeline timeline={t} selectedSegmentId={selectedSegmentId} playhead={playhead} zoom={timelineZoom} onZoom={setTimelineZoom} onSelect={selectTimelineItem} />
+
+      <details className="capcut-more-tools">
+        <summary>썸네일·업로드·번역·작품 정보</summary>
+        <div className="capcut-more-grid">
+          <ThumbnailPanel id={id} t={t} has={!!detail.hasThumbnail} disabled={busy || dirty} sourceTimeNow={sourceTimeNow} onDone={() => void load()} />
+          {p.status === 'done' ? <UploadPanel id={id} metadata={detail.metadata} sources={p.sources} upload={p.upload} qa={detail.qa} onDone={() => void load()} /> : null}
+          <TranslatePanel id={id} disabled={busy || dirty} from={p.translatedFrom} />
+          <MetadataPanel metadata={detail.metadata} sources={p.sources} />
+        </div>
+      </details>
     </div>
   );
 };

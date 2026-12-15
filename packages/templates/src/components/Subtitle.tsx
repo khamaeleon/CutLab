@@ -4,20 +4,28 @@ import type { Cue } from '../fit';
 import { FPS, SUB_YELLOW } from '../types';
 import { RichText } from './RichLine';
 
-export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: string }> = ({ cues, y, base, color = SUB_YELLOW }) => {
+const referenceAccent = (text: string) => {
+  if (/위험|배신|죽|싸움|갈등|분노|화가/.test(text)) return '#ff4d6d';
+  if (/\d|돈|비용|점수|만원|핵심/.test(text)) return '#ffd600';
+  if (/사랑|여성|남성|여자|남자/.test(text)) return '#5ce1e6';
+  return '#ffad66';
+};
+
+export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: string; font?: string; colorful?: boolean; accentColor?: string }> = ({ cues, y, base, color = SUB_YELLOW, font = 'Pretendard', colorful = false, accentColor }) => {
   const t = useCurrentFrame() / FPS;
-  const cue = cues.find((c) => t >= c.start && t < c.end);
+  const active = (c: Cue) => t >= c.start && t < c.end && !!c.text.trim();
+  const cue = cues.filter((c) => c.id?.startsWith('custom-') && active(c)).at(-1) ?? cues.find(active);
   if (!cue) return null;
   return (
     <div style={{ position: 'absolute', left: 50, right: 50, top: y }}>
       <RichText
         text={cue.text}
-        accent="#FF4D6D"
+        accent={colorful ? referenceAccent(cue.text) : "#FF4D6D"}
         color={color}
         base={base}
         min={44}
         maxLines={2}
-        font="Pretendard"
+        font={font}
         stroke={9}
         maxWidth={960}
       />

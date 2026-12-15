@@ -10,8 +10,9 @@ export function totalDuration(t: Timeline): number {
 
 /** 실제로 들리는 내레이션 시간(구간 길이를 넘는 부분은 제외). */
 export function narrationSeconds(t: Timeline): number {
+  if (t.narrationMode === 'caption') return 0;
   return t.segments.reduce((s, seg) => {
-    if (seg.type === 'dialogue' || !seg.audio) return s;
+    if (seg.type === 'dialogue' || seg.narrationMuted || !seg.audio) return s;
     return s + Math.min(seg.audio.durationMs / 1000, segmentDuration(seg));
   }, 0);
 }
@@ -25,8 +26,9 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
  */
 export function fitToNarration(t: Timeline, padSec = 0.25): { timeline: Timeline; overflow: string[] } {
   const overflow: string[] = [];
+  if (t.narrationMode === 'caption') return { timeline: t, overflow };
   const segments = t.segments.map((seg): Segment => {
-    if (seg.type === 'dialogue' || !seg.audio) return seg;
+    if (seg.type === 'dialogue' || seg.narrationMuted || !seg.audio) return seg;
     const need = seg.audio.durationMs / 1000 + padSec;
     if (seg.type === 'freeze') return { ...seg, dur: round(Math.max(seg.dur, need)) };
     const [a, b] = seg.src;

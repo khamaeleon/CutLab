@@ -44,8 +44,13 @@ export function sanitize(raw: RawSegment[], ctx: { duration: number; cropW: numb
 
   const out: Segment[] = [];
   let lastEnd = 0;
+  let narrationBlocks = 0;
   for (const s of items) {
-    const narration = s.narration?.trim() || '';
+    let narration = s.narration?.trim() || '';
+    if (narration) {
+      narrationBlocks++;
+      if (narrationBlocks > 5) narration = '';
+    }
     const caption = s.caption?.trim() || undefined;
     const effect = s.zoomTo ? { zoomTo: clampRect(s.zoomTo, ctx.cropW, ctx.cropH) } : undefined;
     const id = `s${out.length + 1}`;
