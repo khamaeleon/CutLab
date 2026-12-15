@@ -110,7 +110,7 @@ const TypographyRows: React.FC<TextProps> = ({ format, layout, onChange }) => (
             {sizeKey ? <>
               <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
               <strong>{size}px</strong>
-            </> : <span className="muted small">대사 자막과 같은 크기</span>}
+            </> : <span className="muted small" title="내레이션 자막 크기는 대사 자막 크기를 따라요">대사 자막 크기</span>}
           </div>
         </div>
       );
