@@ -223,9 +223,9 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
       ))}
     </div>
   );
-  const updateSegment = (segment: Segment) => edit({ segments: draft.segments.map((item) => item.id === segment.id ? segment : item) });
-  const segmentList = (
+  const segmentList = (mode: 'media' | 'audio' | 'captions') => (
     <SegmentList
+      mode={mode}
       segments={draft.segments}
       narrationMode={draft.narrationMode}
       selectedId={selectedSegmentId ?? undefined}
@@ -358,7 +358,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'video' ? (
               <>
-                <InspectorCard title="영상 클립" note={selectedSourceLabel} className="inspector-list">{segmentList}</InspectorCard>
+                <InspectorCard title="영상 클립" note={selectedSourceLabel} className="inspector-list">{segmentList('media')}</InspectorCard>
                 <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
               </>
             ) : null}
@@ -414,13 +414,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                     </>
                   ) : <p className="muted small">지금 성우: {(p.style?.voice ? voiceOptions?.voices.find((v) => v.id === p.style?.voice)?.label ?? p.style.voice.replace(/^el:/, '') : '기본 성우')} · 감정 {EMOTIONS[p.style?.emotion ?? 'auto']?.label ?? '자동'}</p>}
                 </InspectorCard>
-                {selectedSegment && selectedSegment.type !== 'dialogue' ? (
-                  <InspectorCard title={`선택한 구간 대본 · ${selectedSegment.id}`}>
-                    <label className="field"><span className="sr-only">선택한 구간 대본 · {selectedSegment.id}</span><textarea rows={6} value={selectedSegment.narration ?? ''} onChange={(event) => updateSegment({ ...selectedSegment, narration: event.target.value })} /></label>
-                    <label className="inspector-check"><input type="checkbox" checked={draft.narrationMode === 'caption' || !!selectedSegment.narrationMuted} disabled={busy || draft.narrationMode === 'caption'} onChange={(event) => updateSegment({ ...selectedSegment, narrationMuted: event.target.checked })} /> 이 구간은 음성 없이 자막만</label>
-                  </InspectorCard>
-                ) : null}
-                <InspectorCard title="구간 목록" className="inspector-list">{segmentList}</InspectorCard>
+                <InspectorCard title="구간 목록" note="내레이션 대본과 음성 여부를 고쳐요" className="inspector-list">{segmentList('audio')}</InspectorCard>
               </>
             ) : null}
 
@@ -464,13 +458,9 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                       }}>추가한 자막 삭제</button>
                     </>}
                   </>
-                ) : selectedSegment && !draft.editingPreset ? (
-                  <InspectorCard title={`선택한 구간 자막 · ${selectedSegment.id}`} note="비우면 인식된 대사가 자막으로 나와요">
-                    <label className="field"><span className="sr-only">선택한 구간 자막 · {selectedSegment.id}</span><textarea rows={4} value={selectedSegment.caption ?? ''} placeholder="비우면 인식된 대사가 자막으로 나와요" onChange={(event) => updateSegment({ ...selectedSegment, caption: event.target.value || undefined })} /></label>
-                  </InspectorCard>
-                ) : <p className="muted small">타임라인에서 자막이나 원본 대사 클립을 선택하세요.</p>}
+                ) : draft.editingPreset ? <p className="muted small">타임라인에서 자막을 선택하세요.</p> : null}
                 {draft.editingPreset && <button type="button" className="ghost" onClick={addReferenceCue}>재생 위치에 자막 추가</button>}
-                {!draft.editingPreset && <InspectorCard title="구간 목록" className="inspector-list">{segmentList}</InspectorCard>}
+                {!draft.editingPreset && <InspectorCard title="구간 목록" note="비우면 대사·내레이션이 그대로 자막으로 나와요" className="inspector-list">{segmentList('captions')}</InspectorCard>}
               </>
             ) : null}
 
