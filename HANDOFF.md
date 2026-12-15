@@ -128,6 +128,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | 3단계(작품 정보)에서 **AI 추천 버튼 제거**. 작품 정보는 TMDB 검색이나 직접 입력으로 채움. 서버의 3단계 추천(`suggest`)과 다른 단계(2·4·5)의 AI 추천은 그대로 |
 | (이번) | 1단계 **참고 숏츠** 다시 넣음: 업로드 오른쪽(`new/ReferenceShorts.tsx`, 좁으면 아래로). 검색 결과의 조회수·좋아요·댓글·구독자 수·구독자 대비 조회수·길이·올린 날을 **참고로만** 보여 줌(고르기·원본 찾기·가져오기 없음). 정렬: 관련도/조회수/최신(`/api/youtube/search?order=`). 구독자 수는 `channels.list`로 받고 비공개면 표시 안 함. 예전 `ReferencePicker`는 코드만 남아 있음 |
 | (이번) | 드라마 숏츠 제작 기법 반영: ① 분석 후 원본 대사 구간의 **호흡(말 없는 틈) 자르기**(`core/breaths.ts`의 `trimBreaths`, STT 기준, 0.35초 넘는 틈) ② 나뉜 대사 조각 두 번째부터 **1.1배 펀치인**(`effect.punch`) ③ **음량 기준**: 프록시·내레이션을 -16 LUFS로 맞추고(`preprocess`, `normalizeVoice`), 효과음 -9dB, 내레이션 밑 원본 -16.5dB(`AUDIO_LEVELS`) ④ 3단계 **작품 선정 점검**(`GET /api/work-check`: 같은 작품 숏츠 최고 조회수=수요, 1년 넘게 남은 숏츠 수=참고) ⑤ **내레이션/대사 자막 구분**(대사 흰색 Pretendard, 내레이션 노랑 Black Han Sans, `Cue.kind`, `layout.dialogueColor`) ⑥ **첫 장면 규칙**: 프롬프트 '첫 장면(후킹)' + 경고 `silent-opening` |
 | `eabb13d` | 오른쪽 미리보기 재생바를 영상 칸이 아니라 **휴대폰 화면 맨 아래**로 옮김. 마우스를 올리면 보이고, 그동안 하단 제목이 바 위로 비켜 줌 |

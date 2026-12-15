@@ -569,9 +569,7 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
         <section className="card">
           <div className="wizard-stage-head">
             <h3>작품 정보</h3>
-            <AIRecommendButton loading={recommendBusyStep === 3} disabled={busy || recommendBusyStep !== null || !reviewReady} onClick={() => void recommendStep(3)} />
           </div>
-          {!reviewReady ? <p className="muted small">작품 정보는 바로 입력할 수 있어요. AI 추천은 2단계의 영상 준비와 대사 인식이 끝난 뒤 사용할 수 있습니다.</p> : null}
           <div className="work-info-layout">
           <div className="work-search-pane">
           <div className="tmdb-search">
@@ -648,7 +646,7 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
           </div>
           {field('등장인물 (한 줄에 "이름: 설명")', 'characters', '배리: 슬럼프에 빠진 극작가\n피터: 마음을 닫은 셋째 아들', true)}
           {field('줄거리 메모', 'synopsis', 'TMDB 정보가 들어오거나, 이 장면 전후 상황을 적어 주세요', true)}
-          <p className="muted small">TMDB에서 선택한 작품 정보와 AI 추천은 직접 수정할 수 있어요. 장면만 보고 추정한 작품은 확인 전까지 따로 표시해요.</p>
+          <p className="muted small">TMDB에서 가져온 작품 정보는 직접 수정할 수 있어요. 장면만 보고 추정한 작품은 확인 전까지 따로 표시해요.</p>
           <WorkCheck title={f.title} />
           </div>
           </div>
