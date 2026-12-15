@@ -42,7 +42,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     }
     const file = `audio/${seg.id}-${textHash}.mp3`;
     try {
-      const { durationMs } = await provider.synthesize(spoken, { voice, instructions, outFile: join(dir, file) });
+      const { durationMs } = await provider.synthesize(spoken, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
       spentMs += durationMs;
       segments.push({ ...seg, audio: { file, durationMs, textHash } });
     } catch (e) {

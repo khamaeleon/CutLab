@@ -60,7 +60,9 @@ npm run dev                    # 서버(5178) + 화면(5173)
 | `TMDB_API_READ_ACCESS_TOKEN` | | 3단계 작품 검색·자동 입력용. TMDB 계정 설정의 API 메뉴에서 발급 |
 | `STT_MODEL` | `whisper-1` | 대사 인식(문장별 타임스탬프 지원 모델) |
 | `TTS_MODEL` | `gpt-4o-mini-tts` | AI 음성. OpenAI 최신 TTS 모델로 바꿀 수 있어요 |
-| `TTS_VOICE_RECAP` / `TTS_VOICE_MESSAGE` | `onyx` / `nova` | 포맷별 목소리 |
+| `TTS_VOICE_RECAP` / `TTS_VOICE_MESSAGE` | `onyx` / `nova` | 포맷별 목소리. ElevenLabs 목소리는 `el:<voice_id>` |
+| `ELEVENLABS_API_KEY` | | 선택. 넣으면 계정의 ElevenLabs 목소리가 성우 목록에 추가돼요. 무료 플랜은 비상업용·출처 표기 조건이라 수익 창출 영상에는 유료 플랜(Starter 이상)이 필요해요 |
+| `ELEVENLABS_MODEL` | `eleven_multilingual_v2` | ElevenLabs 음성 모델 |
 | `CUTLAB_BROWSER` | (자동) | 이미 설치된 크롬 헤드리스 경로를 쓰고 싶을 때 |
 | `IMAGE_MODEL` | `gpt-image-1` | 썸네일 「AI로 장면 다듬기」에 쓰는 이미지 모델 |
 | `YT_CLIENT_ID` / `YT_CLIENT_SECRET` | | YouTube 자동 업로드용(아래 “YouTube 연결”) |

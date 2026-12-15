@@ -59,6 +59,7 @@ npm run typecheck    # tsc -p tsconfig.json
 - 키 값은 로그나 출력에 찍지 않아요.
 - 사용하는 변수:
   - OpenAI: `OPENAI_API_KEY`, `ANALYSIS_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE_*`, `IMAGE_MODEL`(선택)
+  - ElevenLabs 음성(선택): `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`(기본 `eleven_multilingual_v2`). 성우 id가 `el:<voice_id>`이면 `tts/route.ts`가 ElevenLabs로 보내요. 감정은 문장형 지시 대신 `voice_settings`(안정성·스타일)로 옮겨요(`tts/elevenlabs.ts`). 목록은 `/api/voices`가 10분 기억해요. 예상 비용(`cost.ts`)은 아직 OpenAI 요금 기준이에요.
   - 단계별 AI 추천(선택): `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`; `GEMINI_API_KEY`, `GEMINI_MODEL`. 키가 설정된 공급자 버튼만 활성화돼요. 기본 모델은 `claude-sonnet-5`, `gemini-3.8-flash`예요.
   - TMDB 작품 검색(선택): `TMDB_API_READ_ACCESS_TOKEN`. 3단계에서 영화·드라마를 검색해 제목·연도·감독/제작자·출연진·줄거리를 입력해요. TMDB 로고와 고지 문구를 UI에 표시하며, 상업적 사용 라이선스를 확인해야 해요.
   - YouTube 업로드: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`

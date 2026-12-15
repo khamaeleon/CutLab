@@ -23,6 +23,9 @@ export type Config = {
   geminiModel: string;
   sttModel: string;
   ttsModel: string;
+  /** ElevenLabs(선택). 키가 있으면 성우 목록에 ElevenLabs 목소리가 추가된다 */
+  elevenlabsKey?: string;
+  elevenlabsModel: string;
   voices: Record<FormatId, string>;
   port: number;
 };
@@ -43,6 +46,8 @@ export function loadConfig(): Config {
     geminiModel: e.GEMINI_MODEL || 'gemini-3.8-flash',
     sttModel: e.STT_MODEL || 'whisper-1',
     ttsModel: e.TTS_MODEL || 'gpt-4o-mini-tts',
+    elevenlabsKey: e.ELEVENLABS_API_KEY || undefined,
+    elevenlabsModel: e.ELEVENLABS_MODEL || 'eleven_multilingual_v2',
     voices: { 'story-recap': e.TTS_VOICE_RECAP || 'onyx', 'movie-message': e.TTS_VOICE_MESSAGE || 'nova' },
     port: Number(e.PORT || 5178),
   };

@@ -65,7 +65,10 @@ export const VOICES: Array<{ id: string; label: string }> = [
   { id: 'sage', label: 'Sage · 여 · 차분' },
   { id: 'marin', label: 'Marin · 여 · 자연스러움' },
 ];
-export const isVoice = (v: unknown): v is string => VOICES.some((x) => x.id === v);
+/** ElevenLabs 목소리는 "el:<voice_id>"로 저장한다. */
+export const ELEVEN_PREFIX = 'el:';
+export const isElevenVoice = (v: unknown): v is string => typeof v === 'string' && /^el:[A-Za-z0-9]{8,64}$/.test(v);
+export const isVoice = (v: unknown): v is string => VOICES.some((x) => x.id === v) || isElevenVoice(v);
 
 /** 프롬프트에 넣을 목표 내레이션 비중 범위. */
 export function shareRange(style: Pick<Style, 'narrationShare'>, format: FormatId): [number, number] {
