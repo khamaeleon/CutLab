@@ -21,6 +21,10 @@ describe('TemplateCard', () => {
     expect([...select.options].map((o) => o.textContent)).toEqual(['템플릿을 골라 주세요 (2개)', '남색 배경', '자막 위로']);
     fireEvent.change(select, { target: { value: 'b' } });
     expect(onApply).toHaveBeenCalledWith({ subtitleDy: -200 });
+    vi.stubGlobal('confirm', vi.fn(() => false));
+    fireEvent.click(screen.getByRole('button', { name: '자막 위로 삭제' }));
+    expect(saved).toHaveLength(2); // 확인을 취소하면 지우지 않는다
+    vi.stubGlobal('confirm', vi.fn(() => true));
     fireEvent.click(screen.getByRole('button', { name: '자막 위로 삭제' }));
     await waitFor(() => expect(saved.map((t) => t.id)).toEqual(['a']));
     fireEvent.change(screen.getByLabelText('템플릿 이름'), { target: { value: '내 구성' } });

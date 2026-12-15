@@ -52,7 +52,10 @@ const TYPOGRAPHY = [
 ] as const;
 
 /** 글자 색: 상단 제목, [강조] 단어, 자막, 하단 제목 각각 견본 또는 직접 고르기 */
-export const TextColors: React.FC<{ format: FormatId; layout?: Layout; onChange: (l: Layout | undefined) => void }> = ({ format, layout, onChange }) => {
+type TextProps = { format: FormatId; layout?: Layout; onChange: (l: Layout | undefined) => void };
+
+/** typography=false면 색만 보여 주고, 글꼴·크기는 TextTypography로 따로 둔다(5단계는 카드를 나눈다). */
+export const TextColors: React.FC<TextProps & { typography?: boolean }> = ({ format, layout, onChange, typography = true }) => {
   const y = layoutY(format, layout);
   const def = TEXT_COLORS[format];
   return (
@@ -77,34 +80,47 @@ export const TextColors: React.FC<{ format: FormatId; layout?: Layout; onChange:
           </div>
         );
       })}
-      {TYPOGRAPHY.map((t) => {
-        const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'narrationFont' | 'bottomFont';
-        const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize' | null;
-        const defaultSize = t.defaultSize(format);
-        const size = sizeKey ? layout?.[sizeKey] ?? defaultSize : 0;
-        const font = layout?.[fontKey] ?? t.defaultFont;
-        const setFont = (f: FontId) => onChange(setLayout(layout, { [fontKey]: f }, { [fontKey]: t.defaultFont }));
-        const setSize = (value: number) => sizeKey && onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
-        return (
-          <div key={t.id} className="tc-row typography-row">
-            <span className="tc-name">{t.label} {sizeKey ? '글꼴·크기' : '글꼴'}</span>
-            <div className="row">
-              <select aria-label={`${t.label} 폰트`} value={font} style={{ fontFamily: `"${font}"` }} onChange={(e) => setFont(e.target.value as FontId)}>
-                {FONT_GROUPS.map((g) => (
-                  <optgroup key={g} label={g}>
-                    {FONTS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-              {sizeKey ? <>
-                <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
-                <strong>{size}px</strong>
-              </> : <span className="muted small">대사 자막과 같은 크기</span>}
-            </div>
-          </div>
-        );
-      })}
+      {typography ? <TypographyRows format={format} layout={layout} onChange={onChange} /> : null}
       {format === 'movie-message' ? <p className="muted small">명작 메시지형에는 하단 제목이 없어요. 하단 제목 색은 스토리형에만 쓰여요.</p> : null}
     </div>
   );
 };
+
+const TypographyRows: React.FC<TextProps> = ({ format, layout, onChange }) => (
+  <>
+    {TYPOGRAPHY.map((t) => {
+      const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'narrationFont' | 'bottomFont';
+      const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize' | null;
+      const defaultSize = t.defaultSize(format);
+      const size = sizeKey ? layout?.[sizeKey] ?? defaultSize : 0;
+      const font = layout?.[fontKey] ?? t.defaultFont;
+      const setFont = (f: FontId) => onChange(setLayout(layout, { [fontKey]: f }, { [fontKey]: t.defaultFont }));
+      const setSize = (value: number) => sizeKey && onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
+      return (
+        <div key={t.id} className="tc-row typography-row">
+          <span className="tc-name">{t.label}</span>
+          <div className="row">
+            <select aria-label={`${t.label} 폰트`} value={font} style={{ fontFamily: `"${font}"` }} onChange={(e) => setFont(e.target.value as FontId)}>
+              {FONT_GROUPS.map((g) => (
+                <optgroup key={g} label={g}>
+                  {FONTS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            {sizeKey ? <>
+              <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
+              <strong>{size}px</strong>
+            </> : <span className="muted small">대사 자막과 같은 크기</span>}
+          </div>
+        </div>
+      );
+    })}
+  </>
+);
+
+/** 글꼴·크기만(5단계 '글꼴·크기' 카드) */
+export const TextTypography: React.FC<TextProps> = (props) => (
+  <div className="text-colors">
+    <TypographyRows {...props} />
+  </div>
+);

@@ -707,7 +707,6 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
           {ai.has('layout') ? <p className="ok small" role="status">AI가 추천한 화면 구성을 적용했어요. 위치와 색은 직접 바꿀 수 있어요.</p> : null}
           <ScreenStep
             format={previewFormat}
-            onFormat={(format) => { touch('format'); setPreviewFormat(format); }}
             layout={style.layout}
             onChange={(layout) => { touch('layout'); setStyle((s) => ({ ...s, layout })); }}
             title={f.title}
