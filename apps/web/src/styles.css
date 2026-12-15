@@ -1066,3 +1066,5 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .wizard-content-scroll:has(.screen-step) .screen-text-group .tc-row { height: auto; }
 /* 5단계 미리보기 칸 폭 300px */
 .wizard-content-scroll:has(.screen-step) .screen-grid { grid-template-columns: 300px minmax(0, 1fr); }
+/* 미리보기 휴대폰은 칸 크기에 맞춰 커진다 */
+.screen-preview-box { min-height: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; }
