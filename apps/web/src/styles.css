@@ -1133,3 +1133,5 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .capcut-editor .capcut-inspector-body .card { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
 .capcut-editor .capcut-inspector-body .card > h3 { margin: 0 0 10px; font-size: 14px; }
 .capcut-editor .capcut-inspector-body .inspector-card .segments { background: transparent; }
+/* 편집기 구간 목록은 카드 안에서만 스크롤(오른쪽 칸 전체가 길어지지 않게) */
+.capcut-inspector-body .inspector-list .segments { max-height: min(440px, 52vh); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }

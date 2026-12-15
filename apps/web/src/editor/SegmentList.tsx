@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { segmentDuration, type NarrationMode, type Segment } from '@cutlab/core';
 
 const TYPE_LABEL = { narrate: '내레이션', dialogue: '원본 대사', freeze: '정지' } as const;
@@ -33,11 +33,21 @@ export const SegmentList: React.FC<{
     onChange([...segments, { id, type: 'narrate', src: [start, start + 5], narration: '새 내레이션', caption: 'auto' }]);
   };
 
+  // 고른 구간이 목록 안에서 보이게 목록만 스크롤한다(오른쪽 칸 전체는 움직이지 않음).
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const list = box.current;
+    const el = selectedId && list ? [...list.querySelectorAll<HTMLElement>('[data-seg]')].find((x) => x.dataset.seg === selectedId) : null;
+    if (!list || !el || list.scrollHeight <= list.clientHeight) return;
+    const top = el.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+  }, [selectedId]);
+
   return (
-    <section className="card segments">
+    <section className="card segments" ref={box}>
       <h3>구간</h3>
       {segments.map((s, i) => (
-        <div key={s.id} className={`seg ${s.type} ${selectedId === s.id ? 'selected' : ''}`} onClick={() => onSelect?.(s.id)}>
+        <div key={s.id} data-seg={s.id} className={`seg ${s.type} ${selectedId === s.id ? 'selected' : ''}`} onClick={() => onSelect?.(s.id)}>
           <div className="seg-head">
             <button type="button" className="badge" onClick={() => { onSelect?.(s.id); onSeek(outputStart(i)); }} title="미리보기에서 이 구간으로 이동">
               {TYPE_LABEL[s.type]} · {segmentDuration(s).toFixed(1)}초
