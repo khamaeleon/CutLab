@@ -1162,3 +1162,15 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .screen-controls.compact .focus-edit { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; border: 0; }
 .screen-controls.compact .screen-focus-group .focus-picker { width: 220px !important; max-width: 100%; }
 .screen-controls.compact .focus-edit .field select { max-width: none; }
+
+/* 편집기 큰 미리보기 위 배치 편집 층: 텍스트를 눌러 고르고 위아래로 끌어 옮긴다 */
+.capcut-player-wrap { position: relative; }
+.preview-layout-overlay { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 9 / 16; pointer-events: none; z-index: 2; }
+.plo-part { position: absolute; left: 3%; right: 3%; border: 1.5px dashed rgba(255, 255, 255, .35); border-radius: 6px; cursor: ns-resize; pointer-events: auto; touch-action: none; transition: border-color .15s, background-color .15s; }
+.plo-part:hover { border-color: rgba(255, 214, 0, .8); }
+.plo-part.on, .plo-part:focus-visible { border: 2px solid var(--accent); background: rgba(255, 214, 0, .08); outline: none; }
+.plo-tag { position: absolute; right: 4px; top: -11px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .75); color: #fff; font-size: 11px; line-height: 18px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.plo-part:hover .plo-tag, .plo-part.on .plo-tag { opacity: 1; }
+.plo-video-handle { position: absolute; left: 3%; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 11px; line-height: 18px; cursor: ns-resize; pointer-events: auto; touch-action: none; }
+.plo-video-handle.on, .plo-video-handle:focus-visible { background: var(--accent); color: #111; outline: none; }
+.plo-video-frame { position: absolute; left: 0; right: 0; border: 2px solid var(--accent); pointer-events: none; }
