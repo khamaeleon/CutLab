@@ -15,7 +15,8 @@ export type GuardrailRule =
   | 'missing-audio'
   | 'untranslated-dialogue'
   | 'text-overflow'
-  | 'sfx-density';
+  | 'sfx-density'
+  | 'silent-opening';
 export const GUARDRAIL_RULES = [
   'narration-coverage',
   'raw-audio-run',
@@ -27,6 +28,7 @@ export const GUARDRAIL_RULES = [
   'untranslated-dialogue',
   'text-overflow',
   'sfx-density',
+  'silent-opening',
 ] as const;
 
 /** STT result line (seconds, relative to clip start). */
@@ -41,7 +43,7 @@ const Range = z.tuple([num.nonnegative(), num.nonnegative()]).refine(([a, b]) =>
 });
 
 const Audio = z.object({ file: z.string(), durationMs: num.nonnegative(), textHash: z.string() });
-const Effect = z.object({ zoomTo: RectSchema.optional(), focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict();
+const Effect = z.object({ zoomTo: RectSchema.optional(), /** 같은 장면에서 이어지는 대사를 살짝 확대하는 배율 */ punch: z.number().min(1).max(1.4).optional(), focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict();
 const FxList = z.array(z.object({ type: z.enum(FX_TYPES), at: num.nonnegative() })).optional();
 const SfxList = z.array(z.object({ name: z.enum(SFX_NAMES), at: num.nonnegative() })).optional();
 

@@ -32,7 +32,7 @@ export const RecapLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audio
         ))}
       </div>
       <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs} />
-      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} />
+      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} />
       <div style={{ position: 'absolute', top: y.bottomY ?? 1680, left: 40, right: 40 }}>
         <RichText text={t.workTitle} accent={y.accentColor} color={y.bottomColor} base={y.bottomSize} min={Math.round(y.bottomSize * 0.65)} maxLines={1} font={y.bottomFont} stroke={Math.max(3, Math.round(y.bottomSize * 0.11))} />
       </div>

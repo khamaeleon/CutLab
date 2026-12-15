@@ -1,11 +1,23 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import { execa } from 'execa';
 import { join } from 'node:path';
-import { DEFAULT_STYLE, EMOTIONS, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
+import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
 import type { VoiceProvider } from './types';
+
+/** 내레이션 음량을 원본 대사와 같은 라우드니스로 맞춘다. 실패하면 원래 파일을 그대로 쓴다. */
+export async function normalizeVoice(file: string): Promise<void> {
+  const tmp = file.replace(/\.mp3$/, '.norm.mp3');
+  try {
+    await execa('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', `loudnorm=I=${AUDIO_LEVELS.targetLufs}:TP=-1.5:LRA=11`, '-ar', '48000', tmp]);
+    await rename(tmp, file);
+  } catch {
+    await rm(tmp, { force: true });
+  }
+}
 
 const hash8 = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 8);
 
@@ -44,6 +56,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     try {
       const { durationMs } = await provider.synthesize(spoken, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
       spentMs += durationMs;
+      await normalizeVoice(join(dir, file));
       segments.push({ ...seg, audio: { file, durationMs, textHash } });
     } catch (e) {
       failed.push(`${seg.id} (${(e as Error).message})`);

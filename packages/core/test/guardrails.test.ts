@@ -114,3 +114,23 @@ describe('target length', () => {
     expect(rules(base([narr('a', 0, 180, 180)], { targetSec: 180 }))).not.toContain('length:block');
   });
 });
+
+describe('silent opening', () => {
+  const has = (t: Timeline, utterances: any[]) => checkGuardrails(t, { recentFormats: [], utterances }).some((i) => i.rule === 'silent-opening');
+  it('warns when the first dialogue cut has no line in its first second', () => {
+    expect(has(base([dlg('a', 0, 4), narr('b', 4, 60, 50)]), [{ start: 2, end: 3, text: '대사' }])).toBe(true);
+  });
+  it('passes when a line starts right away', () => {
+    expect(has(base([dlg('a', 0, 4), narr('b', 4, 60, 50)]), [{ start: 0.3, end: 3, text: '대사' }])).toBe(false);
+  });
+  it('passes when the opening is narrated with voice', () => {
+    expect(has(base([narr('a', 0, 10, 8)]), [])).toBe(false);
+  });
+  it('warns for a muted narration opening over a quiet scene', () => {
+    const t = base([{ id: 'a', type: 'narrate', src: [0, 5], narration: '글', narrationMuted: true }]);
+    expect(has(t, [])).toBe(true);
+  });
+  it('skips the check without transcript data', () => {
+    expect(checkGuardrails(base([dlg('a', 0, 4)]), { recentFormats: [] }).some((i) => i.rule === 'silent-opening')).toBe(false);
+  });
+});

@@ -86,7 +86,7 @@ export const LayoutMock: React.FC<{
         <span className="accent" style={{ color: y.accentColor, fontFamily: y.titleFont, fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>{(title[1] || '둘째 줄').replace(/[[\]]/g, '')}</span>
       </div>
       <div className="lm-part lm-sub" style={{ top: top(y.subtitleY) }} {...handlers('subtitle')}>
-        <span style={{ color: y.subtitleColor, fontFamily: y.subtitleFont, fontSize: `${Math.max(10, y.subtitleSize * scale)}px` }}>자막이 여기에 나와요</span>
+        <span style={{ color: y.subtitleColor, fontFamily: y.narrationFont, fontSize: `${Math.max(10, y.subtitleSize * scale)}px` }}>자막이 여기에 나와요</span>
       </div>
       {y.bottomY !== null ? (
         <div className="lm-part lm-bottom" style={{ top: top(y.bottomY) }} {...handlers('bottom')}>

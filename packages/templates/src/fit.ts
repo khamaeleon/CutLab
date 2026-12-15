@@ -2,7 +2,8 @@ import { segmentDuration, type Timeline, type Utterance } from '@cutlab/core';
 
 export type FitOptions = { maxWidth: number; base: number; min: number; maxLines: number };
 export type FitResult = { lines: string[]; fontSize: number; overflow: boolean };
-export type Cue = { id?: string; start: number; end: number; text: string };
+/** kind: 내레이션 자막인지 원본 대사 자막인지(화면에서 색과 글꼴로 구별한다) */
+export type Cue = { id?: string; start: number; end: number; text: string; kind?: 'narration' | 'dialogue' };
 
 /** 글자 폭 추정(em 단위). 한글·한자는 1em, 영숫자 약 0.58em, 공백 0.3em. */
 function charEm(ch: string): number {
@@ -67,12 +68,12 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
     const dur = segmentDuration(seg);
     if (seg.type === 'dialogue') {
       if (seg.caption) {
-        cues.push({ start: cursor, end: cursor + dur, text: seg.caption });
+        cues.push({ start: cursor, end: cursor + dur, text: seg.caption, kind: 'dialogue' });
       } else {
         const [a, b] = seg.src;
         for (const u of utterances) {
           if (u.end <= a || u.start >= b) continue;
-          cues.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text });
+          cues.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text, kind: 'dialogue' });
         }
       }
     } else if (seg.narration && seg.caption !== '') {
@@ -83,7 +84,7 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
       let at = cursor;
       for (const p of parts) {
         const len = (spoken * p.length) / total;
-        cues.push({ start: at, end: at + len, text: p });
+        cues.push({ start: at, end: at + len, text: p, kind: 'narration' });
         at += len;
       }
     }

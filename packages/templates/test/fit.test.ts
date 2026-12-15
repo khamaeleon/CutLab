@@ -88,3 +88,19 @@ describe('findTextOverflow', () => {
     expect(findTextOverflow(t(['짧은 제목', '둘째 [줄]']), [{ start: 0, end: 1, text: '보통 자막' }])).toEqual([]);
   });
 });
+
+describe('subtitle kinds', () => {
+  it('marks narration and dialogue cues so they can be styled apart', () => {
+    const t: Timeline = {
+      version: 2, format: 'story-recap', title: ['a', 'b'], workTitle: 'W',
+      source: { width: 1920, height: 1080, duration: 60, crop: [0, 0, 1920, 1080] },
+      segments: [
+        { id: 'n', type: 'narrate', src: [0, 4], caption: 'auto', narration: '내레이션.', audio: { file: 'f', durationMs: 3000, textHash: 'h' } },
+        { id: 'd', type: 'dialogue', src: [4, 7] },
+      ],
+      confirmed: false, overrides: [],
+    };
+    const cues = buildSubtitles(t, [{ start: 4.5, end: 6, text: '대사' }]);
+    expect(cues.map((c) => c.kind)).toEqual(['narration', 'dialogue']);
+  });
+});

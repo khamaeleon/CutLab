@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { clampExtras, stripEmphasis, type Extras, type Timeline, type Utterance } from '@cutlab/core';
+import { clampExtras, stripEmphasis, trimBreaths, type Extras, type Timeline, type Utterance } from '@cutlab/core';
 import { getSettings } from '../settings';
 import { loadConfig } from '../config';
 import { textCost } from '../cost';
@@ -76,7 +76,9 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     if (!result) throw new Error('AI 분석 결과를 해석하지 못했어요. 다시 시도해 주세요');
 
     const p = await store.getProject(id);
-    const segments = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras });
+    const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras });
+    // 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만들고, 이어지는 대사는 살짝 확대한다.
+    const segments = p.editingPreset ? planned : trimBreaths(planned, utterances);
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
     const thumb = result.thumbnail && result.thumbnail.line1.trim()

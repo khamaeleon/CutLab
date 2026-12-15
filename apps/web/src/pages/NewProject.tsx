@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_STYLE, EMOTIONS, PERSPECTIVES, TARGETS, estimateCost, targetLabel, type Style, type TargetSec, type WorkInfo } from '@cutlab/core';
 import { api, mmss, STATUS_LABEL, type AIProvider, type AIProviderStatus, type Clip, type LibraryItem, type Project, type Reference, type Suggestion, type TmdbSearchResult, type VoiceOptions } from '../api';
 import { ClipList } from '../new/ClipList';
+import { WorkCheck } from '../new/WorkCheck';
 import { ReferencePicker } from '../new/ReferencePicker';
 import { SourcePicker } from '../new/SourcePicker';
 import { useAutoUse } from '../new/autoUse';
@@ -648,6 +649,7 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
           {field('등장인물 (한 줄에 "이름: 설명")', 'characters', '배리: 슬럼프에 빠진 극작가\n피터: 마음을 닫은 셋째 아들', true)}
           {field('줄거리 메모', 'synopsis', 'TMDB 정보가 들어오거나, 이 장면 전후 상황을 적어 주세요', true)}
           <p className="muted small">TMDB에서 선택한 작품 정보와 AI 추천은 직접 수정할 수 있어요. 장면만 보고 추정한 작품은 확인 전까지 따로 표시해요.</p>
+          <WorkCheck title={f.title} />
           </div>
           </div>
         </section>

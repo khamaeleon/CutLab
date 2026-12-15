@@ -37,7 +37,8 @@ export const BackgroundPicker: React.FC<{ format: FormatId; layout?: Layout; onC
 const TEXTS = [
   { key: 'titleColor', label: '제목 색' },
   { key: 'accentColor', label: '강조 색' },
-  { key: 'subtitleColor', label: '자막 색' },
+  { key: 'subtitleColor', label: '내레이션 자막 색' },
+  { key: 'dialogueColor', label: '대사 자막 색' },
   { key: 'bottomColor', label: '하단 제목 색' },
 ] as const;
 const TYPOGRAPHY = [

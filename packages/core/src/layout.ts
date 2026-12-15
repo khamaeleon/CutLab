@@ -22,6 +22,8 @@ export const LayoutSchema = z.object({
   titleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   subtitleColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** 원본 대사 자막 색. 내레이션 자막(subtitleColor)과 구별한다 */
+  dialogueColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   bottomColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   /** 배경색(#rrggbb). 없으면 포맷 기본(스토리: 검정, 명작 메시지: 극장풍 그림) */
   background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -48,9 +50,9 @@ export const LAYOUT_LIMITS = { title: [40, 900], subtitle: [700, 1780], bottom: 
 const clamp = (n: number, [a, b]: readonly [number, number]) => Math.min(b, Math.max(a, Math.round(n)));
 
 /** 포맷별 기본 글자 색 */
-export const TEXT_COLORS: Record<FormatId, { titleColor: string; accentColor: string; subtitleColor: string; bottomColor: string }> = {
-  'story-recap': { titleColor: '#ffffff', accentColor: '#ff3b30', subtitleColor: '#ffd600', bottomColor: '#ffffff' },
-  'movie-message': { titleColor: '#ffffff', accentColor: '#ffd600', subtitleColor: '#ffd600', bottomColor: '#ffffff' },
+export const TEXT_COLORS: Record<FormatId, { titleColor: string; accentColor: string; subtitleColor: string; dialogueColor: string; bottomColor: string }> = {
+  'story-recap': { titleColor: '#ffffff', accentColor: '#ff3b30', subtitleColor: '#ffd600', dialogueColor: '#ffffff', bottomColor: '#ffffff' },
+  'movie-message': { titleColor: '#ffffff', accentColor: '#ffd600', subtitleColor: '#ffd600', dialogueColor: '#ffffff', bottomColor: '#ffffff' },
 };
 /** 글자 색 견본 */
 export const TEXT_SWATCHES = [
@@ -71,12 +73,15 @@ export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-st
     titleFont: l.titleFont ?? 'Black Han Sans',
     titleSize: l.titleSize ?? (format === 'story-recap' ? 92 : 84),
     subtitleFont: l.subtitleFont ?? 'Pretendard',
+    /** 내레이션 자막 글꼴. 글꼴을 직접 고르지 않았으면 대사(Pretendard)와 다른 굵은 글꼴로 구별한다 */
+    narrationFont: l.subtitleFont ?? (preset === 'reference-story' ? 'Pretendard' : 'Black Han Sans'),
     subtitleSize: l.subtitleSize ?? (format === 'story-recap' ? 64 : 60),
     bottomFont: l.bottomFont ?? 'Black Han Sans',
     bottomSize: l.bottomSize ?? 72,
     titleColor: l.titleColor ?? c.titleColor,
     accentColor: l.accentColor ?? c.accentColor,
     subtitleColor: l.subtitleColor ?? (preset === 'reference-story' ? '#ffffff' : c.subtitleColor),
+    dialogueColor: l.dialogueColor ?? (preset === 'reference-story' ? l.subtitleColor ?? '#ffffff' : c.dialogueColor),
     bottomColor: l.bottomColor ?? c.bottomColor,
     videoY: clamp(b.videoY + (l.videoDy ?? 0), [0, 1920 - b.videoH]),
     videoH: b.videoH,
