@@ -31,7 +31,7 @@ export const CueList: React.FC<{
         const id = c.id!;
         const custom = customIds.includes(id);
         return (
-          <div key={id} data-seg={id} className={`seg cue ${custom ? 'custom' : ''} ${selectedId === id ? 'selected' : ''}`} onClick={() => onSelect(c)}>
+          <div key={id} data-seg={id} className={`seg cue ${custom ? 'custom' : ''} ${selectedId === id ? 'selected' : ''}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('input, textarea, button, label')) onSelect(c); }}>
             <div className="seg-title">
               <span className="seg-tag">#{i + 1} · {custom ? '추가한 자막' : '자막'}</span>
               <button type="button" className="seg-time" onClick={() => onSelect(c)} title="미리보기에서 이 자막으로 이동">

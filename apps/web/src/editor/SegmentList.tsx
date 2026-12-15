@@ -18,17 +18,6 @@ export const SegmentList: React.FC<{
 }> = ({ segments, selectedId, onSelect, onChange, onSeek, outputStart, narrationMode, mode = 'all' }) => {
   const update = (i: number, seg: Segment) => onChange(segments.map((s, j) => (j === i ? seg : s)));
   const remove = (i: number) => onChange(segments.filter((_, j) => j !== i));
-  const changeType = (i: number, type: Segment['type']) => {
-    const s = segments[i];
-    const start = s.type === 'freeze' ? s.src : s.src[0];
-    const end = s.type === 'freeze' ? s.src + s.dur : s.src[1];
-    const narration = 'narration' in s && s.narration ? s.narration : '내레이션을 입력하세요';
-    const base = { id: s.id, caption: s.caption, effect: s.effect };
-    const muted = s.type !== 'dialogue' && s.narrationMuted ? { narrationMuted: true } : {};
-    if (type === 'dialogue') update(i, { ...base, type, src: [start, end] });
-    else if (type === 'narrate') update(i, { ...base, ...muted, type, src: [start, end], narration, caption: s.caption ?? 'auto' });
-    else update(i, { ...base, ...muted, type, src: start, dur: Math.min(6, end - start), narration });
-  };
   const add = () => {
     const last = segments.at(-1);
     const start = last ? (last.type === 'freeze' ? last.src : last.src[1]) : 0;
@@ -57,7 +46,16 @@ export const SegmentList: React.FC<{
         const start = s.type === 'freeze' ? s.src : s.src[0];
         const end = s.type === 'freeze' ? s.src + s.dur : s.src[1];
         return (
-        <div key={s.id} data-seg={s.id} className={`seg ${s.type} ${selectedId === s.id ? 'selected' : ''}`} onClick={() => onSelect?.(s.id)}>
+        <div
+          key={s.id}
+          data-seg={s.id}
+          className={`seg ${s.type} ${selectedId === s.id ? 'selected' : ''}`}
+          onClick={(e) => {
+            // 카드를 누르면 그 장면으로 이동한다. 입력칸·버튼을 누를 때는 이동하지 않는다.
+            onSelect?.(s.id);
+            if (!(e.target as HTMLElement).closest('input, textarea, select, button, label')) onSeek(outputStart(i));
+          }}
+        >
           <div className="seg-title">
             <span className="seg-tag">#{i + 1} · {TYPE_LABEL[s.type]}</span>
             <button type="button" className="seg-time" onClick={() => { onSelect?.(s.id); onSeek(outputStart(i)); }} title="미리보기에서 이 구간으로 이동">
@@ -66,11 +64,6 @@ export const SegmentList: React.FC<{
           </div>
           {showMedia ? (
             <div className="seg-head">
-              <select aria-label="구간 유형" value={s.type} onChange={(e) => changeType(i, e.target.value as Segment['type'])}>
-                <option value="narrate">내레이션</option>
-                <option value="dialogue">원본 대사</option>
-                <option value="freeze">정지</option>
-              </select>
               {s.type === 'freeze' ? (
                 <>
                   <label>시점 <ClockInput label="시점" value={s.src} onChange={(v) => update(i, { ...s, src: v })} /></label>

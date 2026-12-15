@@ -1159,3 +1159,7 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .segments .cue-actions input { width: 100%; min-width: 0; padding: 5px 6px; }
 .segments .cue-reset { justify-self: start; padding: 3px 10px; font-size: 12px; }
 .capcut-inspector-body .inspector-card .cue-list { margin: 0; }
+/* 유형 선택을 뺀 뒤 미디어 카드 줄: 시작 · 끝 · 삭제, 카드는 눌러서 장면 이동 */
+.capcut-inspector-body .inspector-card .seg-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.capcut-inspector-body .inspector-list .seg { cursor: pointer; }
+.capcut-inspector-body .inspector-list .seg:hover { border-color: var(--graphite); }
