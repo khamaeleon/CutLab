@@ -1151,3 +1151,11 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .capcut-inspector-body .inspector-card .seg-head > label { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; }
 .capcut-inspector-body .inspector-card .seg-head > label input { width: 100%; min-width: 0; padding: 5px 6px; }
 .capcut-editor .capcut-inspector-body .segments .seg-time { background: transparent; color: var(--graphite); border-color: var(--line); }
+/* 자막 목록 카드(참고 스타일 편집) */
+.segments .seg.cue { border-left-color: var(--accent); }
+.segments .seg.cue.custom { border-left-color: var(--ok); }
+.segments .cue-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.segments .cue-actions label { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--graphite); }
+.segments .cue-actions input { width: 100%; min-width: 0; padding: 5px 6px; }
+.segments .cue-reset { justify-self: start; padding: 3px 10px; font-size: 12px; }
+.capcut-inspector-body .inspector-card .cue-list { margin: 0; }

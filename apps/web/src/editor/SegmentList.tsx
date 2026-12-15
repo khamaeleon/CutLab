@@ -119,7 +119,7 @@ export const SegmentList: React.FC<{
 };
 
 /** 분:초로 보여 주고 입력받는 시간 칸. 다 쓰고 나가거나 Enter를 누르면 반영하고, 시간이 아니면 원래 값으로 돌린다. */
-const ClockInput: React.FC<{ label: string; value: number; onChange: (sec: number) => void }> = ({ label, value, onChange }) => {
+export const ClockInput: React.FC<{ label: string; value: number; onChange: (sec: number) => void }> = ({ label, value, onChange }) => {
   const [text, setText] = useState(formatClock(value));
   useEffect(() => setText(formatClock(value)), [value]);
   const commit = () => {

@@ -24,6 +24,7 @@ import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
 import { FinalTimeline, type EditorTool } from '../editor/FinalTimeline';
+import { CueList } from '../editor/CueList';
 
 export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, reviewMode = false }) => {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -197,12 +198,18 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
     edit({ customSubtitles: [...(draft.customSubtitles ?? []), { id, start, end, text: '새 자막' }] });
     setSelectedCueId(id);
   };
-  const customCue = draft.customSubtitles?.find((cue) => cue.id === selectedCue?.id);
-  const changeCustomCueTime = (key: 'start' | 'end', value: number) => {
+  const changeCueTime = (cueId: string, key: 'start' | 'end', value: number) => {
+    const customCue = draft.customSubtitles?.find((cue) => cue.id === cueId);
     if (!customCue || !Number.isFinite(value)) return;
     const start = key === 'start' ? Math.max(0, Math.min(value, customCue.end - 0.1)) : customCue.start;
     const end = key === 'end' ? Math.min(total, Math.max(customCue.start + 0.1, value)) : customCue.end;
     edit({ customSubtitles: draft.customSubtitles?.map((cue) => cue.id === customCue.id ? { ...cue, start, end } : cue) });
+  };
+  const deleteCustomCue = (cueId: string) => {
+    const overrides = { ...(draft.subtitleOverrides ?? {}) };
+    delete overrides[cueId];
+    edit({ customSubtitles: draft.customSubtitles?.filter((cue) => cue.id !== cueId), subtitleOverrides: overrides });
+    setSelectedCueId(null);
   };
   const referenceLayoutControls = (
     <div className="reference-layout-controls">
@@ -426,40 +433,25 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                   <label className="field"><span>제목 2줄</span><input value={draft.title[1]} onChange={(e) => edit({ title: [draft.title[0], e.target.value] })} /></label>
                 </div>}
                 <h3>자막·원본 대사</h3>
-                {draft.editingPreset && selectedCue?.id ? (
-                  <>
-                    <label className="field">
-                      <span>자막 구절 선택</span>
-                      <select aria-label="자막 구절 선택" value={selectedCue.id} onChange={(event) => {
-                        const cue = props.subtitles.find((item) => item.id === event.target.value);
-                        setSelectedCueId(event.target.value);
-                        if (cue) { setPlayhead(cue.start); player.current?.seekTo(Math.round(cue.start * 30)); }
-                      }}>
-                        {props.subtitles.map((cue) => <option key={cue.id} value={cue.id}>{cue.start.toFixed(1)}초 · {cue.text.replace(/[\[\]]/g, '').slice(0, 28) || '(빈 자막)'}</option>)}
-                      </select>
-                    </label>
-                    <label className="field"><span>선택한 자막 내용</span>
-                      <textarea aria-label="선택한 자막 내용" rows={3} value={selectedCue.text}
-                        onChange={(event) => editCue(selectedCue.id!, event.target.value)} />
-                    </label>
-                    <p className="muted small">[강조할 단어]처럼 대괄호를 넣으면 컬러로 표시해요. 내용을 비우면 해당 자막이 숨겨져요.</p>
-                    <button type="button" className="ghost" onClick={() => editCue(selectedCue.id!, undefined)}>이 자막을 원래대로</button>
-                    {customCue && <>
-                      {(['start', 'end'] as const).map((key) => <label className="field" key={key}>
-                        <span>{key === 'start' ? '시작' : '끝'} 시간(초)</span>
-                        <input type="number" min={0} max={total} step="0.1" value={Number(customCue[key].toFixed(2))}
-                          onChange={(e) => changeCustomCueTime(key, Number(e.target.value))} />
-                      </label>)}
-                      <button type="button" className="ghost" onClick={() => {
-                        const overrides = { ...(draft.subtitleOverrides ?? {}) };
-                        delete overrides[customCue.id];
-                        edit({ customSubtitles: draft.customSubtitles?.filter((cue) => cue.id !== customCue.id), subtitleOverrides: overrides });
-                        setSelectedCueId(null);
-                      }}>추가한 자막 삭제</button>
-                    </>}
-                  </>
-                ) : draft.editingPreset ? <p className="muted small">타임라인에서 자막을 선택하세요.</p> : null}
-                {draft.editingPreset && <button type="button" className="ghost" onClick={addReferenceCue}>재생 위치에 자막 추가</button>}
+                {draft.editingPreset ? (
+                  <InspectorCard
+                    title="자막 목록"
+                    note="[강조할 단어]처럼 대괄호를 넣으면 컬러로 보여요. 내용을 비우면 그 자막은 숨겨져요."
+                    className="inspector-list"
+                    extra={<button type="button" className="ghost" onClick={addReferenceCue}>＋ 재생 위치에 자막 추가</button>}
+                  >
+                    <CueList
+                      cues={props.subtitles}
+                      changed={draft.subtitleOverrides ?? {}}
+                      customIds={(draft.customSubtitles ?? []).map((c) => c.id)}
+                      selectedId={selectedCue?.id}
+                      onSelect={(cue) => { setSelectedCueId(cue.id ?? null); setPlayhead(cue.start); player.current?.seekTo(Math.round(cue.start * 30)); }}
+                      onText={editCue}
+                      onTime={changeCueTime}
+                      onDelete={deleteCustomCue}
+                    />
+                  </InspectorCard>
+                ) : null}
                 {!draft.editingPreset && <InspectorCard title="구간 목록" note="비우면 대사·내레이션이 그대로 자막으로 나와요" className="inspector-list">{segmentList('captions')}</InspectorCard>}
               </>
             ) : null}
