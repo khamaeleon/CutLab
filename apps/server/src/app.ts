@@ -19,6 +19,7 @@ import { cachedSpeechSelection, speechOnlyClips } from './stt/speech-clips';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
 import { listLocalFiles, resolveLocal } from './folders';
 import { NO_API_KEY, apiKey, searchShorts } from './youtube/search';
+import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
 import * as store from './store';
@@ -541,6 +542,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (!apiKey()) throw new HttpError(400, NO_API_KEY);
     try {
       return { results: await searchShorts(q.slice(0, 100), fetchImpl) };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
+  });
+
+  // 작품 선정 점검: 같은 작품 숏츠의 조회수 고점(수요)과 1년 넘게 남아 있는지(참고용)를 본다. 영상은 받지 않는다.
+  app.get<{ Querystring: { title?: string } }>('/api/work-check', async (req) => {
+    const title = (req.query.title ?? '').trim();
+    if (!title) throw new HttpError(400, '작품명을 먼저 적어 주세요');
+    if (!apiKey()) throw new HttpError(400, NO_API_KEY);
+    try {
+      return await checkWork(title.slice(0, 100), fetchImpl);
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     }

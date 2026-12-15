@@ -143,6 +143,18 @@ describe('analyze', () => {
     expect(text).toContain('배신 장면 위주로');
   });
 
+  it('trims breaths inside original dialogue and punches in on the next line', async () => {
+    await store.saveJson(id, 'utterances.json', [{ start: 6.2, end: 7, text: '하나' }, { start: 8, end: 8.9, text: '둘' }]);
+    const t = await analyze(id, { client: fakeClient([JSON.stringify(good)]) });
+    expect(t.segments.map((s) => [s.id, s.src])).toEqual([['s1', [0, 6]], ['s2', [6.08, 7.12]], ['s2-2', [7.88, 9]]]);
+    expect(t.segments[2].effect?.punch).toBeGreaterThan(1);
+  });
+  it('asks the AI to open with a line instead of a silent shot', async () => {
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    expect(client.calls[0].input[0].content).toContain('첫 장면(후킹)');
+  });
+
   it('retries once on invalid output', async () => {
     const client = fakeClient(['not json', JSON.stringify(good)]);
     await analyze(id, { client });

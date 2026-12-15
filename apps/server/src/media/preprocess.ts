@@ -1,7 +1,7 @@
 import { execa } from 'execa';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Rect } from '@cutlab/core';
+import { AUDIO_LEVELS, type Rect } from '@cutlab/core';
 import * as store from '../store';
 import { probe } from './probe';
 
@@ -65,7 +65,9 @@ export async function preprocess(id: string): Promise<Preprocessed> {
     '-v', 'error', '-y', '-i', src,
     '-vf', `crop=${crop[2]}:${crop[3]}:${crop[0]}:${crop[1]},scale=1280:-2,fps=30`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', proxy,
+    // 원본 대사 크기를 내레이션(같은 목표 라우드니스)과 맞춘다.
+    '-af', `loudnorm=I=${AUDIO_LEVELS.targetLufs}:TP=-1.5:LRA=11`,
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-movflags', '+faststart', proxy,
   ]);
 
   let audio: string | null = null;

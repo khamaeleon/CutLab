@@ -297,7 +297,7 @@ describe('NewProject', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: '영상 위치' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('radio', { name: '배경색 남색' }));
     fireEvent.keyDown(screen.getByRole('slider', { name: '영상 포커스' }), { key: 'ArrowLeft' });
-    fireEvent.change(screen.getByLabelText('자막 색'), { target: { value: '#ffffff' } });
+    fireEvent.change(screen.getByLabelText('내레이션 자막 색'), { target: { value: '#ffffff' } });
     fireEvent.click(screen.getByRole('radio', { name: '강조 색 노랑' }));
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '초안 만들기' }));
@@ -314,10 +314,10 @@ describe('NewProject', () => {
     const title = screen.getByRole('slider', { name: '상단 제목 위치' });
     const before = title.getAttribute('aria-valuenow');
     fireEvent.keyDown(title, { key: 'ArrowDown' });
-    fireEvent.change(screen.getByLabelText('자막 색'), { target: { value: '#ffffff' } });
+    fireEvent.change(screen.getByLabelText('내레이션 자막 색'), { target: { value: '#ffffff' } });
     fireEvent.click(screen.getByRole('button', { name: '화면 구성 기본으로' }));
     expect(title.getAttribute('aria-valuenow')).toBe(before);
-    expect((screen.getByLabelText('자막 색') as HTMLInputElement).value).toBe('#ffd600');
+    expect((screen.getByLabelText('내레이션 자막 색') as HTMLInputElement).value).toBe('#ffd600');
   }, 15000);
 
   // 1단계 화면 개편으로 내 폴더 탭이 빠졌어요(SourcePicker의 FolderList는 남아 있음). 탭을 다시 넣으면 살려 주세요.

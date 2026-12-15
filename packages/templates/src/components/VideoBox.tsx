@@ -1,12 +1,13 @@
 import React from 'react';
 import { Audio, Freeze, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, Easing } from 'remotion';
-import { coverRect, segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
+import { AUDIO_LEVELS, coverRect, dbToGain, segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
 import { fxStyle } from '../fx';
 import { FPS } from '../types';
 
 export const resolveSrc = (s: string) => (/^(https?:|blob:|data:|\/)/.test(s) ? s : staticFile(s));
 
-const ORIGINAL_VOLUME = { narrate: 0.15, dialogue: 1, freeze: 0 } as const;
+/** 원본 소리 크기: 대사는 그대로, 내레이션 밑에서는 낮게 깐다. */
+const ORIGINAL_VOLUME = { narrate: dbToGain(AUDIO_LEVELS.bedDb), dialogue: dbToGain(AUDIO_LEVELS.speechDb), freeze: 0 } as const;
 
 /** 크롭된 원본(cw×ch)을 box(W×H)에 cover로 넣고, rect가 있으면 그 영역으로 확대한다. */
 function coverTransform(cw: number, ch: number, W: number, H: number, rect?: Rect) {
@@ -30,6 +31,8 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
     ? { scale: containScale, tx: (W - cw * containScale) / 2, ty: (H - ch * containScale) / 2 }
     : coverRect(cw, ch, W, H, fx, fy);
   const to = seg.effect?.zoomTo ? coverTransform(cw, ch, W, H, seg.effect.zoomTo) : from;
+  // 연속 대사 확대(punch): 화면 가운데를 기준으로 바로 키운다(컷이 바뀌는 순간이라 애니메이션 없이).
+  const punch = seg.effect?.punch ?? 1;
   const p = interpolate(frame, [0, FPS * 0.5], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.sin),
   });
@@ -50,7 +53,7 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
       <div
         style={{
           position: 'absolute', left: 0, top: 0, width: cw, height: ch, transformOrigin: '0 0',
-          transform: `translate(${W / 2 + fxs.x}px, ${H / 2 + fxs.y}px) scale(${fxs.scale}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
+          transform: `translate(${W / 2 + fxs.x}px, ${H / 2 + fxs.y}px) scale(${fxs.scale * punch}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
         }}
       >
         {seg.type === 'freeze' ? <Freeze frame={0}>{video}</Freeze> : video}

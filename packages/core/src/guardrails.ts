@@ -17,6 +17,9 @@ export const LIMITS = {
   hardMax: 180,
 };
 
+/** 첫 장면에서 이 시간 안에 말이 시작돼야 한다(초). */
+const OPENING_SEC = 1;
+
 const s1 = (n: number) => `${Math.round(n * 10) / 10}초`;
 
 export function checkGuardrails(
@@ -119,6 +122,21 @@ export function checkGuardrails(
   const sounds = t.segments.reduce((n, s) => n + (s.sfx?.length ?? 0), 0);
   if (total > 0 && sounds > Math.max(1, Math.floor(total / 10))) {
     issues.push({ rule: 'sfx-density', severity: 'warn', message: `효과음 ${sounds}개: 10초에 1개 이하를 권장해요(과하면 산만해요)` });
+  }
+
+  const first = t.segments[0];
+  if (first && !t.editingPreset && ctx.utterances) {
+    const voiced = first.type !== 'dialogue' && !!first.narration && t.narrationMode !== 'caption' && !first.narrationMuted;
+    const start = first.type === 'freeze' ? first.src : first.src[0];
+    const talks = first.type !== 'freeze' && ctx.utterances.some((u) => u.start < start + OPENING_SEC && u.end > start);
+    if (!voiced && !talks) {
+      issues.push({
+        rule: 'silent-opening',
+        severity: 'warn',
+        message: '첫 장면이 조용해요. 대사나 내레이션으로 바로 시작해야 시청자가 덜 넘겨요',
+        segmentIds: [first.id],
+      });
+    }
   }
 
   if (ctx.textOverflow?.length) {

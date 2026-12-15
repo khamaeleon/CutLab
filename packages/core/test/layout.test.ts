@@ -59,3 +59,18 @@ describe('text colours', () => {
     expect(() => TimelineSchema.parse({ ...base, layout: { subtitleColor: 'yellow' } })).toThrow();
   });
 });
+
+describe('narration vs dialogue subtitles', () => {
+  it('uses white Pretendard for dialogue and a bold font for narration by default', async () => {
+    const { layoutY } = await import('../src/index');
+    const y = layoutY('story-recap');
+    expect(y.dialogueColor).toBe('#ffffff');
+    expect(y.subtitleColor).toBe('#ffd600');
+    expect(y.subtitleFont).toBe('Pretendard');
+    expect(y.narrationFont).toBe('Black Han Sans');
+  });
+  it('keeps one look when the user picked a subtitle font', async () => {
+    const { layoutY } = await import('../src/index');
+    expect(layoutY('story-recap', { subtitleFont: 'Pretendard' }).narrationFont).toBe('Pretendard');
+  });
+});

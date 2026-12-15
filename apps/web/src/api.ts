@@ -40,6 +40,19 @@ export type Suggestion = {
 };
 export type AIProvider = 'chatgpt' | 'claude' | 'gemini';
 export type AIProviderStatus = Record<AIProvider, boolean>;
+export type WorkCheckResult = {
+  query: string;
+  count: number;
+  topViews: number;
+  medianViews: number;
+  oldCount: number;
+  oldest?: string;
+  demand: 'high' | 'mid' | 'low' | 'unknown';
+  longevity: 'good' | 'some' | 'none' | 'unknown';
+  notes: string[];
+  top: Array<{ videoId: string; title: string; channel: string; views: number; publishedAt: string; url: string }>;
+};
+
 export type TmdbSearchResult = {
   id: number;
   mediaType: 'movie' | 'tv';
@@ -162,6 +175,7 @@ export const api = {
   prepare: (body: { clips: Clip[]; reference?: Reference }) => call<Project>('/api/projects/prepare', json('POST', body)),
   detectSpeechClips: (clips: Clip[]) => call<{ clips: Clip[] }>('/api/speech/detect', json('POST', { clips })),
   aiProviders: () => call<AIProviderStatus>('/api/ai/providers'),
+  workCheck: (title: string) => call<WorkCheckResult>(`/api/work-check?title=${encodeURIComponent(title)}`),
   tmdbStatus: () => call<{ configured: boolean }>('/api/tmdb/status'),
   tmdbSearch: (query: string) => call<{ results: TmdbSearchResult[] }>(`/api/tmdb/search?q=${encodeURIComponent(query)}`),
   tmdbDetails: (mediaType: TmdbSearchResult['mediaType'], id: number) =>
