@@ -1053,3 +1053,8 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 @media (max-width: 1100px) { .screen-controls .screen-text-group, .screen-controls .screen-type-group { grid-column: 1 / -1; } }
 /* 5단계: 글자 색 카드와 글꼴·크기 카드의 줄 높이를 똑같이 */
 .screen-text-group .tc-row { box-sizing: border-box; height: 36px; min-height: 36px; padding-block: 0; }
+/* 5단계: 미리보기는 좁게(휴대폰 목업 폭만큼), 스타일 설정은 넓게. 설정 카드가 세로로 칸을 꽉 채우게(마지막 줄 영상 포커스가 남는 높이를 가져감) */
+.wizard-content-scroll:has(.screen-step) .screen-grid { grid-template-columns: minmax(240px, 260px) minmax(0, 1fr); }
+.wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: max-content max-content minmax(max-content, 1fr) max-content; height: 100%; }
+.wizard-content-scroll:has(.screen-step) .screen-controls .screen-focus-group { display: flex; flex-direction: column; }
+.wizard-content-scroll:has(.screen-step) .screen-preview-pane { grid-template-rows: auto minmax(0, 1fr) auto; }
