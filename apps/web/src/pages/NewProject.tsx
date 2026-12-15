@@ -157,10 +157,9 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
       return;
     }
     if (targetStep === 4) {
+      // 4단계 AI 추천은 영상 구성 요청 문구만 채운다(길이·해설·성우 등은 사용자가 고른 그대로).
       setF((cur) => ({ ...cur, prompt: s.prompt }));
-      setTarget(s.targetSec as TargetSec);
-      setStyle((cur) => ({ ...cur, ...s.style }));
-      mark(['prompt', 'target', 'perspective', 'narrationShare', 'emotion', 'voice']);
+      mark(['prompt']);
       return;
     }
     if (targetStep === 5) {
@@ -660,7 +659,6 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
               <h3>길이와 나레이션 설정</h3>
               <p className="muted small">영상의 길이와 나레이션 스타일을 설정해요. 초보자도 쉽게 원하는 분위기로 만들 수 있어요.</p>
             </div>
-            <AIRecommendButton loading={recommendBusyStep === 4} disabled={busy || recommendBusyStep !== null} onClick={() => void recommendStep(4)} />
           </div>
           <fieldset className="targets">
             <legend>영상 길이 {badge('target')}</legend>
@@ -684,18 +682,16 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
           {targetProblem ? <p className="error small">{targetProblem}</p> : null}
           <div className="style-step-grid">
           <section className="style-request-pane">
-            <h4>영상 구성 요청 <span>선택</span></h4>
-            <p className="muted small">비워 두면 AI가 장면의 도입·전개·감정 변화·마무리와 편집 리듬을 분석해 구체적으로 제안해요.</p>
+            <div className="style-request-head">
+              <h4>영상 구성 요청 <span>선택</span></h4>
+              <AIRecommendButton loading={recommendBusyStep === 4} disabled={busy || recommendBusyStep !== null} onClick={() => void recommendStep(4)} />
+            </div>
+            <p className="muted small">AI 추천을 누르면 장면의 도입·전개·감정 변화·마무리와 편집 리듬을 분석해 요청 문구를 채워 줘요. 비워 두면 만들 때 AI가 알아서 구성해요.</p>
             {field('원하는 분위기나 꼭 넣고 싶은 내용', 'prompt', '예: 첫 장면은 갈등으로 시선을 끌고, 인물의 선택과 감정 변화를 대사 중심으로 따라간 뒤 여운 있는 질문으로 마무리해 주세요.', true)}
           </section>
           <section className="style-settings-pane">
           <h4>나레이션 및 스타일 설정</h4>
           <p className="muted small">나레이션은 도입·중간·마무리에 나눠 최대 5개 구간으로 배치해요.</p>
-          {(['perspective', 'narrationShare', 'emotion', 'voice'] as const).some((k) => ai.has(k)) ? (
-            <p className="small">
-              <em className="ai-badge">AI 추천</em> 해설 시각·비중·성우·감정을 장면 분위기에 맞춰 골랐어요.
-            </p>
-          ) : null}
           <StylePanel style={style} options={options} onChange={stepStyle} narrationControl="segmented" />
           </section>
           </div>

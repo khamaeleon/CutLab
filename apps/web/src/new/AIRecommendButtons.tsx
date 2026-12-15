@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { EMOTIONS, PERSPECTIVES, targetLabel } from '@cutlab/core';
 import type { AIProvider, AIProviderStatus, Suggestion } from '../api';
 import { mmss } from '../api';
 
@@ -113,13 +112,8 @@ const RecommendationSummary: React.FC<{ step: number; suggestion: Suggestion }> 
   );
   if (step === 4) return (
     <div className="ai-recommend-summary">
-      <strong>{targetLabel(suggestion.targetSec)} · {PERSPECTIVES[suggestion.style.perspective]?.label ?? '자동 시각'}</strong>
-      <p>{suggestion.prompt || '해설 프롬프트 없음'}</p>
-      <small>
-        내레이션 {suggestion.style.narrationShare === 'auto' ? '자동' : `${Math.round(suggestion.style.narrationShare * 100)}%`}
-        {' · '}{EMOTIONS[suggestion.style.emotion]?.label ?? '자동 감정'}
-        {suggestion.style.voice ? ` · 성우 ${suggestion.style.voice}` : ''}
-      </small>
+      <strong>영상 구성 요청</strong>
+      <p>{suggestion.prompt || '추천한 요청 문구가 없어요'}</p>
     </div>
   );
   const format = suggestion.format === 'movie-message' ? '명작 메시지형' : '스토리형';

@@ -1068,3 +1068,6 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .wizard-content-scroll:has(.screen-step) .screen-grid { grid-template-columns: 300px minmax(0, 1fr); }
 /* 미리보기 휴대폰은 칸 크기에 맞춰 커진다 */
 .screen-preview-box { min-height: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+/* 4단계: 영상 구성 요청 카드 제목 옆 AI 추천 */
+.style-request-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.style-request-head h4 { margin: 0; }
