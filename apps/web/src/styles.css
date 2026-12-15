@@ -1094,3 +1094,5 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .length-text small { color: var(--graphite); font-size: 12px; line-height: 1.3; }
 .length-choices label:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 @media (max-width: 720px) { .length-choices { grid-template-columns: minmax(0, 1fr); } }
+/* 3단계 작품 내용 칸도 TMDB 검색 칸처럼 배경을 깐다 */
+.work-details-pane { background: var(--paper); }
