@@ -9,14 +9,14 @@ import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
 import type { ShortProps } from '@cutlab/templates/src/types';
 import { api, BUSY, fileUrl, sfxUrl, STATUS_LABEL, type Detail, type VoiceOptions } from '../api';
 import { NarrationModeControl, StylePanel } from '../new/StylePanel';
-import { DEFAULT_STYLE, layoutY, type Layout, type Style } from '@cutlab/core';
+import { DEFAULT_STYLE, EMOTIONS, layoutY, type Layout, type Style } from '@cutlab/core';
 import { GuardrailPanel } from '../editor/GuardrailPanel';
 import { MetadataPanel } from '../editor/MetadataPanel';
 import { SegmentList } from '../editor/SegmentList';
 import { ExtrasPanel } from '../editor/ExtrasPanel';
 import { LayoutMock } from '../new/LayoutMock';
 import { FocusPicker } from '../new/FocusPicker';
-import { BackgroundPicker, TextColors } from '../new/ScreenControls';
+import { BackgroundPicker, TextColors, TextTypography } from '../new/ScreenControls';
 import { LayoutTemplates } from '../new/LayoutTemplates';
 
 import { QaPanel } from '../editor/QaPanel';
@@ -36,6 +36,10 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
   const [voiceOptions, setVoiceOptions] = useState<VoiceOptions | null>(null);
   const [voiceStyle, setVoiceStyle] = useState<Style | null>(null);
   const [activeTool, setActiveTool] = useState<EditorTool>(reviewMode ? 'summary' : 'text');
+  // 오디오 칸을 열면 성우 목록을 불러와 지금 성우 이름을 보여 준다.
+  useEffect(() => {
+    if (activeTool === 'audio' && !voiceOptions) api.voices().then(setVoiceOptions).catch(() => undefined);
+  }, [activeTool, voiceOptions]);
   const [textInspectorTab, setTextInspectorTab] = useState<'text' | 'position' | 'color'>('text');
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
@@ -354,45 +358,46 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'video' ? (
               <>
-                <h3>영상 클립</h3>
-                <p className="muted small">{selectedSourceLabel}</p>
-                {segmentList}
-                <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+                <InspectorCard title="영상 클립" note={selectedSourceLabel}>{segmentList}</InspectorCard>
+                <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
               </>
             ) : null}
 
             {activeTool === 'text' ? (
               <>
                 <div className="capcut-inspector-tabs" role="tablist" aria-label="텍스트 설정">
-                  {([['text', '텍스트'], ['position', '위치'], ['color', '색상']] as const).map(([tab, label]) => (
+                  {([['text', '텍스트'], ['position', '위치'], ['color', '색상·글꼴']] as const).map(([tab, label]) => (
                     <button key={tab} type="button" role="tab" aria-selected={textInspectorTab === tab} className={textInspectorTab === tab ? 'active' : ''} onClick={() => setTextInspectorTab(tab)}>{label}</button>
                   ))}
                 </div>
                 {textInspectorTab === 'text' ? (
                   <>
-                    <h3>텍스트 내용</h3>
-                    <label className="field"><span>제목 1줄</span><input aria-label="제목 1줄" value={draft.title[0]} onChange={(event) => edit({ title: [event.target.value, draft.title[1]] })} /></label>
-                    <label className="field"><span>제목 2줄 ([강조])</span><input aria-label="제목 2줄" value={draft.title[1]} onChange={(event) => edit({ title: [draft.title[0], event.target.value] })} /></label>
-                    {!draft.editingPreset && <label className="field"><span>하단 제목</span><input aria-label="하단 제목" value={draft.workTitle} onChange={(event) => edit({ workTitle: event.target.value })} /></label>}
-                    <label className="field"><span>화면 형식</span><select aria-label="포맷" value={draft.format} onChange={(event) => edit({ format: event.target.value as FormatId })}>{Object.entries(FORMATS).map(([key, format]) => <option key={key} value={key}>{format.label}</option>)}</select></label>
-                    {p.formatReason ? <p className="muted small">AI 추천 이유: {p.formatReason}</p> : null}
+                    <InspectorCard title="텍스트 내용" note="강조할 단어는 [대괄호]로 감싸요">
+                      <label className="field"><span>제목 1줄</span><input aria-label="제목 1줄" value={draft.title[0]} onChange={(event) => edit({ title: [event.target.value, draft.title[1]] })} /></label>
+                      <label className="field"><span>제목 2줄 ([강조])</span><input aria-label="제목 2줄" value={draft.title[1]} onChange={(event) => edit({ title: [draft.title[0], event.target.value] })} /></label>
+                      {!draft.editingPreset && <label className="field"><span>하단 제목</span><input aria-label="하단 제목" value={draft.workTitle} onChange={(event) => edit({ workTitle: event.target.value })} /></label>}
+                    </InspectorCard>
+                    <InspectorCard title="화면 형식">
+                      <label className="field"><span>형식</span><select aria-label="포맷" value={draft.format} onChange={(event) => edit({ format: event.target.value as FormatId })}>{Object.entries(FORMATS).map(([key, format]) => <option key={key} value={key}>{format.label}</option>)}</select></label>
+                      {p.formatReason ? <p className="muted small">AI 추천 이유: {p.formatReason}</p> : null}
+                    </InspectorCard>
                   </>
                 ) : null}
                 {textInspectorTab === 'position' ? (
                   <>
-                    <h3>위치·배치</h3>
-                    {draft.editingPreset ? referenceLayoutControls : <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} />}
-                    {!draft.editingPreset && <p className="muted small">미리보기에서 텍스트를 끌어 위치를 조정하거나, 선택한 뒤 ↑↓로 미세 조정할 수 있어요.</p>}
-                    <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
-                    <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+                    <InspectorCard title="위치·배치" note={draft.editingPreset ? undefined : '텍스트를 끌어 옮기거나, 선택한 뒤 ↑↓로 미세 조정해요'}>
+                      {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} /></div>}
+                    </InspectorCard>
+                    <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
+                    <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
                   </>
                 ) : null}
                 {textInspectorTab === 'color' ? (
                   <>
-                    <h3>색상·스타일</h3>
-                    <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-                    <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-                    <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본 색상으로</button>
+                    <InspectorCard title="배경색"><BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
+                    <InspectorCard title="글자 색" className="screen-text-group"><TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} typography={false} /></InspectorCard>
+                    <InspectorCard title="글꼴·크기" className="screen-text-group screen-type-group"><TextTypography format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
+                    <button type="button" className="ghost inspector-reset" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본값으로 되돌리기</button>
                   </>
                 ) : null}
               </>
@@ -400,21 +405,22 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'audio' ? (
               <>
-                <h3>내레이션·음성</h3>
-                <NarrationModeControl value={draft.narrationMode} onChange={(narrationMode) => edit({ narrationMode })} disabled={busy} />
-                {!voiceOpen ? <button type="button" className="ghost" disabled={busy} onClick={() => void startVoiceEdit()}>🎙️ 성우·감정 바꾸기</button> : voiceStyle ? (
-                  <>
-                    <StylePanel style={voiceStyle} options={voiceOptions} onChange={setVoiceStyle} showGeneration={false} />
-                    <button type="button" disabled={busy || dirty} title={dirty ? '먼저 변경 저장을 눌러 주세요' : undefined} onClick={() => run(async () => { const updated = await api.updateStyle(id, { voice: voiceStyle.voice ?? null, emotion: voiceStyle.emotion } as Partial<Style>); setVoiceOpen(false); return updated; })}>성우 적용</button>
-                  </>
-                ) : null}
+                <InspectorCard title="나레이션 방식"><NarrationModeControl value={draft.narrationMode} onChange={(narrationMode) => edit({ narrationMode })} disabled={busy} /></InspectorCard>
+                <InspectorCard title="성우·감정" className="style-settings-pane" extra={!voiceOpen ? <button type="button" className="ghost" disabled={busy} onClick={() => void startVoiceEdit()}>🎙️ 성우·감정 바꾸기</button> : null}>
+                  {voiceOpen && voiceStyle ? (
+                    <>
+                      <StylePanel style={voiceStyle} options={voiceOptions} onChange={setVoiceStyle} showGeneration={false} />
+                      <button type="button" className="primary inspector-apply" disabled={busy || dirty} title={dirty ? '먼저 변경 저장을 눌러 주세요' : undefined} onClick={() => run(async () => { const updated = await api.updateStyle(id, { voice: voiceStyle.voice ?? null, emotion: voiceStyle.emotion } as Partial<Style>); setVoiceOpen(false); return updated; })}>성우 적용</button>
+                    </>
+                  ) : <p className="muted small">지금 성우: {(p.style?.voice ? voiceOptions?.voices.find((v) => v.id === p.style?.voice)?.label ?? p.style.voice.replace(/^el:/, '') : '기본 성우')} · 감정 {EMOTIONS[p.style?.emotion ?? 'auto']?.label ?? '자동'}</p>}
+                </InspectorCard>
                 {selectedSegment && selectedSegment.type !== 'dialogue' ? (
-                  <>
-                    <label className="field"><span>선택한 구간 대본 · {selectedSegment.id}</span><textarea rows={6} value={selectedSegment.narration ?? ''} onChange={(event) => updateSegment({ ...selectedSegment, narration: event.target.value })} /></label>
-                    <label><input type="checkbox" checked={draft.narrationMode === 'caption' || !!selectedSegment.narrationMuted} disabled={busy || draft.narrationMode === 'caption'} onChange={(event) => updateSegment({ ...selectedSegment, narrationMuted: event.target.checked })} /> 이 구간은 음성 없이 자막만</label>
-                  </>
+                  <InspectorCard title={`선택한 구간 대본 · ${selectedSegment.id}`}>
+                    <label className="field"><span className="sr-only">선택한 구간 대본 · {selectedSegment.id}</span><textarea rows={6} value={selectedSegment.narration ?? ''} onChange={(event) => updateSegment({ ...selectedSegment, narration: event.target.value })} /></label>
+                    <label className="inspector-check"><input type="checkbox" checked={draft.narrationMode === 'caption' || !!selectedSegment.narrationMuted} disabled={busy || draft.narrationMode === 'caption'} onChange={(event) => updateSegment({ ...selectedSegment, narrationMuted: event.target.checked })} /> 이 구간은 음성 없이 자막만</label>
+                  </InspectorCard>
                 ) : null}
-                {segmentList}
+                <InspectorCard title="구간 목록">{segmentList}</InspectorCard>
               </>
             ) : null}
 
@@ -459,10 +465,12 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                     </>}
                   </>
                 ) : selectedSegment && !draft.editingPreset ? (
-                  <label className="field"><span>선택한 구간 자막 · {selectedSegment.id}</span><textarea rows={4} value={selectedSegment.caption ?? ''} placeholder="비우면 인식된 대사가 자막으로 나와요" onChange={(event) => updateSegment({ ...selectedSegment, caption: event.target.value || undefined })} /></label>
+                  <InspectorCard title={`선택한 구간 자막 · ${selectedSegment.id}`} note="비우면 인식된 대사가 자막으로 나와요">
+                    <label className="field"><span className="sr-only">선택한 구간 자막 · {selectedSegment.id}</span><textarea rows={4} value={selectedSegment.caption ?? ''} placeholder="비우면 인식된 대사가 자막으로 나와요" onChange={(event) => updateSegment({ ...selectedSegment, caption: event.target.value || undefined })} /></label>
+                  </InspectorCard>
                 ) : <p className="muted small">타임라인에서 자막이나 원본 대사 클립을 선택하세요.</p>}
                 {draft.editingPreset && <button type="button" className="ghost" onClick={addReferenceCue}>재생 위치에 자막 추가</button>}
-                {!draft.editingPreset && segmentList}
+                {!draft.editingPreset && <InspectorCard title="구간 목록">{segmentList}</InspectorCard>}
               </>
             ) : null}
 
@@ -470,17 +478,15 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
 
             {activeTool === 'layout' ? (
               <>
-                <h3>화면 구성</h3>
-                {draft.editingPreset ? referenceLayoutControls : <>
-                  <LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} />
-                  <p className="muted small">미리보기에서 제목·자막·하단 제목을 끌어 옮기거나 선택한 뒤 ↑↓로 미세 조정할 수 있어요.</p>
-                </>}
-                <BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-                <TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} />
-                <h4>저장한 화면 구성</h4>
-                <LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} />
-                <button type="button" className="ghost" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
-                <FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />
+                <InspectorCard title="화면 구성" note={draft.editingPreset ? undefined : '제목·자막·하단 제목을 끌어 옮기거나 선택한 뒤 ↑↓로 미세 조정해요'}>
+                  {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} /></div>}
+                </InspectorCard>
+                <InspectorCard title="배경색"><BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
+                <InspectorCard title="글자 색" className="screen-text-group"><TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} typography={false} /></InspectorCard>
+                <InspectorCard title="글꼴·크기" className="screen-text-group screen-type-group"><TextTypography format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
+                <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
+                <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
+                <button type="button" className="ghost inspector-reset" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
               </>
             ) : null}
 
@@ -540,7 +546,7 @@ const FocusEditor: React.FC<{ t: Timeline; videoSrc: string; onChange: (patch: P
   return (
     <div className="focus-edit">
       <div>
-        <p className="small"><strong>영상 포커스</strong> <span className="muted">— 영상 전체에 적용</span></p>
+        <p className="small muted">영상 전체</p>
         <FocusPicker label="영상 포커스" src={videoSrc} time={startOf(t.segments[0] ?? ({ type: 'freeze', src: 0 } as Segment))} cw={cw} ch={ch} W={1080} H={H} focus={global} onChange={setGlobal} width={220} />
       </div>
       <div>
@@ -568,3 +574,15 @@ const FocusEditor: React.FC<{ t: Timeline; videoSrc: string; onChange: (patch: P
     </div>
   );
 };
+
+/** 편집기 오른쪽 칸의 카드(단계별 화면의 카드와 같은 모양). */
+const InspectorCard: React.FC<{ title: string; note?: string; extra?: React.ReactNode; className?: string; children?: React.ReactNode }> = ({ title, note, extra, className, children }) => (
+  <section className={`inspector-card ${className ?? ''}`}>
+    <div className="inspector-card-head">
+      <h4>{title}</h4>
+      {extra}
+    </div>
+    {note ? <p className="muted small inspector-card-note">{note}</p> : null}
+    {children}
+  </section>
+);

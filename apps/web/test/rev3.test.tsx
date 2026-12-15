@@ -84,7 +84,7 @@ describe('Editor rev3 panels', () => {
     expect(slider.getAttribute('aria-valuenow')).toBe('160');
     expect((screen.getByRole('button', { name: '변경 저장' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('slider', { name: '하단 제목 위치' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: '색상' }));
+    fireEvent.click(screen.getByRole('tab', { name: '색상·글꼴' }));
     fireEvent.click(screen.getByRole('radio', { name: '배경색 흰색' }));
     expect((screen.getByRole('radio', { name: '배경색 흰색' }) as HTMLInputElement).checked).toBe(true);
   });

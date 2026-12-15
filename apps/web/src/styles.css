@@ -1096,3 +1096,40 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 @media (max-width: 720px) { .length-choices { grid-template-columns: minmax(0, 1fr); } }
 /* 3단계 작품 내용 칸도 TMDB 검색 칸처럼 배경을 깐다 */
 .work-details-pane { background: var(--paper); }
+
+/* 편집기 오른쪽 칸 카드: 단계별 화면 카드와 같은 모양 */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.capcut-inspector-body .inspector-card { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.capcut-inspector-body .inspector-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.capcut-inspector-body .inspector-card-head h4 { margin: 0; font-size: 14px; }
+.capcut-inspector-body .inspector-card-head button { padding: 4px 10px; font-size: 12px; }
+.capcut-inspector-body .inspector-card-note { margin: -4px 0 10px; }
+.capcut-inspector-body .inspector-card > .field:last-child, .capcut-inspector-body .inspector-card > :last-child { margin-bottom: 0; }
+.capcut-inspector-body .inspector-card .segments { margin: 0; padding: 0; border: 0; background: transparent; }
+.capcut-inspector-body .inspector-card .segments > h3 { display: none; }
+.capcut-inspector-body .inspector-mock { display: grid; place-items: center; }
+.capcut-inspector-body .inspector-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.capcut-inspector-body .inspector-check input { width: auto; }
+.capcut-inspector-body .inspector-apply { width: 100%; margin-top: 6px; }
+.capcut-inspector-body .inspector-reset { width: 100%; }
+.capcut-inspector-body .style-settings-pane { padding: 12px 14px; }
+.capcut-inspector-body .inspector-card.screen-text-group .tc-row { box-sizing: border-box; min-height: 36px; padding-block: 2px; }
+.capcut-inspector-body .screen-type-group .typography-row { grid-template-columns: minmax(70px, auto) minmax(0, 1fr); }
+.capcut-inspector-body .screen-type-group .typography-row .row { display: grid; grid-template-columns: minmax(96px, .9fr) minmax(60px, 1fr) 40px; gap: 6px; align-items: center; }
+.capcut-inspector-body .screen-type-group .typography-row .row select { min-width: 0; padding: 4px 7px; font-size: 12px; }
+.capcut-inspector-body .screen-type-group .typography-row .row input[type='range'] { min-width: 0; padding: 0; accent-color: var(--accent-line); }
+.capcut-inspector-body .screen-type-group .typography-row .row strong { font-size: 11px; white-space: nowrap; }
+.capcut-inspector-body .focus-edit { display: grid; gap: 10px; }
+/* 편집기 구간 목록: 좁은 칸에서도 [구간 · 유형] / [시작 · 끝 · 삭제] 두 줄로 반듯하게 */
+.capcut-inspector-body .inspector-card .seg-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px 8px; }
+.capcut-inspector-body .inspector-card .seg-head > .badge { grid-column: 1; justify-self: start; }
+.capcut-inspector-body .inspector-card .seg-head > select { grid-column: 2 / 4; width: 100%; }
+.capcut-inspector-body .inspector-card .seg-head > label { min-width: 0; }
+.capcut-inspector-body .inspector-card .seg-head > label input { width: 100%; min-width: 0; }
+/* 편집기 칸의 체크박스는 글자 옆에 작게 */
+.capcut-inspector-body input[type='checkbox'] { width: auto; flex: none; margin: 0; }
+.capcut-inspector-body label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+/* 편집기 칸에 원래 있던 카드(효과·점검·검수 등)도 같은 카드 모양으로 */
+.capcut-editor .capcut-inspector-body .card { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.capcut-editor .capcut-inspector-body .card > h3 { margin: 0 0 10px; font-size: 14px; }
+.capcut-editor .capcut-inspector-body .inspector-card .segments { background: transparent; }
