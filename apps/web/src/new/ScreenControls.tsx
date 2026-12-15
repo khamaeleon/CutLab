@@ -44,12 +44,17 @@ const TEXTS = [
   { key: 'dialogueColor', label: '대사 자막 색' },
   { key: 'bottomColor', label: '하단 제목 색' },
 ] as const;
-const TYPOGRAPHY = [
-  { id: 'title', label: '제목', fontKey: 'titleFont', sizeKey: 'titleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 92 : 84, defaultFont: 'Black Han Sans', min: 24, max: 180 },
-  { id: 'subtitle', label: '대사 자막', fontKey: 'subtitleFont', sizeKey: 'subtitleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 64 : 60, defaultFont: 'Pretendard', min: 18, max: 120 },
-  { id: 'narration', label: '내레이션 자막', fontKey: 'narrationFont', sizeKey: null, defaultSize: () => 0, defaultFont: 'Black Han Sans', min: 0, max: 0 },
-  { id: 'bottom', label: '하단 제목', fontKey: 'bottomFont', sizeKey: 'bottomSize', defaultSize: () => 72, defaultFont: 'Black Han Sans', min: 18, max: 120 },
-] as const;
+type FontKey = 'titleFont' | 'accentFont' | 'narrationFont' | 'subtitleFont' | 'bottomFont';
+type SizeKey = 'titleSize' | 'accentSize' | 'narrationSize' | 'subtitleSize' | 'bottomSize';
+type Y = ReturnType<typeof layoutY>;
+/** 글꼴·크기 줄(색 카드와 같은 순서). 기본값은 지금 화면 값에서 계산한다(강조는 제목, 내레이션 크기는 대사 자막을 따른다). */
+const TYPOGRAPHY: Array<{ id: string; label: string; fontKey: FontKey; sizeKey: SizeKey; unit: 'px' | '%'; min: number; max: number; defFont: (y: Y) => string; defSize: (format: FormatId, y: Y) => number }> = [
+  { id: 'title', label: '제목', fontKey: 'titleFont', sizeKey: 'titleSize', unit: 'px', min: 24, max: 180, defFont: () => 'Black Han Sans', defSize: (f) => (f === 'story-recap' ? 92 : 84) },
+  { id: 'accent', label: '강조', fontKey: 'accentFont', sizeKey: 'accentSize', unit: '%', min: 60, max: 200, defFont: (y) => y.titleFont, defSize: () => 100 },
+  { id: 'narration', label: '내레이션 자막', fontKey: 'narrationFont', sizeKey: 'narrationSize', unit: 'px', min: 18, max: 120, defFont: () => 'Black Han Sans', defSize: (_f, y) => y.subtitleSize },
+  { id: 'subtitle', label: '대사 자막', fontKey: 'subtitleFont', sizeKey: 'subtitleSize', unit: 'px', min: 18, max: 120, defFont: () => 'Pretendard', defSize: (f) => (f === 'story-recap' ? 64 : 60) },
+  { id: 'bottom', label: '하단 제목', fontKey: 'bottomFont', sizeKey: 'bottomSize', unit: 'px', min: 18, max: 120, defFont: () => 'Black Han Sans', defSize: () => 72 },
+];
 
 /** 글자 색: 상단 제목, [강조] 단어, 자막, 하단 제목 각각 견본 또는 직접 고르기 */
 type TextProps = { format: FormatId; layout?: Layout; onChange: (l: Layout | undefined) => void };
@@ -86,37 +91,37 @@ export const TextColors: React.FC<TextProps & { typography?: boolean }> = ({ for
   );
 };
 
-const TypographyRows: React.FC<TextProps> = ({ format, layout, onChange }) => (
-  <>
-    {TYPOGRAPHY.map((t) => {
-      const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'narrationFont' | 'bottomFont';
-      const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize' | null;
-      const defaultSize = t.defaultSize(format);
-      const size = sizeKey ? layout?.[sizeKey] ?? defaultSize : 0;
-      const font = layout?.[fontKey] ?? t.defaultFont;
-      const setFont = (f: FontId) => onChange(setLayout(layout, { [fontKey]: f }, { [fontKey]: t.defaultFont }));
-      const setSize = (value: number) => sizeKey && onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
-      return (
-        <div key={t.id} className="tc-row typography-row">
-          <span className="tc-name">{t.label}</span>
-          <div className="row">
-            <select aria-label={`${t.label} 폰트`} value={font} style={{ fontFamily: `"${font}"` }} onChange={(e) => setFont(e.target.value as FontId)}>
-              {FONT_GROUPS.map((g) => (
-                <optgroup key={g} label={g}>
-                  {FONTS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                </optgroup>
-              ))}
-            </select>
-            {sizeKey ? <>
-              <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
-              <strong>{size}px</strong>
-            </> : <span className="muted small" title="내레이션 자막 크기는 대사 자막 크기를 따라요">대사 자막 크기</span>}
+const TypographyRows: React.FC<TextProps> = ({ format, layout, onChange }) => {
+  const y = layoutY(format, layout);
+  return (
+    <>
+      {TYPOGRAPHY.filter((t) => t.id !== 'bottom' || y.bottomY !== null).map((t) => {
+        const defFont = t.defFont(y);
+        const defSize = t.defSize(format, y);
+        const font = layout?.[t.fontKey] ?? defFont;
+        const size = layout?.[t.sizeKey] ?? defSize;
+        const setFont = (f: FontId) => onChange(setLayout(layout, { [t.fontKey]: f }, { [t.fontKey]: defFont }));
+        const setSize = (v: number) => onChange(setLayout(layout, { [t.sizeKey]: v }, { [t.sizeKey]: defSize }));
+        return (
+          <div key={t.id} className="tc-row typography-row">
+            <span className="tc-name">{t.label}</span>
+            <div className="row">
+              <select aria-label={`${t.label} 폰트`} value={font} style={{ fontFamily: `"${font}"` }} onChange={(e) => setFont(e.target.value as FontId)}>
+                {FONT_GROUPS.map((g) => (
+                  <optgroup key={g} label={g}>
+                    {FONTS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step={t.unit === '%' ? 5 : 1} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+              <strong title={t.unit === '%' ? '제목 글자 대비 크기' : undefined}>{size}{t.unit}</strong>
+            </div>
           </div>
-        </div>
-      );
-    })}
-  </>
-);
+        );
+      })}
+    </>
+  );
+};
 
 /** 글꼴·크기만(5단계 '글꼴·크기' 카드) */
 export const TextTypography: React.FC<TextProps> = (props) => (

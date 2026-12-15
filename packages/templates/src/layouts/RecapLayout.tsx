@@ -15,7 +15,7 @@ export const RecapLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audio
         {t.layout?.showTitle !== false && (
           <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
             {t.title.map((line, i) => (
-              <RichText key={i} text={line} accent={y.accentColor} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
+              <RichText key={i} text={line} accent={y.accentColor} accentFont={y.accentFont} accentScale={y.accentScale} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
             ))}
           </div>
         )}
@@ -28,13 +28,13 @@ export const RecapLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audio
     <AbsoluteFill style={{ background: y.background ?? '#000' }}>
       <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
         {t.title.map((line, i) => (
-          <RichText key={i} text={line} accent={y.accentColor} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
+          <RichText key={i} text={line} accent={y.accentColor} accentFont={y.accentFont} accentScale={y.accentScale} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
         ))}
       </div>
       <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs} />
-      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} />
+      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} narrationBase={y.narrationSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} />
       <div style={{ position: 'absolute', top: y.bottomY ?? 1680, left: 40, right: 40 }}>
-        <RichText text={t.workTitle} accent={y.accentColor} color={y.bottomColor} base={y.bottomSize} min={Math.round(y.bottomSize * 0.65)} maxLines={1} font={y.bottomFont} stroke={Math.max(3, Math.round(y.bottomSize * 0.11))} />
+        <RichText text={t.workTitle} accent={y.accentColor} accentFont={y.accentFont} accentScale={y.accentScale} color={y.bottomColor} base={y.bottomSize} min={Math.round(y.bottomSize * 0.65)} maxLines={1} font={y.bottomFont} stroke={Math.max(3, Math.round(y.bottomSize * 0.11))} />
       </div>
     </AbsoluteFill>
   );

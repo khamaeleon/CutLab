@@ -82,3 +82,15 @@ describe('narration vs dialogue subtitles', () => {
     expect(LayoutSchema.safeParse({ titleFont: 'Comic Sans' }).success).toBe(false);
   });
 });
+
+describe('accent and narration sizing', () => {
+  it('follows the title font and 100% by default, and can be set apart', async () => {
+    const { layoutY, LayoutSchema } = await import('../src/index');
+    const d = layoutY('story-recap', { titleFont: 'Jua' });
+    expect([d.accentFont, d.accentScale]).toEqual(['Jua', 1]);
+    const c = layoutY('story-recap', { accentFont: 'Gaegu', accentSize: 130, subtitleSize: 70 });
+    expect([c.accentFont, c.accentScale, c.narrationSize]).toEqual(['Gaegu', 1.3, 70]);
+    expect(layoutY('story-recap', { narrationSize: 80 }).narrationSize).toBe(80);
+    expect(LayoutSchema.safeParse({ accentSize: 250 }).success).toBe(false);
+  });
+});

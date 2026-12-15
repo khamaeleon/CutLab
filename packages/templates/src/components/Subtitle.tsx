@@ -12,7 +12,7 @@ const referenceAccent = (text: string) => {
 };
 
 /** 내레이션 자막은 color·narrationFont, 원본 대사 자막은 dialogueColor·font로 그린다(둘 다 없으면 같은 모양). */
-export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: string; font?: string; dialogueColor?: string; narrationFont?: string; colorful?: boolean; accentColor?: string }> = ({ cues, y, base, color = SUB_YELLOW, font = 'Pretendard', dialogueColor, narrationFont, colorful = false, accentColor }) => {
+export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: string; font?: string; dialogueColor?: string; narrationFont?: string; narrationBase?: number; colorful?: boolean; accentColor?: string }> = ({ cues, y, base, color = SUB_YELLOW, font = 'Pretendard', dialogueColor, narrationFont, narrationBase, colorful = false, accentColor }) => {
   const t = useCurrentFrame() / FPS;
   const active = (c: Cue) => t >= c.start && t < c.end && !!c.text.trim();
   const cue = cues.filter((c) => c.id?.startsWith('custom-') && active(c)).at(-1) ?? cues.find(active);
@@ -24,7 +24,7 @@ export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: 
         text={cue.text}
         accent={colorful ? referenceAccent(cue.text) : "#FF4D6D"}
         color={isDialogue ? dialogueColor ?? color : color}
-        base={base}
+        base={cue.kind === 'narration' ? narrationBase ?? base : base}
         min={44}
         maxLines={2}
         font={cue.kind === 'narration' ? narrationFont ?? font : font}

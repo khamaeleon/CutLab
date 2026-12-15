@@ -1051,3 +1051,5 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .screen-type-group .typography-row { grid-template-columns: minmax(64px, auto) minmax(0, 1fr); }
 .screen-type-group .typography-row .row { grid-template-columns: minmax(92px, .9fr) minmax(60px, 1fr) 40px; }
 @media (max-width: 1100px) { .screen-controls .screen-text-group, .screen-controls .screen-type-group { grid-column: 1 / -1; } }
+/* 5단계: 글자 색 카드와 글꼴·크기 카드의 줄 높이를 똑같이 */
+.screen-text-group .tc-row { box-sizing: border-box; height: 36px; min-height: 36px; padding-block: 0; }
