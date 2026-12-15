@@ -1135,3 +1135,19 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .capcut-editor .capcut-inspector-body .inspector-card .segments { background: transparent; }
 /* 편집기 구간 목록은 카드 안에서만 스크롤(오른쪽 칸 전체가 길어지지 않게) */
 .capcut-inspector-body .inspector-list .segments { max-height: min(440px, 52vh); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
+
+/* 구간 카드: 머리줄(번호·유형 / 분:초 시간), 탭마다 필요한 칸만 */
+.segments .seg-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.segments .seg-tag { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.segments .seg.narrate .seg-tag { color: var(--accent-text); }
+.segments .seg-time { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--graphite); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.segments .seg-time:hover { color: var(--ink); border-color: var(--graphite); }
+.segments .seg-body { display: grid; gap: 6px; }
+.segments .seg-note { margin: 0; color: var(--graphite); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.segments .seg-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--graphite); }
+.segments .clock-input { font-variant-numeric: tabular-nums; }
+.capcut-inspector-body .inspector-card .seg-head { display: grid; grid-template-columns: minmax(84px, .9fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; margin: 0; }
+.capcut-inspector-body .inspector-card .seg-head > select { grid-column: auto; width: 100%; }
+.capcut-inspector-body .inspector-card .seg-head > label { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; }
+.capcut-inspector-body .inspector-card .seg-head > label input { width: 100%; min-width: 0; padding: 5px 6px; }
+.capcut-editor .capcut-inspector-body .segments .seg-time { background: transparent; color: var(--graphite); border-color: var(--line); }
