@@ -607,7 +607,7 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
             ) : null}
             <div className="tmdb-credit">
               <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" aria-label="TMDB 웹사이트">
-                <img src="https://www.themoviedb.org/assets/2/v4/logos/blue_long.svg" alt="TMDB" />
+                <img src="/brand/tmdb-logo.svg" alt="TMDB" />
               </a>
               <span>영화·드라마 정보 제공: TMDB</span>
               <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>

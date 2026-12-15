@@ -128,7 +128,8 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
-| (이번) | 3단계 작품 내용 칸(`.work-details-pane`)에 TMDB 검색 칸과 같은 배경(`--paper`). 참고: TMDB 로고 주소(`themoviedb.org/assets/2/v4/logos/blue_long.svg`)가 403이라 로고가 깨져 보임(아직 안 고침) |
+| (이번) | **TMDB 로고 수정**: 예전 외부 주소가 403이라 깨져 보였음. TMDB 로고 안내 페이지(themoviedb.org/about/logos-attribution)의 공식 'Primary long (blue)' SVG를 `apps/web/public/brand/tmdb-logo.svg`로 넣고 그걸 씀(폭 180px). 로고를 바꾸려면 같은 페이지에서 받아 이 파일을 바꾸면 됨 |
+| (이번) | 3단계 작품 내용 칸(`.work-details-pane`)에 TMDB 검색 칸과 같은 배경(`--paper`). |
 | (이번) | 4단계 **영상 길이를 카드로**(`.style-length-pane`, 아래 두 카드와 같은 모양). 선택지는 3칸 타일 + 직접 그린 라디오 점(`.length-dot`, 고르면 노란 점과 테두리). 예전 `.targets` 스타일은 다른 곳에서 안 씀 |
 | (이번) | 4단계 AI 추천 버튼을 **영상 구성 요청 카드 안**으로 옮기고, 적용하면 **요청 문구(prompt)만** 채움(길이·해설 시각·비중·감정·성우는 그대로). 추천 창의 4단계 요약도 요청 문구만 보여 줌. 서버 `suggest`는 그대로(다른 값도 돌려주지만 4단계에서는 안 씀) |
 | (이번) | 5단계: 영상 포커스 카드는 내용 높이만큼, 남는 높이는 글자 색·글꼴·크기 카드가 가져감(두 카드 줄이 같은 높이로 늘어남, 최소 36px) |
