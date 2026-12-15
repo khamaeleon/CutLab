@@ -4,7 +4,8 @@ import { libraryFileUrl, type Clip, type LibraryItem, type Reference } from '../
 import { AIRecommendButton } from './AIRecommendButtons';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
-import { BackgroundPicker, TextColors, TextTypography, setLayout } from './ScreenControls';
+import { setLayout } from './ScreenControls';
+import { ScreenSettings } from './ScreenSettings';
 
 /** 5단계 화면 구성: 미리보기와 스타일 설정을 나란히 보여 준다. */
 export const ScreenStep: React.FC<{
@@ -56,42 +57,25 @@ export const ScreenStep: React.FC<{
             <h4>화면 스타일 설정</h4>
             <p className="muted small">색상과 글자 스타일은 각 요소별로 바꿀 수 있어요.</p>
           </div>
-          <div className="screen-controls">
-          <div className="screen-bg-group">
-            <h4>배경색</h4>
-            <BackgroundPicker format={format} layout={layout} onChange={onChange} />
-          </div>
-          <div className="screen-text-group">
-            <h4>글자 색</h4>
-            <TextColors format={format} layout={layout} onChange={onChange} typography={false} />
-          </div>
-          <div className="screen-text-group screen-type-group">
-            <h4>글꼴·크기</h4>
-            <TextTypography format={format} layout={layout} onChange={onChange} />
-          </div>
-          <div className="screen-focus-group">
-            <h4>영상 포커스</h4>
-            <p className="muted small">흰 창을 끌어 영상 칸에 보여 줄 부분을 골라요.</p>
-            <FocusPicker
-              label="영상 포커스"
-              src={item?.status === 'ready' ? libraryFileUrl(item.id, 'preview.mp4') : undefined}
-              time={first?.start}
-              cw={item?.width || 1920}
-              ch={item?.height || 1080}
-              W={1080}
-              H={layoutY(format, layout).videoH}
-              focus={[layout?.focusX ?? 0.5, layout?.focusY ?? 0.5]}
-              width={180}
-              onChange={([x, y]) => onChange(setLayout(layout, { focusX: x, focusY: y }, { focusX: 0.5, focusY: 0.5 }))}
-            />
-          </div>
-
-          <div className="screen-reset-group">
-            <button type="button" className="ghost" aria-label="화면 구성 기본으로" disabled={!layout} onClick={() => onChange(undefined)}>
-              기본값으로 되돌리기
-            </button>
-          </div>
-          </div>
+          <ScreenSettings
+            format={format}
+            layout={layout}
+            onChange={onChange}
+            focus={
+              <FocusPicker
+                label="영상 포커스"
+                src={item?.status === 'ready' ? libraryFileUrl(item.id, 'preview.mp4') : undefined}
+                time={first?.start}
+                cw={item?.width || 1920}
+                ch={item?.height || 1080}
+                W={1080}
+                H={layoutY(format, layout).videoH}
+                focus={[layout?.focusX ?? 0.5, layout?.focusY ?? 0.5]}
+                width={180}
+                onChange={([x, y]) => onChange(setLayout(layout, { focusX: x, focusY: y }, { focusX: 0.5, focusY: 0.5 }))}
+              />
+            }
+          />
         </div>
       </div>
     </section>

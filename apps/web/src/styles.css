@@ -1163,3 +1163,14 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .capcut-inspector-body .inspector-card .seg-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 .capcut-inspector-body .inspector-list .seg { cursor: pointer; }
 .capcut-inspector-body .inspector-list .seg:hover { border-color: var(--graphite); }
+/* 편집기 텍스트 탭의 화면 구성(5단계와 같은 부품, 좁은 칸이라 한 줄에 한 카드) */
+.screen-controls.compact { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; gap: 12px; margin-bottom: 12px; }
+.screen-controls.compact > div { grid-column: 1 / -1; padding: 12px 14px; border-radius: 12px; background: var(--paper); }
+.screen-controls.compact h4 { margin: 0 0 8px; font-size: 14px; }
+.screen-controls.compact .screen-reset-group { padding: 0; border: 0; background: transparent; }
+.screen-controls.compact .screen-reset-group button { width: 100%; }
+.screen-controls.compact .screen-focus-group > p { margin: -4px 0 10px; }
+/* 편집기 화면 구성: 영상 포커스(전체·구간별)는 위아래로, 화면 창은 원래 폭 그대로 */
+.screen-controls.compact .focus-edit { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; border: 0; }
+.screen-controls.compact .screen-focus-group .focus-picker { width: 220px !important; max-width: 100%; }
+.screen-controls.compact .focus-edit .field select { max-width: none; }
