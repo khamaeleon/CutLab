@@ -1071,3 +1071,26 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 /* 4단계: 영상 구성 요청 카드 제목 옆 AI 추천 */
 .style-request-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .style-request-head h4 { margin: 0; }
+
+/* 4단계 영상 길이 카드: 아래 두 카드와 같은 모양, 선택지는 고른 것만 노랗게 */
+.style-length-pane { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.style-length-pane .error { margin: 10px 0 0; }
+.length-options { border: 0; margin: 0; padding: 0; min-width: 0; }
+.length-options legend { padding: 0; margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.length-options > p { margin: 0 0 12px; }
+.length-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.length-choices label { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; transition: border-color .15s, background-color .15s; }
+.length-choices label:hover { border-color: var(--graphite); }
+.length-choices label.on { border-color: var(--accent); background: var(--accent-soft); }
+.length-choices label:focus-within { outline: 3px solid var(--accent-line); outline-offset: 2px; }
+.length-choices input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.length-dot { box-sizing: border-box; flex: none; width: 18px; height: 18px; border: 2px solid var(--graphite); border-radius: 50%; display: grid; place-items: center; transition: border-color .15s; }
+.length-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform .15s; }
+.length-choices label.on .length-dot { border-color: var(--accent); }
+.length-choices label.on .length-dot::after { transform: scale(1); }
+.length-text { display: grid; gap: 2px; min-width: 0; }
+.length-text strong { font-size: 16px; line-height: 1.2; color: var(--ink); }
+.length-choices label.on .length-text strong { color: var(--accent); }
+.length-text small { color: var(--graphite); font-size: 12px; line-height: 1.3; }
+.length-choices label:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+@media (max-width: 720px) { .length-choices { grid-template-columns: minmax(0, 1fr); } }
