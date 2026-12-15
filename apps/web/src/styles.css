@@ -584,7 +584,6 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .screen-controls .screen-bg-group { grid-column: 2; }
 .screen-controls .screen-text-group, .screen-controls .screen-reset-group { grid-column: 1 / -1; }
 .screen-controls .screen-focus-group { grid-column: 1; }
-.screen-controls .screen-template-group { grid-column: 2; }
 .screen-controls .screen-control-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .screen-controls h4 { margin: 0 0 5px; font-size: 12px; }
 .screen-format-group h4 { margin: 0; }
@@ -610,12 +609,6 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .screen-focus-group .focus-picker { width: min(260px, 100%) !important; }
 .screen-focus-group .fp-window { border-color: var(--accent); }
 .screen-controls input[type='range'] { accent-color: var(--accent-line); }
-.screen-template-group .search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 5px 0 0; }
-.screen-template-group .search input { min-width: 0; padding: 5px 7px; font-size: 11px; }
-.screen-template-group .search button { padding: 5px 8px; font-size: 11px; white-space: nowrap; }
-.screen-template-group .tpl-list li { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
-.screen-template-group .tpl-list li > span { line-height: 1.35; }
-.screen-template-group .tpl-list button { padding: 5px 9px; font-size: 12px; }
 .screen-reset-group { display: flex; justify-content: flex-end; padding: 0 !important; border: 0 !important; background: transparent !important; }
 .screen-controls .screen-reset-group button { padding: 6px 12px; font-size: 12px; }
 .text-colors { display: grid; gap: 8px; }
@@ -692,9 +685,6 @@ code { font-size: 13px; background: var(--paper); padding: 1px 5px; border-radiu
 .ref-embed { margin: 0; width: 240px; display: grid; gap: 6px; }
 .ref-embed iframe { width: 240px; height: 426px; border: 0; border-radius: 18px; background: #000; }
 .ref-embed figcaption { overflow-wrap: anywhere; }
-.tpl-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
-.tpl-list li { display: flex; align-items: center; gap: 8px; }
-.tpl-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 520px) {
   .screen-text-group .tc-row { grid-template-columns: minmax(84px, .42fr) minmax(0, 1fr); gap: 6px; padding-inline: 2px; }
   .screen-text-group .typography-row .row { grid-template-columns: minmax(82px, .8fr) minmax(50px, 1fr) 38px; gap: 5px; }
@@ -1037,8 +1027,6 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .source-step-grid .source-upload-layout, .source-step-grid .source-upload-layout.has-clips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .source-step-grid .source-upload-layout:not(.has-clips) { grid-template-columns: minmax(0, 1fr); }
 
-.tpl-pick { display: flex; gap: 8px; }
-.tpl-pick select { flex: 1; min-width: 0; }
 /* 템플릿을 위 카드로 옮긴 뒤: 포커스 칸을 넓히고, 설정이 길어지면 겹치지 않고 스크롤 */
 .screen-controls .screen-focus-group { grid-column: 1 / -1; }
 .wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: repeat(5, max-content); height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding-right: 2px; }
