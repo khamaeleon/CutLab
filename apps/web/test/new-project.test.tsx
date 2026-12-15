@@ -218,11 +218,15 @@ describe('NewProject', () => {
     expect(calls.some((c) => c.url.endsWith('/suggest'))).toBe(false);
     fireEvent.change(screen.getByLabelText('작품명 *'), { target: { value: '모던 타임즈' } });
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    expect((screen.getByLabelText('해설 시각') as HTMLSelectElement).value).not.toBe('critique');
+    const perspective = (screen.getByLabelText('해설 시각') as HTMLSelectElement).value;
+    const voice = (screen.getByLabelText('성우') as HTMLSelectElement).value;
+    // AI 추천 버튼은 영상 구성 요청 카드 안에 있고, 요청 문구만 채운다
+    expect(screen.getByRole('button', { name: /AI 추천$/ }).closest('.style-request-pane')).toBeTruthy();
     await applyAi();
     expect(calls.find((c) => c.url === '/api/projects/P1/suggest')?.body).toEqual({ provider: 'chatgpt' });
-    expect((screen.getByLabelText('해설 시각') as HTMLSelectElement).value).toBe('critique');
-    expect((screen.getByLabelText('성우') as HTMLSelectElement).value).toBe('coral');
+    expect((screen.getByLabelText('원하는 분위기나 꼭 넣고 싶은 내용') as HTMLTextAreaElement).value).not.toBe('');
+    expect((screen.getByLabelText('해설 시각') as HTMLSelectElement).value).toBe(perspective);
+    expect((screen.getByLabelText('성우') as HTMLSelectElement).value).toBe(voice);
   }, 15000);
 
   it('does not overwrite fields the user already typed', async () => {
