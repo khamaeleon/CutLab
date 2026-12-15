@@ -16,7 +16,7 @@ import { SegmentList } from '../editor/SegmentList';
 import { ExtrasPanel } from '../editor/ExtrasPanel';
 import { LayoutMock } from '../new/LayoutMock';
 import { FocusPicker } from '../new/FocusPicker';
-import { BackgroundPicker, TextColors, TextTypography } from '../new/ScreenControls';
+import { ScreenSettings } from '../new/ScreenSettings';
 import { LayoutTemplates } from '../new/LayoutTemplates';
 
 import { QaPanel } from '../editor/QaPanel';
@@ -41,7 +41,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
   useEffect(() => {
     if (activeTool === 'audio' && !voiceOptions) api.voices().then(setVoiceOptions).catch(() => undefined);
   }, [activeTool, voiceOptions]);
-  const [textInspectorTab, setTextInspectorTab] = useState<'text' | 'position' | 'color'>('text');
+  const [textInspectorTab, setTextInspectorTab] = useState<'text' | 'screen'>('text');
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(0);
@@ -230,6 +230,10 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
       ))}
     </div>
   );
+  // 5단계 화면 구성과 같은 설정(좁은 칸이라 한 줄에 한 카드)
+  const screenSettings = (
+    <ScreenSettings compact format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} disabled={busy} focus={<FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} />} />
+  );
   const segmentList = (mode: 'media' | 'audio' | 'captions') => (
     <SegmentList
       mode={mode}
@@ -373,7 +377,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
             {activeTool === 'text' ? (
               <>
                 <div className="capcut-inspector-tabs" role="tablist" aria-label="텍스트 설정">
-                  {([['text', '텍스트'], ['position', '위치'], ['color', '색상·글꼴']] as const).map(([tab, label]) => (
+                  {([['text', '텍스트'], ['screen', '화면 구성']] as const).map(([tab, label]) => (
                     <button key={tab} type="button" role="tab" aria-selected={textInspectorTab === tab} className={textInspectorTab === tab ? 'active' : ''} onClick={() => setTextInspectorTab(tab)}>{label}</button>
                   ))}
                 </div>
@@ -390,21 +394,13 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                     </InspectorCard>
                   </>
                 ) : null}
-                {textInspectorTab === 'position' ? (
+                {textInspectorTab === 'screen' ? (
                   <>
                     <InspectorCard title="위치·배치" note={draft.editingPreset ? undefined : '텍스트를 끌어 옮기거나, 선택한 뒤 ↑↓로 미세 조정해요'}>
                       {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={220} /></div>}
                     </InspectorCard>
-                    <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
+                    {screenSettings}
                     <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
-                  </>
-                ) : null}
-                {textInspectorTab === 'color' ? (
-                  <>
-                    <InspectorCard title="배경색"><BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
-                    <InspectorCard title="글자 색" className="screen-text-group"><TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} typography={false} /></InspectorCard>
-                    <InspectorCard title="글꼴·크기" className="screen-text-group screen-type-group"><TextTypography format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
-                    <button type="button" className="ghost inspector-reset" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본값으로 되돌리기</button>
                   </>
                 ) : null}
               </>
@@ -463,12 +459,8 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                 <InspectorCard title="화면 구성" note={draft.editingPreset ? undefined : '제목·자막·하단 제목을 끌어 옮기거나 선택한 뒤 ↑↓로 미세 조정해요'}>
                   {draft.editingPreset ? referenceLayoutControls : <div className="inspector-mock"><LayoutMock format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} title={draft.title} bottom={draft.workTitle} width={180} /></div>}
                 </InspectorCard>
-                <InspectorCard title="배경색"><BackgroundPicker format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
-                <InspectorCard title="글자 색" className="screen-text-group"><TextColors format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} typography={false} /></InspectorCard>
-                <InspectorCard title="글꼴·크기" className="screen-text-group screen-type-group"><TextTypography format={draft.format} layout={draft.layout} onChange={(layout) => edit({ layout })} /></InspectorCard>
-                <InspectorCard title="영상 포커스" note="영상 칸에 보여 줄 부분을 골라요"><FocusEditor t={t} videoSrc={fileUrl(id, 'proxy.mp4')} onChange={edit} /></InspectorCard>
+                {screenSettings}
                 <InspectorCard title="저장한 화면 구성"><LayoutTemplates collapsed layout={draft.layout} onApply={(layout) => edit({ layout })} /></InspectorCard>
-                <button type="button" className="ghost inspector-reset" disabled={busy || !draft.layout} onClick={() => edit({ layout: undefined })}>기본으로 되돌리기</button>
               </>
             ) : null}
 

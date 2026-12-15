@@ -82,14 +82,21 @@ export const LayoutMock: React.FC<{
         <div className="lm-chrome">{overlay}</div>
       ) : null}
       <div className="lm-part lm-title" style={{ top: top(y.titleY) }} {...handlers('title')}>
-        <span style={{ color: y.titleColor, fontFamily: y.titleFont, fontWeight: fontWeight(y.titleFont), fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>{title[0] || '제목 첫 줄'}</span>
         <span style={{ fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>
-          {parseRich(title[1] || '[강조] 둘째 줄').map((p, i) => p.hl ? (
+          {parseRich(title[0] || '제목 첫 줄').map((p, i) => p.hl ? (
             <span key={i} className="accent" style={{ color: y.accentColor, fontFamily: y.accentFont, fontWeight: fontWeight(y.accentFont), fontSize: `${y.accentScale * 100}%` }}>{p.text}</span>
           ) : (
             <span key={i} style={{ color: y.titleColor, fontFamily: y.titleFont, fontWeight: fontWeight(y.titleFont), fontSize: 'inherit' }}>{p.text}</span>
           ))}
         </span>
+        <span style={{ fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>
+          {parseRich(format === 'movie-message' && title[1] && !title[1].includes('[') ? `[${title[1]}]` : title[1] || '[강조] 둘째 줄').map((p, i) => p.hl ? (
+            <span key={i} className="accent" style={{ color: y.accentColor, fontFamily: y.accentFont, fontWeight: fontWeight(y.accentFont), fontSize: `${y.accentScale * 100}%` }}>{p.text}</span>
+          ) : (
+            <span key={i} style={{ color: y.titleColor, fontFamily: y.titleFont, fontWeight: fontWeight(y.titleFont), fontSize: 'inherit' }}>{p.text}</span>
+          ))}
+        </span>
+
       </div>
       <div className="lm-part lm-sub" style={{ top: top(y.subtitleY) }} {...handlers('subtitle')}>
         <span style={{ color: y.subtitleColor, fontFamily: y.narrationFont, fontWeight: fontWeight(y.narrationFont), fontSize: `${Math.max(10, y.narrationSize * scale)}px` }}>자막이 여기에 나와요</span>
