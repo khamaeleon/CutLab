@@ -1058,3 +1058,9 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: max-content max-content minmax(max-content, 1fr) max-content; height: 100%; }
 .wizard-content-scroll:has(.screen-step) .screen-controls .screen-focus-group { display: flex; flex-direction: column; }
 .wizard-content-scroll:has(.screen-step) .screen-preview-pane { grid-template-rows: auto minmax(0, 1fr) auto; }
+/* 5단계: 영상 포커스는 내용 높이만큼, 남는 높이는 글자 색·글꼴·크기 카드가 가져간다(두 카드의 줄은 같은 높이로 늘어남) */
+.wizard-content-scroll:has(.screen-step) .screen-controls { grid-template-rows: max-content minmax(max-content, 1fr) max-content max-content; }
+.wizard-content-scroll:has(.screen-step) .screen-controls .screen-focus-group { display: block; }
+.wizard-content-scroll:has(.screen-step) .screen-text-group { display: flex; flex-direction: column; }
+.wizard-content-scroll:has(.screen-step) .screen-text-group .text-colors { flex: 1; grid-auto-rows: minmax(36px, 1fr); }
+.wizard-content-scroll:has(.screen-step) .screen-text-group .tc-row { height: auto; }
