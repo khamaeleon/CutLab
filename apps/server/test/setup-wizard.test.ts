@@ -146,11 +146,14 @@ describe('reference search', () => {
     const urls: string[] = [];
     const f = (async (url: string) => {
       urls.push(url);
-      if (url.includes('/search?')) return Response.json({ items: [{ id: { videoId: 'a1' }, snippet: { title: '반전 &amp; 눈물', channelTitle: '드라마 파기', description: 'd', thumbnails: { medium: { url: 't' } } } }] });
-      return Response.json({ items: [{ id: 'a1', statistics: { viewCount: '1500000' }, contentDetails: { duration: 'PT58S' } }] });
+      if (url.includes('/search?')) return Response.json({ items: [{ id: { videoId: 'a1' }, snippet: { title: '반전 &amp; 눈물', channelTitle: '드라마 파기', channelId: 'UC1', publishedAt: '2025-01-02T00:00:00Z', description: 'd', thumbnails: { medium: { url: 't' } } } }] });
+      if (url.includes('/channels?')) return Response.json({ items: [{ id: 'UC1', statistics: { subscriberCount: '32000', hiddenSubscriberCount: false } }] });
+      return Response.json({ items: [{ id: 'a1', statistics: { viewCount: '1500000', likeCount: '42000', commentCount: '310' }, contentDetails: { duration: 'PT58S' } }] });
     }) as unknown as typeof fetch;
     const r = await searchShorts('미스터 션샤인', f);
-    expect(r).toEqual([{ videoId: 'a1', title: '반전 & 눈물', channel: '드라마 파기', description: 'd', thumb: 't', views: 1500000, durationSec: 58, url: 'https://youtube.com/shorts/a1' }]);
+    expect(r).toEqual([{ videoId: 'a1', title: '반전 & 눈물', channel: '드라마 파기', description: 'd', thumb: 't', views: 1500000, durationSec: 58, url: 'https://youtube.com/shorts/a1', likes: 42000, comments: 310, publishedAt: '2025-01-02T00:00:00Z', channelId: 'UC1', subscribers: 32000 }]);
+    expect(urls[1]).not.toContain('/channels?');
+    expect(urls[2]).toContain('/channels?part=statistics&id=UC1');
     expect(urls[0]).toContain('videoDuration=short');
     expect(urls[0]).toContain('key=key');
   });
@@ -259,5 +262,22 @@ describe('text layout from the wizard', () => {
     const ok = await app.inject({ method: 'POST', url: `/api/projects/${id}/start`, payload: { work: { title: 't' }, targetSec: 60, style: { perspective: 'auto', narrationShare: 'auto', emotion: 'auto', layout: { titleDy: 120, subtitleDy: -60 } } } });
     expect(ok.statusCode).toBe(202);
     expect((await store.getProject(id)).style!.layout).toEqual({ titleDy: 120, subtitleDy: -60 });
+  });
+});
+
+describe('reference search order', () => {
+  beforeEach(() => { useTempHome(); process.env.YT_API_KEY = 'key'; });
+  it('sorts by view count when asked and hides private subscriber counts', async () => {
+    const urls: string[] = [];
+    const f = (async (url: string) => {
+      urls.push(url);
+      if (url.includes('/search?')) return Response.json({ items: [{ id: { videoId: 'a1' }, snippet: { title: 't', channelTitle: 'c', channelId: 'UC2' } }] });
+      if (url.includes('/channels?')) return Response.json({ items: [{ id: 'UC2', statistics: { subscriberCount: '0', hiddenSubscriberCount: true } }] });
+      return Response.json({ items: [{ id: 'a1', statistics: { viewCount: '5' }, contentDetails: { duration: 'PT10S' } }] });
+    }) as unknown as typeof fetch;
+    const app = buildApp({ runPipeline: async () => undefined, render: async () => '', fetch: f } as any);
+    const r = await app.inject({ method: 'GET', url: '/api/youtube/search?q=x&order=viewCount' });
+    expect(urls[0]).toContain('order=viewCount');
+    expect(r.json().results[0].subscribers).toBeUndefined();
   });
 });

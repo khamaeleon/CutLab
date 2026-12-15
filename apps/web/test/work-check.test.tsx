@@ -26,3 +26,10 @@ describe('WorkCheck', () => {
     expect((screen.getByRole('button', { name: '점검하기' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('reference count format', () => {
+  it('reads large numbers the Korean way', async () => {
+    const { count } = await import('../src/new/ReferenceShorts');
+    expect([count(4493), count(223_300), count(51_202_000), count(180_000_000)]).toEqual(['4,493', '22.3만', '5,120만', '1.8억']);
+  });
+});

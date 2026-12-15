@@ -3,7 +3,7 @@ import { DEFAULT_STYLE, EMOTIONS, PERSPECTIVES, TARGETS, estimateCost, targetLab
 import { api, mmss, STATUS_LABEL, type AIProvider, type AIProviderStatus, type Clip, type LibraryItem, type Project, type Reference, type Suggestion, type TmdbSearchResult, type VoiceOptions } from '../api';
 import { ClipList } from '../new/ClipList';
 import { WorkCheck } from '../new/WorkCheck';
-import { ReferencePicker } from '../new/ReferencePicker';
+import { ReferenceShorts } from '../new/ReferenceShorts';
 import { SourcePicker } from '../new/SourcePicker';
 import { useAutoUse } from '../new/autoUse';
 import { StylePanel } from '../new/StylePanel';
@@ -518,12 +518,12 @@ export const NewProject: React.FC<{ onCreated: (id: string, editorFirst?: boolea
       <div className={`wizard-content-scroll ${editorFirst ? 'editor-setup-stage' : ''}`}>
       {step === 1 ? (
         <>
-          <SourcePicker items={items} clips={clips} onRemove={(i) => setClips((cs) => {
-            const libraryId = cs[i]?.libraryId;
-            return libraryId ? cs.filter((clip) => clip.libraryId !== libraryId) : cs;
-          })} onUse={pick} onChanged={refresh} />
-          <div hidden>
-            <ReferencePicker value={reference} onChange={setReference} onPick={(it) => { pick(it); void refresh(); }} onScene={setScene} />
+          <div className="source-step-grid">
+            <SourcePicker items={items} clips={clips} onRemove={(i) => setClips((cs) => {
+              const libraryId = cs[i]?.libraryId;
+              return libraryId ? cs.filter((clip) => clip.libraryId !== libraryId) : cs;
+            })} onUse={pick} onChanged={refresh} />
+            <ReferenceShorts />
           </div>
           <p className="muted small" aria-live="polite">고른 클립 {clips.length}개{clips.length ? ` · 합계 ${mmss(total)}` : ''}</p>
           {clips.length > 0 && !clipsPreviewReady ? <p className="muted small" role="status">영상 업로드와 미리보기 준비가 끝나면 다음 단계로 이동할 수 있어요.</p> : null}

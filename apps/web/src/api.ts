@@ -26,7 +26,11 @@ export type Project = {
   translatedFrom?: { id: string; lang: string };
 };
 
-export type Reference = { videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string };
+export type Reference = {
+  videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string;
+  likes?: number; comments?: number; publishedAt?: string; channelId?: string; subscribers?: number;
+};
+export type SearchOrder = 'relevance' | 'viewCount' | 'date';
 export type Suggestion = {
   work: WorkInfo & { titleSource: 'pd' | 'file' | 'dialogue' | 'none' };
   recognized?: { title: string; year?: string; director?: string; cast?: string[] };
@@ -182,7 +186,7 @@ export const api = {
     call<TmdbWorkDetails>(`/api/tmdb/${mediaType}/${id}`),
   suggest: (id: string, provider: AIProvider) => call<Suggestion>(`/api/projects/${id}/suggest`, json('POST', { provider })),
   start: (id: string, body: { work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<{ ok: true }>(`/api/projects/${id}/start`, json('POST', body)),
-  ytSearch: (q: string) => call<{ results: Reference[] }>(`/api/youtube/search?q=${encodeURIComponent(q)}`),
+  ytSearch: (q: string, order: SearchOrder = 'relevance') => call<{ results: Reference[] }>(`/api/youtube/search?q=${encodeURIComponent(q)}${order === 'relevance' ? '' : `&order=${order}`}`),
   localFiles: () => call<{ files: LocalFile[]; missing: string[] }>('/api/folders/files'),
   importLocal: (path: string) => call<LibraryItem>('/api/library/local', json('POST', { path })),
   settings: () => call<Settings>('/api/settings'),

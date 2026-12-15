@@ -1014,3 +1014,25 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .work-check-badges [data-level='low'], .work-check-badges [data-level='none'] { color: var(--bad); border-color: var(--bad); }
 .work-check-result ul, .work-check-top { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
 .work-check-top a { color: var(--accent-text); }
+
+/* 1단계: 업로드(왼쪽) + 참고 숏츠(오른쪽). 좁으면 위아래로 */
+.source-step-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+.source-step-grid > .card { margin-bottom: 0; }
+@media (max-width: 960px) { .source-step-grid { grid-template-columns: minmax(0, 1fr); } }
+.reference-shorts { display: flex; flex-direction: column; min-height: 0; }
+.reference-shorts h3 { margin: 0 0 4px; }
+.ref-order { display: flex; gap: 6px; margin-bottom: 8px; }
+.ref-order button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+.ref-order button.on { border-color: var(--accent-line); color: var(--accent-text); }
+.ref-stats { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 8px; max-height: 560px; overflow-y: auto; overscroll-behavior: contain; }
+.ref-stats li { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.ref-stats img, .ref-stats .thumb { width: 54px; height: 72px; object-fit: cover; border-radius: 4px; background: var(--paper); }
+.ref-stats .info { display: grid; gap: 2px; min-width: 0; }
+.ref-stats .info a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-stats dl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; font-size: 13px; }
+.ref-stats dl div { display: flex; gap: 4px; }
+.ref-stats dt { color: var(--graphite); }
+.ref-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* 참고 숏츠 옆에서는 업로드 칸이 반 폭이라 열 수를 줄인다(빈 상태는 꽉 채움) */
+.source-step-grid .source-upload-layout, .source-step-grid .source-upload-layout.has-clips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.source-step-grid .source-upload-layout:not(.has-clips) { grid-template-columns: minmax(0, 1fr); }

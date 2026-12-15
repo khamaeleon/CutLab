@@ -11,7 +11,11 @@ export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
 
 /** 참고로 고른 유튜브 숏츠(영상은 받지 않고 정보만) */
-export type Reference = { videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string };
+export type Reference = {
+  videoId: string; title: string; channel: string; description: string; views: number; durationSec: number; url: string; thumb?: string;
+  /** 참고 정보(검색 결과에만 채움): 좋아요·댓글 수, 올린 날, 채널 구독자 수(비공개면 없음) */
+  likes?: number; comments?: number; publishedAt?: string; channelId?: string; subscribers?: number;
+};
 
 export type Project = {
   id: string;
