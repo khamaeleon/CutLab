@@ -7,6 +7,7 @@ import type { Preprocessed } from '../media/preprocess';
 import { openaiClient } from '../stt/transcribe';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
+import { referenceStorySystem, referenceStoryUser } from './reference-story';
 import { sanitize } from './sanitize';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
@@ -14,7 +15,7 @@ type ResponsesClient = { responses: { create: (args: any) => Promise<{ output_te
 
 async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[], extras: Extras, channelName: string) {
   const p = await store.getProject(id);
-  const text = userPrompt({
+  const text = p.editingPreset === 'reference-story' ? referenceStoryUser(p, pre, utterances) : userPrompt({
     prompt: p.prompt,
     work: p.work,
     utterances,
@@ -36,7 +37,7 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     content.push({ type: 'input_image', image_url: `data:image/jpeg;base64,${b64}`, detail: 'low' });
   }
   return [
-    { role: 'system', content: systemPrompt() },
+    { role: 'system', content: p.editingPreset === 'reference-story' ? referenceStorySystem : systemPrompt() },
     { role: 'user', content },
   ];
 }
@@ -84,11 +85,13 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     if (!segments.length) throw new Error('AI 분석 결과에 쓸 수 있는 구간이 없어요. 다시 시도해 주세요');
     const timeline: Timeline = clampExtras({
       version: 2,
-      format: result.format,
+      ...(p.editingPreset && { editingPreset: p.editingPreset }),
+      format: p.editingPreset === 'reference-story' ? 'story-recap' : result.format,
       title: result.title as [string, string],
       workTitle: p.work.title,
       source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
       segments,
+      ...(p.style?.narrationMode && { narrationMode: p.style.narrationMode }),
       targetSec: p.targetSec ?? 60,
       confirmed: false,
       overrides: [],

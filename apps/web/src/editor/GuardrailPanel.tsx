@@ -13,13 +13,13 @@ export const GuardrailPanel: React.FC<{
   return (
     <section className="card guard">
       <h3>수익 창출 점검</h3>
-      <div className="coverage" data-testid="coverage" data-state={coverage >= 0.6 ? 'ok' : 'bad'}>
+      {timeline.narrationMode === 'caption' ? <p className="muted small">나레이션은 자막만 사용해요.</p> : <div className="coverage" data-testid="coverage" data-state={coverage >= 0.6 ? 'ok' : 'bad'}>
         <span>내레이션 비중 {pct}%</span>
         <div className="bar">
           <i style={{ width: `${Math.min(100, pct)}%` }} />
           <b style={{ left: '60%' }} />
         </div>
-      </div>
+      </div>}
       {issues.length === 0 ? <p className="ok">문제 없음 ✓</p> : null}
       <ul>
         {issues.map((i) => {

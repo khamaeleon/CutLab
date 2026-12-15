@@ -25,6 +25,18 @@ const timeline = (extra: Partial<Timeline> = {}): Timeline => ({
   ...extra,
 });
 
+/** 원본 대사가 6초 이어지는 타임라인: 무시할 수 있는 차단(raw-audio-run)이 생긴다.
+ *  내레이션 60% 미만은 이제 경고(warn)라 무시 버튼이 없다(core guardrails 참고). */
+const rawRun = (extra: Partial<Timeline> = {}): Timeline =>
+  timeline({
+    segments: [
+      { id: 's1', type: 'narrate', src: [0, 58], narration: '긴 내레이션', caption: 'auto', audio: { file: 'audio/s1.mp3', durationMs: 58000, textHash: 'h' } },
+      { id: 's2', type: 'dialogue', src: [58, 64] },
+      { id: 's3', type: 'narrate', src: [64, 100], narration: '짧은 음성 문장', caption: 'auto', audio: { file: 'audio/s3.mp3', durationMs: 0, textHash: 'h' } },
+    ],
+    ...extra,
+  });
+
 const detail = (t: Timeline, status = 'draft') => ({
   project: { id: 'p1', status, error: status === 'error' ? '음성 생성 실패: s3' : undefined, costUsd: 0.02, work: { title: '테스트 작품' }, prompt: 'x', createdAt: '', sourceFile: 'source.mp4' },
   timeline: t,
@@ -46,28 +58,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 편집기는 도구 탭 방식이라, 원하는 패널의 탭을 먼저 연다(최종 검수는 상단 툴바 버튼). */
+async function openTool(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
+
 describe('Editor', () => {
   it('shows narration coverage below 60% as bad', async () => {
     responses.push(() => detail(timeline()));
     render(<Editor id="p1" />);
+    await openTool('최종 검수');
     const gauge = await screen.findByTestId('coverage');
     expect(gauge.textContent).toContain('58%');
     expect(gauge.getAttribute('data-state')).toBe('bad');
   });
 
   it('offers to override blocking issues', async () => {
-    responses.push(() => detail(timeline()));
+    responses.push(() => detail(rawRun()));
     render(<Editor id="p1" />);
+    await openTool('최종 검수');
     expect((await screen.findAllByRole('button', { name: '무시하고 진행' })).length).toBeGreaterThan(0);
   });
 
-  it('enables rendering after overriding the coverage block and confirming', async () => {
-    responses.push(() => detail(timeline()));
-    responses.push(() => detail(timeline({ overrides: ['narration-coverage'] })));
-    responses.push(() => detail(timeline({ overrides: ['narration-coverage'], confirmed: true })));
+  it('enables rendering after overriding a blocking rule and confirming', async () => {
+    responses.push(() => detail(rawRun()));
+    responses.push(() => detail(rawRun({ overrides: ['raw-audio-run'] })));
+    responses.push(() => detail(rawRun({ overrides: ['raw-audio-run'], confirmed: true })));
     render(<Editor id="p1" />);
     const renderBtn = await screen.findByRole('button', { name: '렌더링' });
     expect((renderBtn as HTMLButtonElement).disabled).toBe(true);
+    await openTool('최종 검수');
     fireEvent.click(await screen.findByRole('button', { name: '무시하고 진행' }));
     await waitFor(() => expect(screen.queryAllByRole('button', { name: '무시하고 진행' })).toHaveLength(0));
     expect((screen.getByRole('button', { name: '렌더링' }) as HTMLButtonElement).disabled).toBe(true);
@@ -79,6 +99,7 @@ describe('Editor', () => {
     responses.push(() => detail(timeline({ overrides: ['narration-coverage'], confirmed: true })));
     render(<Editor id="p1" />);
     await waitFor(() => expect((screen.getByRole('button', { name: '렌더링' }) as HTMLButtonElement).disabled).toBe(false));
+    await openTool('오디오');
     fireEvent.change(screen.getAllByLabelText('내레이션')[0], { target: { value: '고친 문장' } });
     expect((screen.getByRole('button', { name: '렌더링' }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -95,10 +116,11 @@ describe('Editor recovery', () => {
   });
 
   it('disables override while there are unsaved edits', async () => {
-    responses.push(() => detail(timeline()));
+    responses.push(() => detail(rawRun()));
     render(<Editor id="p1" />);
-    await screen.findByRole('button', { name: '무시하고 진행' });
+    await openTool('오디오');
     fireEvent.change(screen.getAllByLabelText('내레이션')[0], { target: { value: '고친 문장' } });
+    await openTool('최종 검수');
     expect((screen.getByRole('button', { name: '무시하고 진행' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -141,6 +163,7 @@ describe('Editor voice', () => {
       return detail(timeline());
     });
     render(<Editor id="p1" />);
+    await openTool('오디오');
     fireEvent.click(await screen.findByRole('button', { name: '🎙️ 성우·감정 바꾸기' }));
     fireEvent.change(await screen.findByLabelText('성우'), { target: { value: 'coral' } });
     fireEvent.change(screen.getByLabelText('감정'), { target: { value: 'warm' } });

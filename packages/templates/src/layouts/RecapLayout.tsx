@@ -8,18 +8,33 @@ import type { ShortProps } from '../types';
 
 /** 스토리 몰아보기: 검은 배경, 상단 2줄 제목(빨강 강조), 큰 영상, 노란 자막, 하단 작품명. */
 export const RecapLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audioSrcs, subtitles }) => {
-  const y = layoutY('story-recap', t.layout);
+  const y = layoutY('story-recap', t.layout, t.editingPreset);
+  if (t.editingPreset === 'reference-story') {
+    return (
+      <AbsoluteFill style={{ background: y.background ?? '#000' }}>
+        {t.layout?.showTitle !== false && (
+          <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
+            {t.title.map((line, i) => (
+              <RichText key={i} text={line} accent={y.accentColor} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
+            ))}
+          </div>
+        )}
+        <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs} />
+        {t.layout?.showSubtitles !== false && <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} colorful accentColor={t.layout?.accentColor} />}
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ background: y.background ?? '#000' }}>
       <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
         {t.title.map((line, i) => (
-          <RichText key={i} text={line} accent={y.accentColor} color={y.titleColor} base={92} min={60} maxLines={1} font="Black Han Sans" stroke={12} />
+          <RichText key={i} text={line} accent={y.accentColor} color={y.titleColor} base={y.titleSize} min={Math.round(y.titleSize * 0.65)} maxLines={1} font={y.titleFont} stroke={Math.max(4, Math.round(y.titleSize * 0.13))} />
         ))}
       </div>
       <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs} />
-      <Subtitle cues={subtitles} y={y.subtitleY} base={64} color={y.subtitleColor} />
+      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} />
       <div style={{ position: 'absolute', top: y.bottomY ?? 1680, left: 40, right: 40 }}>
-        <RichText text={t.workTitle} accent={y.accentColor} color={y.bottomColor} base={72} min={48} maxLines={1} font="Black Han Sans" stroke={8} />
+        <RichText text={t.workTitle} accent={y.accentColor} color={y.bottomColor} base={y.bottomSize} min={Math.round(y.bottomSize * 0.65)} maxLines={1} font={y.bottomFont} stroke={Math.max(3, Math.round(y.bottomSize * 0.11))} />
       </div>
     </AbsoluteFill>
   );

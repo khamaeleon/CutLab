@@ -82,15 +82,15 @@ export const LayoutMock: React.FC<{
         <div className="lm-chrome">{overlay}</div>
       ) : null}
       <div className="lm-part lm-title" style={{ top: top(y.titleY) }} {...handlers('title')}>
-        <span style={{ color: y.titleColor }}>{title[0] || '제목 첫 줄'}</span>
-        <span className="accent" style={{ color: y.accentColor }}>{(title[1] || '둘째 줄').replace(/[[\]]/g, '')}</span>
+        <span style={{ color: y.titleColor, fontFamily: y.titleFont, fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>{title[0] || '제목 첫 줄'}</span>
+        <span className="accent" style={{ color: y.accentColor, fontFamily: y.titleFont, fontSize: `${Math.max(12, y.titleSize * scale)}px` }}>{(title[1] || '둘째 줄').replace(/[[\]]/g, '')}</span>
       </div>
       <div className="lm-part lm-sub" style={{ top: top(y.subtitleY) }} {...handlers('subtitle')}>
-        <span style={{ color: y.subtitleColor }}>자막이 여기에 나와요</span>
+        <span style={{ color: y.subtitleColor, fontFamily: y.subtitleFont, fontSize: `${Math.max(10, y.subtitleSize * scale)}px` }}>자막이 여기에 나와요</span>
       </div>
       {y.bottomY !== null ? (
         <div className="lm-part lm-bottom" style={{ top: top(y.bottomY) }} {...handlers('bottom')}>
-          <span style={{ color: y.bottomColor }}>{bottom || '작품명'}</span>
+          <span style={{ color: y.bottomColor, fontFamily: y.bottomFont, fontSize: `${Math.max(10, y.bottomSize * scale)}px` }}>{bottom || '작품명'}</span>
         </div>
       ) : null}
     </div>

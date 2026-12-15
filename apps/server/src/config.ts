@@ -15,7 +15,12 @@ import type { FormatId } from '@cutlab/core';
 export type Config = {
   home: string;
   openaiKey?: string;
+  anthropicKey?: string;
+  geminiKey?: string;
+  tmdbAccessToken?: string;
   analysisModel: string;
+  claudeModel: string;
+  geminiModel: string;
   sttModel: string;
   ttsModel: string;
   voices: Record<FormatId, string>;
@@ -30,7 +35,12 @@ export function loadConfig(): Config {
   return {
     home: expand(e.CUTLAB_HOME || '~/ShortsMaker'),
     openaiKey: e.OPENAI_API_KEY || undefined,
+    anthropicKey: e.ANTHROPIC_API_KEY || undefined,
+    geminiKey: e.GEMINI_API_KEY || undefined,
+    tmdbAccessToken: e.TMDB_API_READ_ACCESS_TOKEN || undefined,
     analysisModel: e.ANALYSIS_MODEL || 'gpt-5.4-mini',
+    claudeModel: e.CLAUDE_MODEL || 'claude-sonnet-5',
+    geminiModel: e.GEMINI_MODEL || 'gemini-3.8-flash',
     sttModel: e.STT_MODEL || 'whisper-1',
     ttsModel: e.TTS_MODEL || 'gpt-4o-mini-tts',
     voices: { 'story-recap': e.TTS_VOICE_RECAP || 'onyx', 'movie-message': e.TTS_VOICE_MESSAGE || 'nova' },

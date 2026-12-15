@@ -1,12 +1,13 @@
 import React from 'react';
 import { layoutY, type FormatId, type Layout } from '@cutlab/core';
 import { libraryFileUrl, type Clip, type LibraryItem, type Reference } from '../api';
+import { AIRecommendButton } from './AIRecommendButtons';
 import { LayoutTemplates } from './LayoutTemplates';
 import { FocusPicker } from './FocusPicker';
 import { LayoutMock } from './LayoutMock';
 import { BackgroundPicker, TextColors, setLayout } from './ScreenControls';
 
-/** 5단계 화면 구성: 위치(끌기), 배경색, 글자 색, 영상 포커스. 결과는 오른쪽 미리보기에 그대로 보인다. */
+/** 5단계 화면 구성: 미리보기와 스타일 설정을 나란히 보여 준다. */
 export const ScreenStep: React.FC<{
   format: FormatId;
   onFormat: (f: FormatId) => void;
@@ -16,44 +17,51 @@ export const ScreenStep: React.FC<{
   clips: Clip[];
   items: LibraryItem[];
   reference?: Reference;
-}> = ({ format, onFormat, layout, onChange, title, clips, items, reference }) => {
+  onRecommend?: () => void;
+  recommendBusy?: boolean;
+}> = ({ format, onFormat, layout, onChange, title, clips, items, reference, onRecommend, recommendBusy }) => {
   const first = clips[0];
   const item = first && items.find((i) => i.id === first.libraryId);
   return (
     <section className="card screen-step">
-      <h3>화면 구성</h3>
-      <div className="pv-fmt" role="group" aria-label="구성할 형식">
-        <button type="button" className={format === 'story-recap' ? 'on' : ''} onClick={() => onFormat('story-recap')}>스토리형</button>
-        <button type="button" className={format === 'movie-message' ? 'on' : ''} onClick={() => onFormat('movie-message')}>명작 메시지형</button>
-      </div>
-      <p className="muted small">형식은 AI가 장면에 맞게 정해요. 옮긴 거리와 색은 두 형식에 똑같이 적용돼요.</p>
-      <div className={`screen-grid ${reference ? 'with-ref' : ''}`}>
-        {reference ? (
-          <figure className="ref-embed">
-            <iframe
-              title={`참고 숏츠: ${reference.title}`}
-              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(reference.videoId)}?rel=0&playsinline=1`}
-              allow="encrypted-media; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
-              loading="lazy"
-            />
-            <figcaption className="muted small">참고: {reference.title} · {reference.channel}. 보면서 옆 화면을 맞춰요.</figcaption>
-          </figure>
-        ) : null}
+      <div className="wizard-stage-head screen-stage-head">
         <div>
-          <LayoutMock format={format} layout={layout} onChange={onChange} title={[title || '제목 첫 줄', '[강조] 둘째 줄']} bottom={title} width={240} />
-          <p className="muted small">글자와 영상을 위아래로 끌어요. 고른 뒤 ↑↓ 10px, Shift+↑↓ 50px.</p>
+          <h3>화면 구성</h3>
+          <p className="muted small">제목과 자막, 영상 구도를 미리 보며 원하는 스타일로 조정하세요.</p>
         </div>
-        <div className="screen-controls">
-          <div>
+        {onRecommend ? (
+          <AIRecommendButton loading={recommendBusy} onClick={onRecommend} />
+        ) : null}
+      </div>
+      <div className="screen-grid">
+        <div className="screen-preview-pane">
+          <h4>미리보기</h4>
+          <p className="muted small">현재 설정으로 영상이 어떻게 보일지 확인하세요.</p>
+          <LayoutMock format={format} layout={layout} onChange={onChange} title={[title || '제목 첫 줄', '[강조] 둘째 줄']} bottom={title} width={210} />
+          <p className="screen-preview-hint">요소를 끌어 위치를 조정할 수 있어요. 키보드는 ↑↓ 10px, Shift+↑↓ 50px 단위로 움직여요.</p>
+        </div>
+        <div className="screen-settings-pane">
+          <div className="screen-settings-heading">
+            <h4>화면 스타일 설정</h4>
+            <p className="muted small">색상과 글자 스타일은 각 요소별로 바꿀 수 있어요.</p>
+          </div>
+          <div className="screen-controls">
+          <div className="screen-control-group screen-format-group">
+            <h4>영상 형식</h4>
+            <div className="pv-fmt" role="group" aria-label="구성할 형식">
+              <button type="button" className={format === 'story-recap' ? 'on' : ''} onClick={() => onFormat('story-recap')}>스토리형</button>
+              <button type="button" className={format === 'movie-message' ? 'on' : ''} onClick={() => onFormat('movie-message')}>명작 메시지형</button>
+            </div>
+          </div>
+          <div className="screen-bg-group">
             <h4>배경색</h4>
             <BackgroundPicker format={format} layout={layout} onChange={onChange} />
           </div>
-          <div>
+          <div className="screen-text-group">
             <h4>글자 색</h4>
             <TextColors format={format} layout={layout} onChange={onChange} />
           </div>
-          <div>
+          <div className="screen-focus-group">
             <h4>영상 포커스</h4>
             <p className="muted small">흰 창을 끌어 영상 칸에 보여 줄 부분을 골라요.</p>
             <FocusPicker
@@ -65,17 +73,21 @@ export const ScreenStep: React.FC<{
               W={1080}
               H={layoutY(format, layout).videoH}
               focus={[layout?.focusX ?? 0.5, layout?.focusY ?? 0.5]}
+              width={180}
               onChange={([x, y]) => onChange(setLayout(layout, { focusX: x, focusY: y }, { focusX: 0.5, focusY: 0.5 }))}
             />
           </div>
  
-          <div>
+          <div className="screen-template-group">
             <h4>저장한 화면 구성</h4>
             <LayoutTemplates layout={layout} onApply={onChange} reference={reference} />
           </div>
-          <button type="button" className="ghost" aria-label="화면 구성 기본으로" disabled={!layout} onClick={() => onChange(undefined)}>
-            기본으로 되돌리기
-          </button>
+          <div className="screen-reset-group">
+            <button type="button" className="ghost" aria-label="화면 구성 기본으로" disabled={!layout} onClick={() => onChange(undefined)}>
+              기본값으로 되돌리기
+            </button>
+          </div>
+          </div>
         </div>
       </div>
     </section>

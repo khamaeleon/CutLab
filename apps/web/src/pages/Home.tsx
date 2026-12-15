@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, STATUS_LABEL, type Project } from '../api';
 import '../home/home.css';
 
@@ -13,20 +13,19 @@ const SEGMENTS: Array<{ kind: 'narrate' | 'dialogue' | 'freeze'; w: number; text
   { kind: 'narrate', w: 18, text: '상상은 상처를 낫게 하죠' },
   { kind: 'dialogue', w: 12, text: '원본 대사' },
 ];
-/** 만들기 화면의 실제 캡처(샘플 클립) */
-const STEPS = [
-  { id: 'source', tab: '소스', title: '소스 고르기', body: '내 폴더의 녹화본이나 저작권이 끝난 고전 영화를 바로 가져와요.', img: '/home/1-source.webp', w: 1600, h: 1118 },
-  { id: 'range', tab: '구간', title: '쓸 구간 정하기', body: '필름스트립 위 손잡이를 끌어 쓸 장면만 남겨요.', img: '/home/2-range.webp', w: 1600, h: 1016 },
-  { id: 'work', tab: '작품 정보', title: 'AI가 채운 작품 정보', body: '대사를 듣고 등장인물과 줄거리를 미리 채워요. 확인하고 고치면 돼요.', img: '/home/3-work.webp', w: 1600, h: 1268 },
-  { id: 'style', tab: '길이와 스타일', title: '길이와 스타일', body: '1분, 2분, 3분 중 길이를 고르고 해설 시각과 성우를 정해요. 제목과 자막 위치도 끌어서 옮겨요.', img: '/home/4-style.webp', w: 1600, h: 884 },
-  { id: 'short', tab: '완성', title: '세로 숏츠로 받기', body: 'AI 대본에 목소리와 자막이 입혀져요. 문장을 고치고 확정하면 1080×1920 영상으로 받아요.', img: '/home/6-short.webp', w: 720, h: 1280 },
+
+/** 만드는 방식 세 가지. 결과물은 같고 손이 가는 정도만 다르다. */
+const MODES = [
+  { id: 'quick', tag: '추천 · 가장 빠름', title: '원터치', body: '영상만 올리면 구간·작품 정보·대본·목소리를 AI가 정해요. 마지막에 확인만 해요.', time: '약 3분', href: '#/quick', action: '원터치로 시작하기', label: '시작하기' },
+  { id: 'wizard', tag: '직접 고르기', title: '단계별', body: '6단계를 따라가며 구간, 길이, 스타일, 화면 구성을 하나씩 정해요.', time: '약 10분', href: '#/new', action: '단계별로 시작하기', label: '시작하기', steps: ['소스', '구간', '작품', '스타일', '화면', '확인'] },
+  { id: 'editor', tag: '전문가', title: '편집실', body: '타임라인에서 문장·구간·효과를 바로 다뤄요. 익숙한 편집기 방식이에요.', time: '자유롭게', href: '#/new?mode=editor', action: '편집실 열기', label: '열기' },
 ] as const;
 
 const RULES = [
-  { name: '내레이션 60% 이상', body: '해설이 영상의 중심이 되도록, 내레이션이 전체 길이의 60% 넘게 덮어야 렌더링돼요.' },
-  { name: '원본 대사는 한 번에 5초까지', body: '원본 소리만 길게 이어지는 구간을 막아 재사용 콘텐츠 판정을 피해요.' },
-  { name: '확정해야 렌더링', body: 'AI 대본을 직접 확인하고 확정하기 전에는 영상이 나오지 않아요. 고치면 다시 잠겨요.' },
-  { name: '출처와 AI 사용 고지', body: '퍼블릭 도메인 출처와 AI 보조 사용 문구가 설명란에 자동으로 붙어요.' },
+  { name: '내레이션 60% 점검', body: '내레이션이 60%보다 적으면 재사용 콘텐츠로 볼 위험을 알려 줘요. 원본 대사 중심으로 만들 땐 경고를 보고 판단해요.' },
+  { name: '원본 대사 5초까지', body: '원본 소리만 길게 이어지는 구간을 막아 재사용 콘텐츠 판정을 피해요.' },
+  { name: '확정해야 렌더링', body: 'AI 대본을 직접 확인하고 확정해야 영상이 나와요. 고치면 다시 잠겨요.' },
+  { name: '출처·AI 고지', body: '퍼블릭 도메인 출처와 AI 사용 문구가 설명란에 자동으로 붙어요.' },
 ];
 
 const date = (iso: string) => {
@@ -34,74 +33,36 @@ const date = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
 };
 
-/** 만드는 순서: 탭으로 단계를 바꿔 실제 화면을 본다(←→로도 이동). */
-const Steps: React.FC = () => {
-  const stepFromHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('step');
-  const initialStep = STEPS.findIndex((step) => step.id === stepFromHash());
-  const [i, setI] = useState(initialStep < 0 ? 0 : initialStep);
-  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
-  const go = (n: number) => {
-    const k = (n + STEPS.length) % STEPS.length;
-    setI(k);
-    location.hash = `#/home?step=${STEPS[k].id}`;
-    tabs.current[k]?.focus();
-  };
-  useEffect(() => {
-    const syncStep = () => {
-      const next = STEPS.findIndex((step) => step.id === stepFromHash());
-      if (next >= 0) setI(next);
-    };
-    addEventListener('hashchange', syncStep);
-    return () => removeEventListener('hashchange', syncStep);
-  }, []);
-  const s = STEPS[i];
+/** 파일 이름에서 온 "2026-12-15 15-30-41" 같은 값은 작품 이름으로 보이지 않게 한다. */
+const isStamp = (s: string) => /^\d{4}-\d{2}-\d{2}[ T_-]\d{2}[-:]\d{2}([-:]\d{2})?$/.test(s.trim());
+const workTitle = (p: Project) => (p.work.title && !isStamp(p.work.title) ? p.work.title : '');
+
+/** 최근 숏츠 카드: 썸네일이 있으면 보여 주고, 없으면 제목을 자막처럼 얹은 바탕을 쓴다. */
+const ShortCard: React.FC<{ p: Project; k: number }> = ({ p, k }) => {
+  const [thumb, setThumb] = useState(true);
+  const title = p.titles?.join(' ').replace(/[[\]]/g, '') || workTitle(p);
+  const [top, bottom] = p.titles?.length ? [p.titles[0].replace(/[[\]]/g, ''), p.titles[1]?.replace(/[[\]]/g, '')] : [title, ''];
+  const work = workTitle(p);
   return (
-    <section className="hm-steps" aria-labelledby="hm-steps-h">
-      <div className="container">
-        <div className="hm-steps-head">
-          <h2 id="hm-steps-h">장면 하나가 해설 숏츠가 되기까지</h2>
-          <div className="hm-tabs" role="tablist" aria-label="만드는 단계">
-            {STEPS.map((t, k) => (
-              <button
-                key={t.id}
-                ref={(el) => (tabs.current[k] = el)}
-                type="button"
-                role="tab"
-                id={`hm-tab-${t.id}`}
-                aria-selected={k === i}
-                aria-controls="hm-step-panel"
-                tabIndex={k === i ? 0 : -1}
-                className="hm-tab"
-                onClick={() => {
-                  setI(k);
-                  location.hash = `#/home?step=${t.id}`;
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight') go(k + 1);
-                  else if (e.key === 'ArrowLeft') go(k - 1);
-                  else if (e.key === 'Home') go(0);
-                  else if (e.key === 'End') go(STEPS.length - 1);
-                  else return;
-                  e.preventDefault();
-                }}
-              >
-                <span className="num">{k + 1}</span> {t.tab}
-              </button>
-            ))}
-          </div>
+    <li className="hm-short">
+      <a href={`#/p/${encodeURIComponent(p.id)}`}>
+        <div className={`hm-thumb g${k % 6}`}>
+          {thumb ? <img src={`/api/projects/${encodeURIComponent(p.id)}/files/thumbnail.png`} alt="" loading="lazy" onError={() => setThumb(false)} /> : null}
+          <span className={`hm-status s-${p.status}`}>{STATUS_LABEL[p.status]}</span>
+          {!thumb && title ? (
+            <span className="hm-cap" aria-hidden="true">
+              {top}
+              {bottom ? <b>{bottom}</b> : null}
+            </span>
+          ) : null}
         </div>
-        <div className="hm-step" id="hm-step-panel" role="tabpanel" aria-labelledby={`hm-tab-${s.id}`}>
-          <figure className={`hm-frame ${s.h > s.w ? 'tall' : ''}`}>
-            <img key={s.id} src={s.img} width={s.w} height={s.h} alt={`${s.title} 화면`} loading={i === 0 ? 'eager' : 'lazy'} />
-          </figure>
-          <div className="hm-step-text">
-            <h3>{s.title}</h3>
-            <p>{s.body}</p>
-            <a className="hm-link" href="#/new">새 숏츠 만들기</a>
-          </div>
-        </div>
-      </div>
-    </section>
+        {title ? <strong>{title}</strong> : <strong className="untitled">제목 없는 숏츠</strong>}
+        <span className="hm-meta">
+          {work ? `${work} · ` : ''}
+          <span className="num">{date(p.createdAt)}</span>
+        </span>
+      </a>
+    </li>
   );
 };
 
@@ -116,24 +77,42 @@ export const Home: React.FC = () => {
   return (
     <div className="hm">
       <section className="hm-hero">
-        <div className="container">
-          <div className="hm-hero-row">
-            <h1 className="hm-rise" style={{ '--i': 0 } as React.CSSProperties}>
+        <div className="container hm-hero-row">
+          <div className="hm-hero-copy">
+            <p className="hm-eyebrow hm-rise" style={{ '--i': 0 } as React.CSSProperties}>
+              <i aria-hidden="true" />내 맥에서 돌아가는 숏츠 편집실
+            </p>
+            <h1 className="hm-rise" style={{ '--i': 1 } as React.CSSProperties}>
               영화 한 장면을
               <br />
-              해설이 있는 숏츠로
+              <em>해설 숏츠</em>로
             </h1>
-            <div className="hm-hero-side hm-rise" style={{ '--i': 1 } as React.CSSProperties}>
-              <p className="lead">AI가 대사를 듣고 대본과 목소리, 자막을 입혀요. 당신은 다듬고 확정만 해요.</p>
-              <div className="hm-actions">
-                <a className="hm-btn primary" href="#/new">새 숏츠 만들기</a>
-                <a className="hm-btn" href="#/list">만든 숏츠 보기</a>
-              </div>
+            <p className="lead hm-rise" style={{ '--i': 2 } as React.CSSProperties}>
+              AI가 대사를 듣고 대본·목소리·자막을 입혀요. 당신은 다듬고 확정만 하면 1080×1920 영상이 나와요.
+            </p>
+            <div className="hm-actions hm-rise" style={{ '--i': 3 } as React.CSSProperties}>
+              <a className="hm-btn primary lg" href="#/quick">영상 올리고 바로 만들기</a>
+              <a className="hm-btn lg" href="#/list">만든 숏츠 보기</a>
             </div>
+            <p className="hm-alt hm-rise" style={{ '--i': 4 } as React.CSSProperties}>
+              직접 조정하고 싶다면 <a href="#/new">단계별로 만들기</a> · <a href="#/new?mode=editor">편집실에서 만들기</a>
+            </p>
           </div>
+          <figure className="hm-phone hm-rise" style={{ '--i': 2 } as React.CSSProperties}>
+            <img src="/home/6-short.webp" width={720} height={1280} alt="CutLab으로 만든 세로 해설 숏츠 예시 화면" />
+            <figcaption>
+              <span className="hm-badge b1">
+                <i aria-hidden="true" />내레이션 {narrated}%<small>수익 창출 기준 통과</small>
+              </span>
+              <span className="hm-badge b2">
+                AI 성우 · 자막 입힘<small>1080×1920</small>
+              </span>
+            </figcaption>
+          </figure>
+        </div>
 
-          <figure className="hm-band hm-rise" style={{ '--i': 2 } as React.CSSProperties} aria-label="CutLab이 만드는 구간 구성 예시 도표">
-            <div className="hm-tl">
+        <figure className="container hm-band hm-rise" style={{ '--i': 5 } as React.CSSProperties} aria-label="CutLab이 만드는 구간 구성 예시 도표">
+          <div className="hm-tl">
             <div className="hm-threshold" aria-hidden="true">
               <span>내레이션 60% 기준</span>
             </div>
@@ -148,26 +127,78 @@ export const Home: React.FC = () => {
             <div className="hm-meter" aria-hidden="true">
               <div className="hm-meter-fill" style={{ transform: `scaleX(${narrated / 100})` }} />
             </div>
-            </div>
-            <figcaption>
-              <ul className="hm-legend">
-                <li className="narrate">내레이션</li>
-                <li className="dialogue">원본 대사</li>
-                <li className="freeze">정지 확대</li>
-              </ul>
-              <p>
-                <strong>내레이션 {narrated}%</strong>, 원본 대사는 짧게 끊고 장면을 멈춰 설명해요. 이 비율이 재사용 콘텐츠 기준을 넘는 해설 영상을 만들어요.
-              </p>
-            </figcaption>
-          </figure>
+          </div>
+          <figcaption>
+            <ul className="hm-legend">
+              <li className="narrate">내레이션</li>
+              <li className="dialogue">원본 대사</li>
+              <li className="freeze">정지 확대</li>
+            </ul>
+            <p>
+              <strong>내레이션 {narrated}%</strong> · 원본 대사는 짧게 끊고, 장면을 멈춰 설명해요. 60%보다 적으면 경고로 알려 줘요.
+            </p>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section className="hm-modes" aria-labelledby="hm-modes-h">
+        <div className="container">
+          <h2 id="hm-modes-h">어떻게 만들까요?</h2>
+          <p className="hm-sub">같은 결과물, 손이 가는 정도만 달라요.</p>
+          <ul className="hm-cards">
+            {MODES.map((m) => (
+              <li key={m.id} className={`hm-card ${m.id === 'quick' ? 'hl' : ''}`}>
+                <span className="hm-tag">{m.tag}</span>
+                <h3>{m.title}</h3>
+                <p>{m.body}</p>
+                {'steps' in m ? (
+                  <ol className="hm-chips" aria-label="단계">
+                    {m.steps.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                ) : null}
+                <div className="hm-card-foot">
+                  <span>{m.time}</span>
+                  <a className={`hm-btn sm ${m.id === 'quick' ? 'primary' : ''}`} href={m.href} aria-label={m.action}>
+                    {m.label}
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <Steps />
+      <section className="hm-recent" aria-labelledby="hm-recent-h">
+        <div className="container">
+          <div className="hm-recent-head">
+            <h2 id="hm-recent-h">최근 만든 숏츠</h2>
+            <a className="hm-link" href="#/list">전체 보기 →</a>
+          </div>
+          {projects === null ? <p className="hm-muted" aria-live="polite" aria-busy="true">불러오는 중…</p> : null}
+          {projects?.length === 0 ? (
+            <div className="hm-empty">
+              <p>아직 만든 숏츠가 없어요. 첫 장면을 골라 보세요.</p>
+              <a className="hm-btn primary" href="#/quick">첫 숏츠 만들기</a>
+            </div>
+          ) : null}
+          {recent.length ? (
+            <ol className="hm-grid">
+              {recent.map((p, k) => (
+                <ShortCard key={p.id} p={p} k={k} />
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      </section>
 
       <section className="hm-rules" aria-labelledby="hm-rules-h">
         <div className="container hm-rules-grid">
-          <h2 id="hm-rules-h">수익 창출을 지키는 규칙</h2>
+          <div>
+            <h2 id="hm-rules-h">수익 창출을 지키는 규칙</h2>
+            <p className="hm-sub">렌더링 전에 자동으로 검사해요.</p>
+          </div>
           <dl>
             {RULES.map((r) => (
               <div key={r.name} className="hm-rule">
@@ -179,49 +210,16 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      <section className="hm-recent" aria-labelledby="hm-recent-h">
-        <div className="container">
-          <div className="hm-recent-head">
-            <h2 id="hm-recent-h">최근 만든 숏츠</h2>
-            <a className="hm-link" href="#/list">전체 목록</a>
-          </div>
-          {projects === null ? <p className="hm-muted" aria-live="polite" aria-busy="true">불러오는 중…</p> : null}
-          {projects?.length === 0 ? (
-            <div className="hm-empty">
-              <p>아직 만든 숏츠가 없어요. 첫 장면을 골라 보세요.</p>
-              <a className="hm-btn" href="#/new">첫 숏츠 만들기</a>
-            </div>
-          ) : null}
-          {recent.length ? (
-            <ol className="hm-index">
-              {recent.map((p, k) => (
-                <li key={p.id} className={k === 0 ? 'lead-row' : ''}>
-                  <a href={`#/p/${encodeURIComponent(p.id)}`}>
-                    {p.titles?.length || p.work.title ? (
-                      <strong>{p.titles?.join(' ').replace(/[[\]]/g, '') || p.work.title}</strong>
-                    ) : (
-                      <strong className="untitled">제목 없는 숏츠</strong>
-                    )}
-                    <span className="hm-work">{p.work.title || '작품 미정'}</span>
-                    <span className={`hm-status s-${p.status}`}>{STATUS_LABEL[p.status]}</span>
-                    <span className="hm-date num">{date(p.createdAt)}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </div>
-      </section>
-
       <footer className="hm-foot">
         <div className="container hm-foot-grid">
-          <p className="hm-mark" translate="no">Cut<b>Lab</b></p>
+          <p>
+            <span className="hm-mark" translate="no">Cut<b>Lab</b></span> · 내 맥에서 돌아가는 숏츠 편집실
+          </p>
           <nav aria-label="바닥글">
-            <a href="#/new">새 숏츠</a>
+            <a href="#/quick">새 숏츠</a>
             <a href="#/list">만든 숏츠</a>
             <a href="#/settings">설정</a>
           </nav>
-          <p className="hm-colophon">내 맥에서 돌아가는 숏츠 편집실.</p>
         </div>
       </footer>
     </div>

@@ -40,6 +40,11 @@ const TEXTS = [
   { key: 'subtitleColor', label: '자막 색' },
   { key: 'bottomColor', label: '하단 제목 색' },
 ] as const;
+const TYPOGRAPHY = [
+  { id: 'title', label: '제목', fontKey: 'titleFont', sizeKey: 'titleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 92 : 84, defaultFont: 'Black Han Sans', min: 24, max: 180 },
+  { id: 'subtitle', label: '자막', fontKey: 'subtitleFont', sizeKey: 'subtitleSize', defaultSize: (format: FormatId) => format === 'story-recap' ? 64 : 60, defaultFont: 'Pretendard', min: 18, max: 120 },
+  { id: 'bottom', label: '하단 제목', fontKey: 'bottomFont', sizeKey: 'bottomSize', defaultSize: () => 72, defaultFont: 'Black Han Sans', min: 18, max: 120 },
+] as const;
 
 /** 글자 색: 상단 제목, [강조] 단어, 자막, 하단 제목 각각 견본 또는 직접 고르기 */
 export const TextColors: React.FC<{ format: FormatId; layout?: Layout; onChange: (l: Layout | undefined) => void }> = ({ format, layout, onChange }) => {
@@ -63,6 +68,27 @@ export const TextColors: React.FC<{ format: FormatId; layout?: Layout; onChange:
               <label className="custom" title="직접 고르기">
                 <input type="color" aria-label={t.label} value={cur} onChange={(e) => set(e.target.value)} />
               </label>
+            </div>
+          </div>
+        );
+      })}
+      {TYPOGRAPHY.map((t) => {
+        const fontKey = t.fontKey as 'titleFont' | 'subtitleFont' | 'bottomFont';
+        const sizeKey = t.sizeKey as 'titleSize' | 'subtitleSize' | 'bottomSize';
+        const defaultSize = t.defaultSize(format);
+        const size = layout?.[sizeKey] ?? defaultSize;
+        const setFont = (font: 'Black Han Sans' | 'Pretendard') => onChange(setLayout(layout, { [fontKey]: font }, { [fontKey]: t.defaultFont }));
+        const setSize = (value: number) => onChange(setLayout(layout, { [sizeKey]: value }, { [sizeKey]: defaultSize }));
+        return (
+          <div key={t.id} className="tc-row typography-row">
+            <span className="tc-name">{t.label} 글꼴·크기</span>
+            <div className="row">
+              <select aria-label={`${t.label} 폰트`} value={layout?.[fontKey] ?? t.defaultFont} onChange={(e) => setFont(e.target.value as 'Black Han Sans' | 'Pretendard')}>
+                <option value="Black Han Sans">검은고딕</option>
+                <option value="Pretendard">프리텐다드</option>
+              </select>
+              <input aria-label={`${t.label} 글자 크기`} type="range" min={t.min} max={t.max} step="1" value={size} onChange={(e) => setSize(Number(e.target.value))} />
+              <strong>{size}px</strong>
             </div>
           </div>
         );

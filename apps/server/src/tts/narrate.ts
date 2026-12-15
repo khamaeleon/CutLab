@@ -13,6 +13,10 @@ const hash8 = (s: string) => createHash('sha1').update(s).digest('hex').slice(0,
 export async function narrateAll(id: string, provider: VoiceProvider, only?: string[]): Promise<Timeline> {
   await store.updateProject(id, { status: 'voicing', error: undefined });
   const t = (await store.loadTimeline(id))!;
+  if (t.narrationMode === 'caption') {
+    await store.updateProject(id, { status: 'draft' });
+    return t;
+  }
   const style = (await store.getProject(id)).style ?? DEFAULT_STYLE;
   const voice = style.voice ?? loadConfig().voices[t.format];
   const lang = t.language && t.language !== 'ko' ? LANGS.find((l) => l.id === t.language) : undefined;
@@ -26,7 +30,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
   let spentMs = 0;
   const segments: Segment[] = [];
   for (const seg of t.segments) {
-    if (seg.type === 'dialogue' || !seg.narration || (only && !only.includes(seg.id))) {
+    if (seg.type === 'dialogue' || seg.narrationMuted || !seg.narration || (only && !only.includes(seg.id))) {
       segments.push(seg);
       continue;
     }

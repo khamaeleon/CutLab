@@ -25,7 +25,10 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
   const ch = t.source.crop[3];
   // 구간 포커스 > 전체 포커스 > 가운데
   const [fx, fy] = seg.effect?.focus ?? [t.layout?.focusX ?? 0.5, t.layout?.focusY ?? 0.5];
-  const from = coverRect(cw, ch, W, H, fx, fy);
+  const containScale = Math.min(W / cw, H / ch);
+  const from = t.editingPreset
+    ? { scale: containScale, tx: (W - cw * containScale) / 2, ty: (H - ch * containScale) / 2 }
+    : coverRect(cw, ch, W, H, fx, fy);
   const to = seg.effect?.zoomTo ? coverTransform(cw, ch, W, H, seg.effect.zoomTo) : from;
   const p = interpolate(frame, [0, FPS * 0.5], [0, 1], {
     extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.sin),
@@ -37,7 +40,7 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
     <OffthreadVideo
       src={resolveSrc(videoSrc)}
       startFrom={Math.round(startSec * FPS)}
-      volume={ORIGINAL_VOLUME[seg.type]}
+      volume={seg.type === 'narrate' && (t.narrationMode === 'caption' || seg.narrationMuted) ? 1 : ORIGINAL_VOLUME[seg.type]}
       muted={seg.type === 'freeze'}
       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
     />
@@ -53,7 +56,7 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
         {seg.type === 'freeze' ? <Freeze frame={0}>{video}</Freeze> : video}
       </div>
       {fxs.flash > 0 ? <div style={{ position: 'absolute', inset: 0, background: '#fff', opacity: fxs.flash }} /> : null}
-      {audioSrc ? <Audio src={resolveSrc(audioSrc)} /> : null}
+      {audioSrc && t.narrationMode !== 'caption' && !(seg.type !== 'dialogue' && seg.narrationMuted) ? <Audio src={resolveSrc(audioSrc)} /> : null}
     </>
   );
 };

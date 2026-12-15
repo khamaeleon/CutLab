@@ -45,11 +45,11 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
             text={i === 1 && !line.includes('[') ? `[${line}]` : line}
             accent={y.accentColor}
             color={y.titleColor}
-            base={84}
-            min={56}
+            base={y.titleSize}
+            min={Math.round(y.titleSize * 0.65)}
             maxLines={1}
-            font="Black Han Sans"
-            stroke={10}
+            font={y.titleFont}
+            stroke={Math.max(4, Math.round(y.titleSize * 0.12))}
           />
         ))}
       </div>
@@ -63,7 +63,7 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
           CutLab
         </div>
       </VideoBox>
-      <Subtitle cues={subtitles} y={y.subtitleY} base={60} color={y.subtitleColor} />
+      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} />
     </AbsoluteFill>
   );
 };

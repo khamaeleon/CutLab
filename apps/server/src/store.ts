@@ -28,6 +28,7 @@ export type Project = {
   renderProgress?: number;
   /** 목표 길이(초) */
   targetSec?: TargetSec;
+  editingPreset?: 'reference-story';
   /** 라이브러리에서 고른 구간들(이어붙여 source.mp4를 만든다) */
   clips?: Array<{ libraryId: string; start: number; end: number }>;
   style?: Style;
@@ -49,6 +50,7 @@ type CreateInput = {
   targetSec?: TargetSec;
   style?: Style;
   sources?: Attribution[];
+  editingPreset?: 'reference-story';
 } & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
 
 const projectsRoot = () => join(loadConfig().home, 'projects');
@@ -75,6 +77,7 @@ export async function createProject(input: CreateInput): Promise<Project> {
     id, createdAt: d.toISOString(), prompt: input.prompt, work: input.work, sourceFile, status: 'uploaded', costUsd: 0,
     targetSec: input.targetSec ?? 60,
     style: input.style ?? DEFAULT_STYLE,
+    ...(input.editingPreset && { editingPreset: input.editingPreset }),
     ...(input.clips && { clips: input.clips }),
     ...(input.sources?.length && { sources: input.sources }),
   };

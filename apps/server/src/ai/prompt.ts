@@ -9,6 +9,7 @@ export function systemPrompt(): string {
     '',
     '## 반드시 지킬 규칙 (YouTube 수익 창출 기준)',
     `- 내레이션(narrate/freeze의 narration)이 전체 길이의 ${LIMITS.minCoverage * 100}% 이상을 덮어야 합니다. 단, 꽉 채우지 말고 포맷별 목표 비중(60~70%)에 맞추세요.`,
+    '- 내레이션이 들어가는 구간은 전체에서 최대 5개만 만드세요. 기본은 시작·중간·끝에 3~5개를 띄워 배치하고, 짧은 내레이션을 여러 장면에 연속해서 넣지 마세요.',
     `- 원본 대사만 나오는 dialogue 구간은 한 번에 ${LIMITS.maxRawRun}초 이하. dialogue를 연달아 붙이지 마세요.`,
     '- 전체 길이는 사용자가 고른 목표 길이에 맞추세요(±10%). 구간 길이의 합이 전체 길이입니다.',
     '- 사실 근거: 원본 대사, 장면 이미지, 사용자가 입력한 작품 정보만 사용하세요. 작품 줄거리·배우·결말을 추측하거나 지어내지 마세요.',
@@ -56,7 +57,7 @@ export function userPrompt(o: {
   const share =
     style.narrationShare === 'auto'
       ? '내레이션 목표 비중: 포맷 기본값(위 포맷 설명 참고)'
-      : `내레이션 목표 비중: ${Math.round(style.narrationShare * 100)}% (±2%, 최소 60%)`;
+      : `내레이션 목표 비중: ${Math.round(style.narrationShare * 100)}% (±2%, 허용 범위 10~60%)`;
   const w = o.work;
   const chars = (w.characters ?? []).map((c) => `- ${c.name}: ${c.note}`).join('\n') || '(입력 없음)';
   const lines = o.utterances.map((u) => `[${fmt(u.start)}~${fmt(u.end)}] ${u.text}`).join('\n') || '(대사 없음)';
@@ -69,6 +70,7 @@ export function userPrompt(o: {
     '## 해설 스타일',
     PERSPECTIVES[style.perspective].guide,
     share,
+    ...(style.narrationMode === 'caption' ? ['나레이션은 자막으로만 표시합니다. narration에는 화면에 읽기 좋은 짧은 해설 문장을 작성하고, 해당 장면 길이에 맞춰 주세요.'] : []),
     '',
     ...(o.reference
       ? [

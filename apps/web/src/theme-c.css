@@ -1,0 +1,157 @@
+/* C안 공통 화면 토큰 */
+:root {
+  /* 시안 A · 스튜디오 다크: 앱 전체 공통 토큰 */
+  --paper: #0d0e11;
+  --panel: #1b1e24;
+  --panel-2: #23262d;
+  --ink: #f3f2ee;
+  --graphite: #9aa1ab;
+  --line: #2f333b;
+  --accent: #ffd600;
+  --accent-hover: #f0c800;
+  --accent-ink: #111214;
+  --accent-line: #ffd600;
+  --accent-text: #ffd600;
+  --accent-soft: rgba(255, 214, 0, 0.12);
+  --narrate: #2f8fb0;
+  --dialogue: #4a515b;
+  --freeze: #9a64b2;
+  --ok: #3ccf7a;
+  --bad: #ff6b6b;
+  --warn: #ffb020;
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --display: 'Pretendard', system-ui, sans-serif;
+  --color-paper: #0d0e11;
+  --color-paper-2: #15171c;
+  --color-paper-3: #1b1e24;
+  --color-ink: #f3f2ee;
+  --color-ink-2: #c4c8ce;
+  --color-muted: #9aa1ab;
+  --color-rule: #2f333b;
+  --color-accent: #ffd600;
+  --color-accent-deep: #f0c800;
+  --color-accent-ink: #111214;
+  --color-accent-text: #ffd600;
+  --color-focus: #ffd600;
+  --font-display: 'Pretendard', system-ui, sans-serif;
+  --display-weight: 750;
+  color-scheme: dark;
+}
+body { background: var(--paper); color: var(--ink); }
+header.top {
+  background: var(--panel); color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+header.top .logo, header.top nav > a:not(.button) { color: var(--ink); }
+header.top .logo b { color: var(--accent); }
+header.top nav > a.on:not(.button), header.top nav > a:not(.button):hover { color: var(--accent-text); }
+button.primary, .button.primary, .source-upload-action {
+  color: var(--accent-ink); background: var(--accent); border-color: var(--accent);
+}
+button.primary:hover:not(:disabled), .button.primary:hover {
+  background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink);
+}
+h1, h2, h3, .new-project h3 { color: var(--ink); }
+.card, .work-details-pane, .source-picker-card { border-color: var(--line); border-radius: var(--radius-m); }
+:focus-visible { outline-color: var(--accent-line); }
+input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.25); }
+.source-drop { background: var(--panel); border-color: var(--line); }
+.source-upload-icon, .source-step-chip { background: var(--accent-soft); color: var(--accent-text); }
+
+/* 확인 화면과 편집실 */
+main.editor-main { background: var(--paper); }
+.capcut-editor {
+  background: var(--paper); color: var(--ink);
+  grid-template-rows: auto minmax(400px, 1fr) auto auto;
+}
+.capcut-editor-toolbar {
+  background: var(--panel); color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.capcut-editor-logo b { color: var(--accent); }
+.capcut-project-name strong, .capcut-preview-heading strong,
+.capcut-inspector-heading, .capcut-inspector-body h3, .capcut-inspector-body h4 {
+  color: var(--ink);
+}
+.capcut-project-name span:not(.capcut-toolbar-divider):not(.capcut-project-folder),
+.capcut-save-status, .capcut-preview-heading, .capcut-preview-footer,
+.capcut-inspector-heading span, .capcut-inspector-body .field > span,
+.capcut-inspector-body .muted { color: var(--graphite); }
+.capcut-workspace { background: var(--paper); grid-template-columns: 150px minmax(280px, 1fr) minmax(300px, 34%); }
+.capcut-tool-rail {
+  background: var(--panel); border-right: 1px solid var(--line);
+  padding: 12px 8px; gap: 5px;
+}
+.capcut-editor .capcut-tool-rail button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 9px;
+  min-height: 44px; padding: 8px 10px; text-align: left;
+  color: var(--graphite); background: transparent; border: 1px solid transparent;
+  border-radius: var(--radius-s); font-size: 13px;
+}
+.capcut-editor .capcut-tool-rail button b { font-size: 17px; min-width: 20px; text-align: center; }
+.capcut-editor .capcut-tool-rail button.active {
+  background: var(--accent-soft); color: var(--accent-text); border-color: rgba(255, 214, 0, 0.35);
+}
+.capcut-preview-panel { background: var(--paper); border-right: 1px solid var(--line); }
+.capcut-player-wrap { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+.capcut-inspector, .capcut-inspector-body .card, .capcut-inspector-body .segments {
+  background: var(--panel); color: var(--ink); border-color: var(--line);
+}
+.capcut-inspector-heading { border-bottom: 1px solid var(--line); }
+.capcut-inspector-body input, .capcut-inspector-body textarea, .capcut-inspector-body select {
+  color: var(--ink); background: var(--panel); border-color: var(--line);
+}
+.capcut-editor .capcut-toolbar-actions button, .capcut-editor .capcut-toolbar-actions .button,
+.capcut-editor .capcut-inspector-body button, .capcut-editor .capcut-inspector-body .button {
+  color: var(--ink); background: var(--panel); border-color: var(--line);
+}
+.capcut-editor .capcut-toolbar-actions button.primary, .capcut-editor .capcut-toolbar-actions .button.primary {
+  color: var(--accent-ink); background: var(--accent); border-color: var(--accent);
+}
+.capcut-editor .capcut-inspector-tabs button.active {
+  color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 -3px var(--accent);
+}
+.capcut-editor .capcut-inspector-body .segments .seg.selected { outline-color: var(--accent); }
+.capcut-editor .error { color: var(--bad); }
+.final-timeline {
+  background: var(--panel); color: var(--ink);
+  border-top: 1px solid var(--line);
+}
+.final-timeline-toolbar { background: var(--panel-2); color: var(--graphite); border-bottom-color: var(--line); }
+.final-timeline-toolbar strong { color: var(--ink); }
+.final-track-label { background: var(--panel-2); color: var(--ink); }
+.final-track, .final-ruler { border-color: var(--line); }
+.final-track-content { background-image: linear-gradient(90deg, #ffffff0d 1px, transparent 1px); }
+.capcut-more-tools, .capcut-more-tools summary { background: var(--panel); color: var(--graphite); }
+.c-summary { display: grid; gap: 0; }
+.c-summary h3 { font-size: 20px; margin: 4px 0 12px; }
+.c-summary-row { display: grid; grid-template-columns: minmax(70px, .8fr) minmax(0, 1.4fr) auto; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.c-summary-row span { overflow-wrap: anywhere; }
+.capcut-editor .c-summary-row button { padding: 5px 9px; background: var(--panel-2); border: 0; }
+.c-summary-cost { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 16px 0; }
+.c-summary-cost strong { color: var(--accent-text); font-size: 18px; }
+.c-review-title-edit { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.review-c .capcut-workspace { grid-template-columns: minmax(140px, 17%) minmax(220px, 1fr) minmax(300px, 37%); }
+.review-c .capcut-tool-rail::before { content: '편집 내용 확인'; display: block; padding: 5px 10px 12px; color: var(--ink); font-size: 16px; font-weight: 750; }
+.review-c .capcut-player-wrap { height: min(47vh, 520px); }
+.review-c .capcut-preview-panel, .review-c .capcut-inspector, .review-c .capcut-tool-rail {
+  border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden;
+}
+.review-c .capcut-workspace { gap: 10px; padding: 12px; }
+.review-c .capcut-preview-panel { background: var(--paper); }
+.review-c .final-timeline { margin: 0 12px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); }
+@media (max-width: 1050px) {
+  .capcut-workspace, .review-c .capcut-workspace { grid-template-columns: 116px minmax(180px, 1fr) minmax(250px, 34%); }
+}
+@media (max-width: 800px) {
+  .capcut-workspace, .review-c .capcut-workspace { grid-template-columns: 58px minmax(0, 1fr); }
+  .capcut-editor .capcut-tool-rail button { flex-direction: column; justify-content: center; padding: 7px 3px; font-size: 10px; }
+  .review-c .capcut-tool-rail::before { display: none; }
+  .capcut-inspector { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .capcut-workspace, .review-c .capcut-workspace { grid-template-columns: 1fr; }
+  .capcut-editor .capcut-tool-rail button { min-width: 58px; }
+  .capcut-preview-panel, .capcut-inspector { grid-column: 1; }
+}

@@ -5,8 +5,16 @@ describe('style', () => {
   it('uses the format default share for auto', () => {
     expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 'auto' }, 'story-recap')).toEqual([0.6, 0.65]);
   });
-  it('turns a fixed share into a narrow range', () => {
-    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.8 }, 'movie-message')).toEqual([0.78, 0.82]);
+  it('turns a fixed share into a narrow range within 10~60%', () => {
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.4 }, 'movie-message')).toEqual([0.38, 0.42]);
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.6 }, 'movie-message')).toEqual([0.58, 0.6]);
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.1 }, 'movie-message')).toEqual([0.1, 0.12]);
+  });
+  it('never returns a range whose low end is above its high end', () => {
+    // 예전 값(0.8 등)이 저장돼 있어도 10~60% 안으로 맞춘다
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.8 }, 'movie-message')).toEqual([0.58, 0.6]);
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.05 }, 'movie-message')).toEqual([0.1, 0.12]);
+    expect(shareRange({ ...DEFAULT_STYLE, narrationShare: 0.11 }, 'movie-message')).toEqual([0.1, 0.13]);
   });
   it('lists 13 OpenAI voices and all perspectives and emotions', () => {
     expect(VOICES).toHaveLength(13);

@@ -1,15 +1,18 @@
 import React from 'react';
-import { segmentDuration, type Segment } from '@cutlab/core';
+import { segmentDuration, type NarrationMode, type Segment } from '@cutlab/core';
 
 const TYPE_LABEL = { narrate: '내레이션', dialogue: '원본 대사', freeze: '정지' } as const;
 const num = (v: string) => Math.round(Number(v) * 100) / 100;
 
 export const SegmentList: React.FC<{
   segments: Segment[];
+  selectedId?: string;
+  onSelect?: (id: string) => void;
   onChange: (segments: Segment[]) => void;
   onSeek: (seconds: number) => void;
   outputStart: (index: number) => number;
-}> = ({ segments, onChange, onSeek, outputStart }) => {
+  narrationMode?: NarrationMode;
+}> = ({ segments, selectedId, onSelect, onChange, onSeek, outputStart, narrationMode }) => {
   const update = (i: number, seg: Segment) => onChange(segments.map((s, j) => (j === i ? seg : s)));
   const remove = (i: number) => onChange(segments.filter((_, j) => j !== i));
   const changeType = (i: number, type: Segment['type']) => {
@@ -18,9 +21,10 @@ export const SegmentList: React.FC<{
     const end = s.type === 'freeze' ? s.src + s.dur : s.src[1];
     const narration = 'narration' in s && s.narration ? s.narration : '내레이션을 입력하세요';
     const base = { id: s.id, caption: s.caption, effect: s.effect };
+    const muted = s.type !== 'dialogue' && s.narrationMuted ? { narrationMuted: true } : {};
     if (type === 'dialogue') update(i, { ...base, type, src: [start, end] });
-    else if (type === 'narrate') update(i, { ...base, type, src: [start, end], narration, caption: s.caption ?? 'auto' });
-    else update(i, { ...base, type, src: start, dur: Math.min(6, end - start), narration });
+    else if (type === 'narrate') update(i, { ...base, ...muted, type, src: [start, end], narration, caption: s.caption ?? 'auto' });
+    else update(i, { ...base, ...muted, type, src: start, dur: Math.min(6, end - start), narration });
   };
   const add = () => {
     const last = segments.at(-1);
@@ -33,9 +37,9 @@ export const SegmentList: React.FC<{
     <section className="card segments">
       <h3>구간</h3>
       {segments.map((s, i) => (
-        <div key={s.id} className={`seg ${s.type}`}>
+        <div key={s.id} className={`seg ${s.type} ${selectedId === s.id ? 'selected' : ''}`} onClick={() => onSelect?.(s.id)}>
           <div className="seg-head">
-            <button type="button" className="badge" onClick={() => onSeek(outputStart(i))} title="미리보기에서 이 구간으로 이동">
+            <button type="button" className="badge" onClick={() => { onSelect?.(s.id); onSeek(outputStart(i)); }} title="미리보기에서 이 구간으로 이동">
               {TYPE_LABEL[s.type]} · {segmentDuration(s).toFixed(1)}초
             </button>
             <select aria-label="구간 유형" value={s.type} onChange={(e) => changeType(i, e.target.value as Segment['type'])}>
@@ -57,12 +61,12 @@ export const SegmentList: React.FC<{
             <button type="button" className="ghost" onClick={() => remove(i)} aria-label="구간 삭제">✕</button>
           </div>
           {s.type !== 'dialogue' ? (
-            <textarea
+            <><textarea
               aria-label="내레이션"
               rows={2}
               value={s.narration ?? ''}
               onChange={(e) => update(i, { ...s, narration: e.target.value })}
-            />
+            /><label><input type="checkbox" checked={narrationMode === 'caption' || !!s.narrationMuted} disabled={narrationMode === 'caption'} onChange={(e) => update(i, { ...s, narrationMuted: e.target.checked })} /> 이 구간은 음성 없이 자막만</label></>
           ) : (
             <input
               aria-label="대사 자막"

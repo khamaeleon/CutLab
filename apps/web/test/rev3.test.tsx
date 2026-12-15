@@ -49,16 +49,23 @@ afterEach(() => {
   location.hash = '';
 });
 
+/** 편집기는 도구 탭 방식이라, 원하는 패널의 탭을 먼저 연다. */
+async function openTool(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
+
 describe('Editor rev3 panels', () => {
   it('shows QA findings after rendering', async () => {
     responses.push(() => detail({ status: 'done', qa: { at: '', costUsd: 0, measure: {}, issues: [{ kind: 'visual', severity: 'warn', at: 4, message: '자막이 얼굴을 가려요' }] } }));
     render(<Editor id="p1" />);
+    await openTool('최종 검수');
     expect(await screen.findByText(/자막이 얼굴을 가려요/)).toBeTruthy();
   });
 
   it('edits the comment card and lists sound effects', async () => {
     responses.push(() => detail());
     render(<Editor id="p1" />);
+    await openTool('효과');
     const card = (await screen.findByLabelText('댓글 카드 문구')) as HTMLInputElement;
     expect(card.value).toBe('여러분이라면?');
     expect(screen.getByText(/휙/)).toBeTruthy();
@@ -69,12 +76,15 @@ describe('Editor rev3 panels', () => {
   it('moves the title in the editor and marks the script changed', async () => {
     responses.push(() => detail());
     render(<Editor id="p1" />);
+    await openTool('텍스트');
+    fireEvent.click(await screen.findByRole('tab', { name: '위치' }));
     const slider = await screen.findByRole('slider', { name: '상단 제목 위치' });
     expect(slider.getAttribute('aria-valuenow')).toBe('110');
     fireEvent.keyDown(slider, { key: 'ArrowDown', shiftKey: true });
     expect(slider.getAttribute('aria-valuenow')).toBe('160');
     expect((screen.getByRole('button', { name: '변경 저장' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('slider', { name: '하단 제목 위치' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '색상' }));
     fireEvent.click(screen.getByRole('radio', { name: '배경색 흰색' }));
     expect((screen.getByRole('radio', { name: '배경색 흰색' }) as HTMLInputElement).checked).toBe(true);
   });
@@ -82,6 +92,7 @@ describe('Editor rev3 panels', () => {
   it('sets a focus for one segment that overrides the whole-video focus', async () => {
     responses.push(() => detail());
     render(<Editor id="p1" />);
+    await openTool('미디어');
     fireEvent.change(await screen.findByLabelText('포커스 구간'), { target: { value: 's2' } });
     const f = screen.getByRole('slider', { name: '구간 포커스' });
     fireEvent.keyDown(f, { key: 'ArrowRight' });

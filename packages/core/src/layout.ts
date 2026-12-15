@@ -3,6 +3,14 @@ import type { FormatId } from './timeline';
 
 /** 글자 위치 조정(1080x1920 화면 기준, 포맷 기본 위치에서 위아래로 몇 px 옮겼는지) */
 export const LayoutSchema = z.object({
+  showTitle: z.boolean().optional(),
+  showSubtitles: z.boolean().optional(),
+  titleFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  titleSize: z.number().int().min(24).max(180).optional(),
+  subtitleFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  subtitleSize: z.number().int().min(18).max(120).optional(),
+  bottomFont: z.enum(['Black Han Sans', 'Pretendard']).optional(),
+  bottomSize: z.number().int().min(18).max(120).optional(),
   titleDy: z.number().int().min(-1200).max(1200).optional(),
   subtitleDy: z.number().int().min(-1200).max(1200).optional(),
   bottomDy: z.number().int().min(-1200).max(1200).optional(),
@@ -54,13 +62,21 @@ export const TEXT_SWATCHES = [
   { id: '#111111', label: '검정' },
 ] as const;
 
-export function layoutY(format: FormatId, l: Layout = {}) {
-  const b = LAYOUT_BASE[format];
+export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-story') {
+  const b = preset === 'reference-story'
+    ? { titleY: 160, subtitleY: 1240, bottomY: null, videoY: 620, videoH: 640, background: '#000000' }
+    : LAYOUT_BASE[format];
   const c = TEXT_COLORS[format];
   return {
+    titleFont: l.titleFont ?? 'Black Han Sans',
+    titleSize: l.titleSize ?? (format === 'story-recap' ? 92 : 84),
+    subtitleFont: l.subtitleFont ?? 'Pretendard',
+    subtitleSize: l.subtitleSize ?? (format === 'story-recap' ? 64 : 60),
+    bottomFont: l.bottomFont ?? 'Black Han Sans',
+    bottomSize: l.bottomSize ?? 72,
     titleColor: l.titleColor ?? c.titleColor,
     accentColor: l.accentColor ?? c.accentColor,
-    subtitleColor: l.subtitleColor ?? c.subtitleColor,
+    subtitleColor: l.subtitleColor ?? (preset === 'reference-story' ? '#ffffff' : c.subtitleColor),
     bottomColor: l.bottomColor ?? c.bottomColor,
     videoY: clamp(b.videoY + (l.videoDy ?? 0), [0, 1920 - b.videoH]),
     videoH: b.videoH,

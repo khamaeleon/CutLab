@@ -50,6 +50,7 @@ const Narrate = z.object({
   type: z.literal('narrate'),
   src: Range,
   narration: z.string().min(1),
+  narrationMuted: z.boolean().optional(),
   caption: z.string().optional(),
   effect: Effect.optional(),
   audio: Audio.optional(),
@@ -73,6 +74,7 @@ const Freeze = z.object({
   src: num.nonnegative(),
   dur: num.positive(),
   narration: z.string().optional(),
+  narrationMuted: z.boolean().optional(),
   caption: z.string().optional(),
   effect: Effect.optional(),
   audio: Audio.optional(),
@@ -93,6 +95,12 @@ export const TimelineSchema = z.object({
   workTitle: z.string(),
   source: z.object({ width: num.positive(), height: num.positive(), duration: num.positive(), crop: RectSchema }),
   segments: z.array(SegmentSchema),
+  narrationMode: z.enum(['voice', 'caption']).optional(),
+  editingPreset: z.literal('reference-story').optional(),
+  subtitleOverrides: z.record(z.string(), z.string()).optional(),
+  customSubtitles: z.array(z.object({
+    id: z.string(), start: num.nonnegative(), end: num.positive(), text: z.string(),
+  }).refine((cue) => cue.end > cue.start, { message: '자막 끝은 시작보다 늦어야 해요' })).optional(),
   /** 목표 길이(초): 1분·2분·3분 */
   targetSec: z.union([z.literal(60), z.literal(120), z.literal(180)]).optional(),
   /** 내 채널 이름으로 쓴 질문·한마디 카드(출력 시간 기준, 초) */

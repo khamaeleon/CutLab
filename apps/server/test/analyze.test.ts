@@ -57,6 +57,15 @@ describe('analyze', () => {
     expect((await store.getProject(id)).formatReason).toBe('긴장감 있는 대립 장면');
   });
 
+  it('바로 만들기는 전용 프롬프트와 타임라인 표시를 사용한다', async () => {
+    await store.updateProject(id, { editingPreset: 'reference-story' });
+    const client = fakeClient([JSON.stringify(good)]);
+    const timeline = await analyze(id, { client });
+    expect(timeline.editingPreset).toBe('reference-story');
+    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 최대 5개');
+    expect(JSON.stringify(client.calls[0].input)).toContain('비밀번호는 50 71 16');
+  });
+
   it('asks the AI to find the story itself when there is no prompt', async () => {
     await store.updateProject(id, { prompt: '' });
     const client = fakeClient([JSON.stringify(good)]);

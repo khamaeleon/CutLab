@@ -54,6 +54,18 @@ describe('buildSubtitles', () => {
     expect(d?.start).toBeCloseTo(6.2);
     expect(d?.end).toBeCloseTo(8.5);
   });
+  it('참고 스타일 자막을 구절별로 수정하고 추가한다', () => {
+    const reference: Timeline = {
+      ...t, editingPreset: 'reference-story',
+      subtitleOverrides: { 'n:0': '수정한 [제목]' },
+      customSubtitles: [{ id: 'custom-1', start: 2, end: 3, text: '추가 자막' }],
+    };
+    const cues = buildSubtitles(reference, utterances);
+    expect(cues.find((cue) => cue.id === 'n:0')?.text).toBe('수정한 [제목]');
+    expect(cues.find((cue) => cue.id === 'custom-1')).toEqual({ id: 'custom-1', start: 2, end: 3, text: '추가 자막' });
+    expect(buildSubtitles({ ...reference, subtitleOverrides: { 'n:0': '' } }, utterances).find((cue) => cue.id === 'n:0')?.text).toBe('');
+  });
+
   it('uses dialogue caption override when present', () => {
     const t2 = { ...t, segments: [t.segments[0], { ...t.segments[1], caption: '번역된 대사' }] } as Timeline;
     expect(buildSubtitles(t2, utterances).at(-1)?.text).toBe('번역된 대사');
