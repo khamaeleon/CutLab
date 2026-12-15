@@ -7,6 +7,7 @@ import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
 import type { VoiceProvider } from './types';
+import { lastStoryVoices } from './elevenlabs';
 
 /** 내레이션 음량을 원본 대사와 같은 라우드니스로 맞춘다. 실패하면 원래 파일을 그대로 쓴다. */
 export async function normalizeVoice(file: string): Promise<void> {
@@ -30,7 +31,8 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     return t;
   }
   const style = (await store.getProject(id)).style ?? DEFAULT_STYLE;
-  const voice = style.voice ?? loadConfig().voices[t.format];
+  // 성우를 고르지 않았으면 줄거리 낭독 성우 목록의 첫 성우, 그것도 없으면 .env 기본값
+  const voice = style.voice ?? lastStoryVoices()[0]?.id ?? loadConfig().voices[t.format];
   const lang = t.language && t.language !== 'ko' ? LANGS.find((l) => l.id === t.language) : undefined;
   const instructions = [FORMATS[t.format].ttsInstructions, EMOTIONS[style.emotion].instruction, lang && `Speak in natural ${lang.english}.`]
     .filter(Boolean)

@@ -64,7 +64,7 @@ describe('suggest', () => {
     expect(s.recognized).toMatchObject({ title: '피터팬의 비밀', director: '마크 포스터' });
     expect(s.work.characters).toEqual([{ name: '배리', note: '모자 쓴 남자' }]);
     // AI가 허용 범위(10~60%) 밖의 비중(0.7)을 주면 자동으로 둔다
-    expect(s.style).toEqual({ perspective: 'empathy', narrationShare: 'auto', emotion: 'warm', voice: 'coral' });
+    expect(s.style).toEqual({ perspective: 'empathy', narrationShare: 'auto', emotion: 'warm' }); // 예전 OpenAI 성우(coral)는 더 이상 추천하지 않는다
     expect(s.targetSec).toBe(60); // 70초 구간 → 80% 규칙상 1분만 가능
     expect(await store.loadJson(id, 'suggestion.json')).toEqual(s);
     expect((await store.getProject(id)).costUsd).toBeGreaterThan(0);

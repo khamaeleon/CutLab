@@ -18,6 +18,13 @@ export const StylePanel: React.FC<{ style: Style; options: VoiceOptions | null; 
 }) => {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  const voices = options?.voices ?? [];
+  const listed = voices.find((v) => v.id === style.voice);
+  // 성우를 아직 안 골랐으면 목록 첫 성우(가장 많이 쓰인 줄거리 낭독 성우)로 정한다.
+  useEffect(() => {
+    if (!style.voice && voices.length && style.narrationMode !== 'caption') onChange({ ...style, voice: voices[0].id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voices.length, style.voice, style.narrationMode]);
   useEffect(() => {
     if (!audio.current) return;
     audio.current.pause();
@@ -34,7 +41,8 @@ export const StylePanel: React.FC<{ style: Style; options: VoiceOptions | null; 
       setPlaying(false);
       return;
     }
-    player.src = voiceSampleUrl(style.voice, style.emotion);
+    // 라이브러리 미리듣기 파일이 있으면 그걸 쓴다(크레딧이 들지 않음). 감정을 고르면 실제로 만들어 들려준다.
+    player.src = listed?.previewUrl && style.emotion === 'auto' ? listed.previewUrl : voiceSampleUrl(style.voice, style.emotion);
     setPlaying(true);
     try {
       await player.play();
@@ -90,9 +98,10 @@ export const StylePanel: React.FC<{ style: Style; options: VoiceOptions | null; 
       {style.narrationMode !== 'caption' ? <label className="field">
         <span>성우</span>
         <div className="row">
-          <select aria-label="성우" value={style.voice ?? ''} onChange={(e) => onChange({ ...style, voice: e.target.value || undefined })}>
-            <option value="">기본 (포맷별)</option>
-            {(options?.voices ?? []).map((v) => (
+          <select aria-label="성우" value={style.voice ?? ''} disabled={!voices.length && !style.voice} onChange={(e) => onChange({ ...style, voice: e.target.value || undefined })}>
+            {!voices.length && !style.voice ? <option value="">성우 목록 없음</option> : null}
+            {style.voice && !listed ? <option value={style.voice}>예전 성우 ({style.voice.replace(/^el:/, '')})</option> : null}
+            {voices.map((v) => (
               <option key={v.id} value={v.id}>{v.label}</option>
             ))}
           </select>
@@ -100,6 +109,7 @@ export const StylePanel: React.FC<{ style: Style; options: VoiceOptions | null; 
             {playing ? '■ 중지' : '▶ 미리듣기'}
           </button>
         </div>
+        {options?.voiceNotice ? <small className="muted">{options.voiceNotice}</small> : <small className="muted">ElevenLabs 보이스 라이브러리에서 드라마·영화 줄거리 낭독에 쓰이는 한국어 성우예요. 처음 쓰는 성우는 내 ElevenLabs 계정에 자동으로 추가돼요.</small>}
       </label> : null}
       <label className="field">
         <span>감정</span>

@@ -107,7 +107,7 @@ export type IdentifiedWork = { title: string | null; originalTitle: string | nul
 
 export type PdResult = { source: 'archive' | 'commons'; id: string; title: string; year?: string; creator?: string; license: string; thumb?: string; duration?: number; sourceUrl: string };
 
-export type VoiceOptions = { voices: Array<{ id: string; label: string }>; emotions: Array<{ id: string; label: string }>; perspectives: Array<{ id: string; label: string }> };
+export type VoiceOptions = { voices: Array<{ id: string; label: string; previewUrl?: string }>; voiceNotice?: string; emotions: Array<{ id: string; label: string }>; perspectives: Array<{ id: string; label: string }> };
 
 export type Metadata = { title: string; description: string; hashtags: string[] };
 

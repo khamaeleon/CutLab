@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isVoice } from '@cutlab/core';
 import { buildApp } from '../src/app';
-import { elevenVoice, listElevenVoices } from '../src/tts/elevenlabs';
+import { elevenVoice, listStoryVoices, resetStoryVoices } from '../src/tts/elevenlabs';
 import { routedVoice } from '../src/tts/route';
 import type { VoiceProvider } from '../src/tts/types';
 import { useTempHome } from './helpers';
@@ -66,14 +66,47 @@ describe('ElevenLabs voice', () => {
     expect((err as Error).message).not.toContain('secret-key');
   });
 
-  it('lists the account voices as el: ids, and nothing without a key', async () => {
+  const shared = (over: object = {}) => ({ voice_id: 'storyVoice0001', public_owner_id: 'owner1', name: '민준 ', gender: 'male', age: 'middle_aged', descriptive: 'deep', preview_url: 'https://cdn.example/p.mp3', usage_character_count_1y: 10, ...over });
+
+  it('lists Korean storytelling voices from the voice library, most used first', async () => {
+    resetStoryVoices();
     const reqs: Req[] = [];
-    const f = fakeFetch(reqs, () => Response.json({ voices: [{ voice_id: 'abcDEF1234567890', name: '지수', labels: { gender: 'female' } }] }));
-    expect(await listElevenVoices({ apiKey: 'k', fetch: f })).toEqual([{ id: 'el:abcDEF1234567890', label: 'ElevenLabs · 지수' }]);
+    const f = fakeFetch(reqs, (r) => Response.json({ voices: r.url.includes('narrative_story')
+      ? [shared(), shared({ voice_id: 'storyVoice0002', name: '서연', gender: 'female', age: 'young', descriptive: 'calm', usage_character_count_1y: 99 })]
+      : [shared(), shared({ voice_id: 'bad/../id' })] }));
+    const voices = await listStoryVoices({ apiKey: 'k', fetch: f });
+    expect(voices).toEqual([
+      { id: 'el:storyVoice0002', label: '서연 · 여 · 청년 · 차분함', previewUrl: 'https://cdn.example/p.mp3' },
+      { id: 'el:storyVoice0001', label: '민준 · 남 · 중년 · 낮고 묵직', previewUrl: 'https://cdn.example/p.mp3' },
+    ]);
+    expect(reqs.map((r) => r.url)).toEqual([
+      expect.stringContaining('/shared-voices?page_size=30&language=ko&use_cases=narrative_story'),
+      expect.stringContaining('use_cases=entertainment_tv'),
+    ]);
     expect((reqs[0].init!.headers as Record<string, string>)['xi-api-key']).toBe('k');
-    expect(await listElevenVoices({ apiKey: undefined, fetch: f })).toEqual([]);
-    // 목록을 못 받아도 OpenAI 목소리는 쓸 수 있어야 한다
-    expect(await listElevenVoices({ apiKey: 'k', fetch: fakeFetch([], () => new Response('no', { status: 500 })) })).toEqual([]);
+    expect(await listStoryVoices({ apiKey: undefined, fetch: f })).toEqual([]);
+    expect(await listStoryVoices({ apiKey: 'k', fetch: fakeFetch([], () => new Response('no', { status: 401 })) })).toEqual([]);
+  });
+
+  it('adds a library voice to the account the first time it is used, then speaks', async () => {
+    resetStoryVoices();
+    await listStoryVoices({ apiKey: 'k', fetch: fakeFetch([], () => Response.json({ voices: [shared()] })) });
+    const reqs: Req[] = [];
+    let added = false;
+    const f = fakeFetch(reqs, (r) => {
+      if (r.url.includes('/voices/add/')) return (added = true), Response.json({ voice_id: 'storyVoice0001' });
+      if (!added) return Response.json({ detail: { message: 'voice not found' } }, { status: 404 });
+      return new Response(new Uint8Array([1, 2, 3]));
+    });
+    const out = join(mkdtempSync(join(tmpdir(), 'el-add-')), 'a.mp3');
+    await elevenVoice({ apiKey: 'k', model: 'm', fetch: f, probe: async () => 500 }).synthesize('안녕', { voice: 'el:storyVoice0001', instructions: '', outFile: out });
+    expect(reqs.map((r) => r.url.replace('https://api.elevenlabs.io/v1', ''))).toEqual([
+      '/text-to-speech/storyVoice0001?output_format=mp3_44100_128',
+      '/voices/add/owner1/storyVoice0001',
+      '/text-to-speech/storyVoice0001?output_format=mp3_44100_128',
+    ]);
+    expect(JSON.parse(String(reqs[1].init!.body))).toEqual({ new_name: '민준 ' });
+    expect(readFileSync(out).length).toBe(3);
   });
 
   it('routes el: voices to ElevenLabs and the rest to OpenAI', async () => {
@@ -100,13 +133,22 @@ describe('ElevenLabs in the API', () => {
   const app = () =>
     buildApp({
       voice: { synthesize: async (_t, o) => (writeFileSync(o.outFile, 'x'), { durationMs: 1000 }) },
-      fetch: fakeFetch([], () => Response.json({ voices: [{ voice_id: 'abcDEF1234567890', name: '지수' }] })),
+      fetch: fakeFetch([], () => Response.json({ voices: [{ voice_id: 'abcDEF1234567890', public_owner_id: 'o', name: '지수', gender: 'female' }] })),
     });
 
-  it('lists ElevenLabs voices after the OpenAI voices', async () => {
+  it('lists only the storytelling voices (old OpenAI voices are gone)', async () => {
+    resetStoryVoices();
     const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
-    expect(res.voices).toHaveLength(14);
-    expect(res.voices.at(-1)).toEqual({ id: 'el:abcDEF1234567890', label: 'ElevenLabs · 지수' });
+    expect(res.voices).toEqual([{ id: 'el:abcDEF1234567890', label: '지수 · 여' }]);
+    expect(res.voiceNotice).toBeUndefined();
+  });
+
+  it('explains how to get voices when ElevenLabs gives nothing', async () => {
+    resetStoryVoices();
+    delete process.env.ELEVENLABS_API_KEY;
+    const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
+    expect(res.voices).toEqual([]);
+    expect(res.voiceNotice).toContain('ELEVENLABS_API_KEY');
   });
 
   it('plays a sample of an ElevenLabs voice', async () => {

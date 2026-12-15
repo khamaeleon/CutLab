@@ -223,7 +223,9 @@ describe('style and voices', () => {
 
   it('lists voices and emotions', async () => {
     const res = (await app().inject({ method: 'GET', url: '/api/voices' })).json();
-    expect(res.voices).toHaveLength(13);
+    // 성우는 ElevenLabs 줄거리 낭독 목록만 쓴다. 키가 없으면 비어 있고 안내가 붙는다.
+    expect(res.voices).toEqual([]);
+    expect(res.voiceNotice).toContain('ELEVENLABS_API_KEY');
     expect(res.emotions.map((e: any) => e.id)).toContain('warm');
   });
 
