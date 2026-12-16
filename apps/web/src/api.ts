@@ -158,6 +158,7 @@ const json = (method: string, body?: unknown): RequestInit => ({
 });
 
 export const api = {
+  me: () => call<{ email: string; owner: boolean; shared: boolean }>('/api/me'),
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { usable } from './autoUse';
+import { useMe } from '../me';
 import { api, libraryFileUrl, mmss, type Clip, type LibraryItem, type LocalFile, type PdResult } from '../api';
 
 const KIND = { upload: '내 파일', archive: '인터넷 아카이브', commons: '위키미디어' } as const;
@@ -205,14 +206,18 @@ const PdSearch: React.FC<{ onImported: (it: LibraryItem) => void }> = ({ onImpor
 const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.round(n / 1e6)}MB`);
 
 /** 설정한 영상 폴더(기본 ~/Movies)의 파일을 골라 라이브러리로 가져온다. */
-const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem) => void }> = ({ items, onImported }) => {
+export const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem) => void }> = ({ items, onImported }) => {
+  const me = useMe();
+  const owner = !!me?.owner;
   const [data, setData] = useState<{ files: LocalFile[]; missing: string[] } | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const load = () => api.localFiles().then(setData).catch((e) => setMsg(e.message));
   React.useEffect(() => {
-    void load();
-  }, []);
+    if (owner) void load();
+  }, [owner]);
+  // 주인 전용: 친구 화면, 그리고 불러오기 전에는 그리지 않는다.
+  if (!owner) return null;
   return (
     <div>
       <p className="muted small">

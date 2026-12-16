@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useMe, QUOTA_NOTE } from '../me';
 import { api, YT_CONNECT_URL, type Attribution, type Metadata, type QaReport, type UploadBody, type UploadRecord, type YtStatus } from '../api';
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -7,6 +8,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'lon
 export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sources?: Attribution[]; upload?: UploadRecord; qa?: QaReport | null; onDone: () => void }> = ({
   id, metadata, sources = [], upload, qa, onDone,
 }) => {
+  const me = useMe();
   const qaWarnings = (qa?.issues ?? []).filter((i) => i.severity === 'warn').length;
   const [slot, setSlot] = useState<string | null | undefined>(undefined);
   const wikimedia = sources.some((s) => /wikimedia/i.test(s.sourceName));
@@ -85,6 +87,7 @@ export const UploadPanel: React.FC<{ id: string; metadata?: Metadata | null; sou
   return (
     <section className="card upload">
       <h3>YouTube에 올리기</h3>
+      {me?.shared ? <p className="muted small">{QUOTA_NOTE}</p> : null}
       {qaWarnings ? <p className="warn-text small">자동 검수 경고가 {qaWarnings}개 있어요. 위의 “자동 검수”를 확인한 뒤 올리세요.</p> : null}
       {!status ? (
         <p className="muted small">연결 상태를 확인하는 중…</p>
