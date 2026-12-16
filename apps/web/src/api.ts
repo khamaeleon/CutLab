@@ -1,3 +1,4 @@
+import { uploadInChunks } from './upload';
 import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang } from '@cutlab/core';
 
 export type ProjectStatus =
@@ -168,11 +169,8 @@ export const api = {
     return call<Project>('/api/projects/quick', { method: 'POST', body: form });
   },
   library: () => call<LibraryItem[]>('/api/library'),
-  uploadToLibrary: (file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return call<LibraryItem>('/api/library', { method: 'POST', body: form });
-  },
+  /** 큰 파일도 올라가도록 조각으로 나눠 보낸다(진행률 0~1). */
+  uploadToLibrary: (file: File, onProgress?: (ratio: number) => void) => uploadInChunks(file, onProgress),
   reimport: (id: string) => call<LibraryItem>(`/api/library/${id}/reimport`, json('POST')),
   deleteFromLibrary: (id: string) => call<{ ok: true }>(`/api/library/${id}`, json('DELETE')),
   pdSearch: (source: 'archive' | 'commons', q: string) =>

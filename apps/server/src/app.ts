@@ -28,6 +28,7 @@ import { createRenderQueue } from './render/queue';
 import { exportCapcutDraft, isCapcutRunning } from './capcut/draft';
 import * as store from './store';
 import * as library from './library';
+import { discardUpload, finishUpload, startUpload, writeChunk } from './uploads';
 import { getSettings, saveSettings } from './settings';
 import { sfxDir } from './sfx';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
@@ -825,6 +826,25 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
+  });
+
+  // 조각 업로드: Cloudflare의 요청당 100 MB 제한을 넘는 큰 영상을 나눠 받는다.
+  // 조각 본문 파서와 60 MB 제한은 이 플러그인 안에서만 쓴다(전역 10 MB는 그대로).
+  app.register(async (s) => {
+    s.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 60 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+    s.post<{ Body: { name?: string; size?: number } }>('/api/uploads', async (req) =>
+      startUpload(String(req.body?.name ?? ''), Number(req.body?.size)));
+    s.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req) => {
+      if (!Buffer.isBuffer(req.body)) throw new HttpError(400, '조각 데이터가 없어요');
+      return writeChunk(req.params.id, Number(req.query.offset), req.body);
+    });
+    s.post<{ Params: { id: string } }>('/api/uploads/:id/complete', async (req, reply) => {
+      const { path, name } = await finishUpload(req.params.id);
+      await probeOrThrow(path, req.log);
+      const item = await library.addUpload(path, name);
+      await discardUpload(req.params.id);
+      return reply.status(201).send(item);
+    });
   });
 
   app.get('/api/library', async () => library.listLibrary());
