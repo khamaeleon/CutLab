@@ -11,6 +11,7 @@ export function loadEnvFile(path: string): void {
 // 어느 폴더에서 실행하든 저장소 루트의 .env를 읽는다.
 loadEnvFile(join(dirname(fileURLToPath(import.meta.url)), '../../../.env'));
 import type { FormatId } from '@cutlab/core';
+import { currentUser, type User } from './context';
 
 export type Config = {
   home: string;
@@ -32,11 +33,17 @@ export type Config = {
 
 export const expand = (p: string) => (p.startsWith('~') ? join(homedir(), p.slice(1)) : p);
 
+/** 주인 데이터가 있는 기본 홈. */
+export const baseHome = () => expand(process.env.CUTLAB_HOME || '~/ShortsMaker');
+
+/** 사람별 홈: 주인은 기본 홈 그대로, 친구는 users/<slug>. */
+export const homeFor = (user: User) => (user.owner ? baseHome() : join(baseHome(), 'users', user.id));
+
 /** 환경 변수는 호출할 때마다 읽는다(테스트에서 CUTLAB_HOME을 바꿀 수 있게). */
 export function loadConfig(): Config {
   const e = process.env;
   return {
-    home: expand(e.CUTLAB_HOME || '~/ShortsMaker'),
+    home: homeFor(currentUser()),
     openaiKey: e.OPENAI_API_KEY || undefined,
     anthropicKey: e.ANTHROPIC_API_KEY || undefined,
     geminiKey: e.GEMINI_API_KEY || undefined,
