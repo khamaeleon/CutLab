@@ -7,11 +7,16 @@ type Headers = Record<string, string | string[] | undefined>;
 const MSG_401 = '로그인이 필요해요. 주소로 다시 접속해 주세요';
 const MSG_403 = '이 계정은 CutLab을 쓸 수 없어요. 주인에게 이메일을 등록해 달라고 해 주세요';
 
+/** `https://x.cloudflareaccess.com/` 처럼 붙여 넣어도 도메인만 남긴다. */
+export function normalizeTeamDomain(raw: string): string {
+  return raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 /** Access 팀 도메인·AUD가 있으면 JWT 검증기, 없으면 null(원격 요청은 모두 401). */
 export function accessVerifier(): VerifyJwt | null {
-  const team = (process.env.CF_ACCESS_TEAM_DOMAIN ?? '').trim();
+  const team = normalizeTeamDomain(process.env.CF_ACCESS_TEAM_DOMAIN ?? '');
   const aud = (process.env.CF_ACCESS_AUD ?? '').trim();
   if (!team || !aud) return null;
   let jwks = jwksCache.get(team);
@@ -21,7 +26,7 @@ export function accessVerifier(): VerifyJwt | null {
   }
   const keys = jwks;
   return async (token) => {
-    const { payload } = await jwtVerify(token, keys, { issuer: `https://${team}`, audience: aud });
+    const { payload } = await jwtVerify(token, keys, { issuer: `https://${team}`, audience: aud, requiredClaims: ['exp'] });
     if (typeof payload.email !== 'string' || !payload.email) throw new Error('email 없음');
     return { email: payload.email };
   };

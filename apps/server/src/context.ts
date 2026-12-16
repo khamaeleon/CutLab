@@ -8,7 +8,7 @@ const als = new AsyncLocalStorage<User>();
 
 /** 주인 계정. 환경 변수는 호출할 때마다 읽는다(테스트에서 바꿀 수 있게). */
 export function ownerUser(): User {
-  return { id: 'owner', email: (process.env.CUTLAB_OWNER_EMAIL ?? '').toLowerCase(), owner: true };
+  return { id: 'owner', email: (process.env.CUTLAB_OWNER_EMAIL ?? '').trim().toLowerCase(), owner: true };
 }
 
 /** 지금 실행 중인 사람. 컨텍스트 밖이면 주인이다. */
