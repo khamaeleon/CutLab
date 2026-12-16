@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { ensureSfx, sfxDir } from '../sfx';
 import { sfxCues } from '@cutlab/templates/src/fx';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
 import { renderVideo } from '@cutlab/templates/src/node';
+import { toSrt } from '@cutlab/templates/src/srt';
 import type { ShortProps } from '@cutlab/templates/src/types';
 import * as store from '../store';
 
@@ -48,16 +49,25 @@ export async function shortProps(id: string): Promise<ShortProps> {
   };
 }
 
-/** 프로젝트 폴더를 publicDir로 삼아 렌더링한다. 결과: <프로젝트>/output.mp4 */
-export async function render(id: string): Promise<string> {
+/**
+ * 프로젝트 폴더를 publicDir로 삼아 렌더링한다. 결과: <프로젝트>/output.mp4
+ * clean이면 자막을 넣지 않은 output-clean.mp4와 subtitles.srt를 만든다(CapCut에서 이어 편집용).
+ * 이때 완성 영상은 그대로라 실패해도 상태는 done으로 돌려 둔다.
+ */
+export async function render(id: string, opts: { clean?: boolean } = {}): Promise<string> {
   const dir = store.projectDir(id);
-  const output = join(dir, 'output.mp4');
+  const clean = !!opts.clean;
+  const output = join(dir, clean ? 'output-clean.mp4' : 'output.mp4');
   await store.updateProject(id, { status: 'rendering', renderProgress: 0, error: undefined });
   try {
+    // 새 완성 영상과 어긋나는 예전 CapCut용 파일은 지운다.
+    if (!clean) await Promise.all(['output-clean.mp4', 'subtitles.srt'].map((f) => rm(join(dir, f), { force: true })));
     if (existsSync(FRAME_IMAGE)) await copyFile(FRAME_IMAGE, join(dir, 'frame-message.png'));
+    const props = await shortProps(id);
+    if (clean) await writeFile(join(dir, 'subtitles.srt'), toSrt(props.subtitles));
     let last = 0;
     await renderVideo({
-      props: await shortProps(id),
+      props: clean ? { ...props, subtitles: [] } : props,
       output,
       publicDir: dir,
       onProgress: (p) => {
@@ -70,7 +80,12 @@ export async function render(id: string): Promise<string> {
     await store.updateProject(id, { status: 'done', renderProgress: 100 });
     return output;
   } catch (e) {
-    await store.updateProject(id, { status: 'error', error: `렌더링 실패: ${(e as Error).message}` });
+    if (clean) {
+      await rm(join(dir, 'subtitles.srt'), { force: true });
+      await store.updateProject(id, { status: 'done', renderProgress: 100, error: `CapCut용 영상 만들기 실패: ${(e as Error).message}` });
+    } else {
+      await store.updateProject(id, { status: 'error', error: `렌더링 실패: ${(e as Error).message}` });
+    }
     throw e;
   }
 }

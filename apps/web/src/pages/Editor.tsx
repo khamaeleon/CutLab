@@ -18,6 +18,7 @@ import { FocusPicker } from '../new/FocusPicker';
 import { ScreenSettings } from '../new/ScreenSettings';
 
 import { QaPanel } from '../editor/QaPanel';
+import { CapcutExport } from '../editor/CapcutExport';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
@@ -288,6 +289,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
             {p.status === 'rendering' ? '렌더링 중…' : '렌더링'}
           </button>
           {p.status === 'done' ? <a className="button" href={fileUrl(id, 'output.mp4')} download={`${p.work.title}.mp4`}>다운로드</a> : null}
+          {p.status === 'done' ? <CapcutExport id={id} title={p.work.title} ready={!!detail.hasCapcut} disabled={busy} onExport={() => run(async () => (await api.exportCapcut(id), api.get(id)))} /> : null}
         </div>
       </header>
 
@@ -460,7 +462,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                 <GuardrailPanel issues={issues} timeline={t} coverage={coverage} onOverride={(rule: GuardrailRule) => run(() => api.override(id, rule))} disabled={dirty || busy} />
                 {p.status === 'done' || detail.qa ? <QaPanel qa={detail.qa} disabled={busy || p.status !== 'done'} onRerun={() => run(async () => (await api.qa(id), api.get(id)))} onSeek={(sec) => player.current?.seekTo(Math.round(sec * 30))} /> : <p className="muted small">렌더링 후 자동 검수가 진행돼요.</p>}
                 {error ? <p className="error">{error}</p> : null}
-                {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
+                {(p.status === 'error' || p.status === 'done') && p.error ? <p className="error">{p.error}</p> : null}
               </>
             ) : null}
           </div>

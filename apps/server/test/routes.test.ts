@@ -44,7 +44,7 @@ describe('REST API', () => {
     buildApp({
       runPipeline: async () => undefined,
       voice: { synthesize: async (_t, o) => (writeFileSync(o.outFile, 'x'), { durationMs: 1000 }) },
-      render: async (id) => (rendered.push(id), 'output.mp4'),
+      render: async (id, o) => (rendered.push(o?.clean ? `${id}:clean` : id), 'output.mp4'),
     });
   let id = '';
   beforeEach(async () => {
@@ -165,6 +165,21 @@ describe('REST API', () => {
     expect(res.statusCode).toBe(202);
     await new Promise((r) => setTimeout(r, 20));
     expect(rendered).toEqual([id]);
+  });
+
+  it('makes a CapCut export (clean video + SRT) only after the video is done', async () => {
+    const a = app();
+    const url = `/api/projects/${id}/export-capcut`;
+    expect((await a.inject({ method: 'POST', url })).statusCode).toBe(409);
+    writeFileSync(join(store.projectDir(id), 'output.mp4'), 'x');
+    await store.updateProject(id, { status: 'done' });
+    expect((await a.inject({ method: 'GET', url: `/api/projects/${id}` })).json().hasCapcut).toBe(false);
+    expect((await a.inject({ method: 'POST', url })).statusCode).toBe(202);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rendered).toEqual([`${id}:clean`]);
+    writeFileSync(join(store.projectDir(id), 'output-clean.mp4'), 'x');
+    writeFileSync(join(store.projectDir(id), 'subtitles.srt'), 'x');
+    expect((await a.inject({ method: 'GET', url: `/api/projects/${id}` })).json().hasCapcut).toBe(true);
   });
 
   it('serves project files with range support', async () => {
