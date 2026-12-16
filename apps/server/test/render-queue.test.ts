@@ -35,24 +35,28 @@ describe('렌더 대기열', () => {
     const j1 = q.run(p1.id, () => g.p);
     const j2 = q.run(p2.id, async () => undefined);
     const j3 = q.run(p3.id, async () => undefined);
-    await tick();
+    await store.updateProject(p2.id, {});
+    await store.updateProject(p3.id, {});
     expect((await store.getProject(p2.id)).renderQueue).toBe(1);
     expect((await store.getProject(p3.id)).renderQueue).toBe(2);
     expect((await store.getProject(p3.id)).status).toBe('rendering');
     g.open();
     await Promise.all([j1, j2, j3]);
-    await tick();
+    await store.updateProject(p3.id, {});
     expect((await store.getProject(p3.id)).renderQueue).toBeUndefined();
   });
 
   it('queued render runs in the enqueuer\'s home', async () => {
     const home = useTempHome();
+    const src = join(home, 's.mp4'); writeFileSync(src, 'x');
     const q = createRenderQueue();
     const g = gate();
     const seen: string[] = [];
     const a = q.run('a', () => g.p);
-    const b = runAs(friend, () => q.run('b', async () => { seen.push(loadConfig().home); }));
-    await tick();
+    const bp = await runAs(friend, () => store.createProject({ file: src, prompt: 'x', work }));
+    const b = runAs(friend, () => q.run(bp.id, async () => { seen.push(loadConfig().home); }));
+    await runAs(friend, () => store.updateProject(bp.id, {}));
+    expect((await runAs(friend, () => store.getProject(bp.id))).renderQueue).toBe(1);
     g.open();
     await Promise.all([a, b]);
     expect(seen).toEqual([join(home, 'users', friend.id)]);
@@ -64,5 +68,27 @@ describe('렌더 대기열', () => {
     const b = q.run('b', async () => 'ok');
     await expect(a).rejects.toThrow('boom');
     await expect(b).resolves.toBe('ok');
+  });
+
+  it('a synchronously throwing job does not jam the queue', async () => {
+    const q = createRenderQueue();
+    const a = q.run('a', (() => { throw new Error('sync'); }) as () => Promise<void>);
+    const b = q.run('b', async () => 'ok');
+    await expect(a).rejects.toThrow('sync');
+    await expect(b).resolves.toBe('ok');
+  });
+
+  it('the same id enqueued twice shares one entry', async () => {
+    const q = createRenderQueue();
+    const g = gate();
+    let runs = 0;
+    const a = q.run('a', async () => { runs++; await g.p; });
+    const a2 = q.run('a', async () => { runs++; });
+    expect(a2).toBe(a);
+    g.open();
+    await a;
+    expect(runs).toBe(1);
+    await q.run('a', async () => { runs++; });
+    expect(runs).toBe(2);
   });
 });
