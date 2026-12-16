@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { getSettings, saveSettings } from '../src/settings';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { runAs, slugForEmail } from '../src/context';
@@ -98,5 +100,38 @@ describe('사람별 업로드 슬롯과 복구 격리', () => {
     const a = (await app.inject({ url: '/api/youtube/next-slot' })).json().at;
     const b = (await app.inject({ url: '/api/youtube/next-slot', headers: friendHeaders() })).json().at;
     expect(b).toBe(a);
+  });
+});
+
+describe('경로 탈출 방어와 공유 효과음', () => {
+  beforeEach(() => { useTempHome(); process.env.CUTLAB_USERS = 'friend@x.com'; });
+  afterEach(() => { for (const k of KEYS) delete process.env[k]; });
+
+  it('친구가 channelIcon에 상위 경로를 넣으면 400', async () => {
+    const app = buildApp({ verifyAccessJwt: fakeVerify });
+    const r = await app.inject({
+      method: 'PUT', url: '/api/settings', headers: friendHeaders(),
+      payload: { ...(await getSettings()), channelIcon: '../../youtube-token.json' },
+    });
+    expect(r.statusCode).toBe(400);
+  });
+  it('정상적인 아이콘 파일 이름은 저장된다', async () => {
+    const s = await saveSettings({ channelIcon: 'logo.png' });
+    expect(s.channelIcon).toBe('logo.png');
+  });
+  it('settings.json에 이미 들어 있는 상위 경로 아이콘은 렌더에 복사되지 않는다', async () => {
+    const home = process.env.CUTLAB_HOME!;
+    await writeFile(join(dirname(home), 'secret.png'), 'secret');
+    await writeFile(join(home, 'settings.json'), JSON.stringify({ channelName: 'x', channelIcon: '../secret.png' }));
+    const p = await store.createProject({ work, targetSeconds: 60 } as any);
+    const { resolveChannelIcon } = await import('../src/render/render');
+    const icon = await resolveChannelIcon(store.projectDir(p.id), await getSettings());
+    expect(icon).toBeUndefined();
+    expect(existsSync(join(store.projectDir(p.id), 'channel-icon.png'))).toBe(false);
+  });
+  it('효과음 폴더는 친구도 주인 것을 같이 쓴다', async () => {
+    const { sfxDir } = await import('../src/sfx');
+        const owner = sfxDir();
+    expect(runAs(friend, () => sfxDir())).toBe(owner);
   });
 });

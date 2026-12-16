@@ -5,6 +5,7 @@ import { loadConfig } from './config';
 import { VIDEO_EXT } from './folders';
 import { HttpError } from './http-error';
 import { forEachUser } from './users';
+import { writeJsonAtomic } from './util/fs';
 
 /** 큰 영상을 조각으로 받는다. 조각은 사람 홈의 uploads/ 아래 `<id>.part` + `<id>.json`에 모은다. */
 const MAX_SIZE = 4 * 1024 ** 3;
@@ -59,7 +60,7 @@ export async function startUpload(name: string, size: number): Promise<{ uploadI
   await mkdir(dir(), { recursive: true });
   const uploadId = randomBytes(16).toString('hex');
   // 메타를 먼저 쓴다: 정리 작업이 메타 없는 .part를 오래된 것으로 오해하지 않게
-  await writeFile(metaPath(uploadId), JSON.stringify({ name, size, createdAt: new Date().toISOString(), ranges: [] } satisfies Meta));
+  await writeJsonAtomic(metaPath(uploadId), { name, size, createdAt: new Date().toISOString(), ranges: [] } satisfies Meta);
   await writeFile(partPath(uploadId), '');
   return { uploadId };
 }
@@ -82,7 +83,7 @@ export async function writeChunk(uploadId: string, offset: number, data: Buffer)
   return serial(uploadId, async () => {
     const m = await readMeta(uploadId);
     if (data.length) m.ranges = mergeRange(m.ranges ?? [], offset, offset + data.length);
-    await writeFile(metaPath(uploadId), JSON.stringify(m));
+    await writeJsonAtomic(metaPath(uploadId), m);
     // 파일 크기 = 지금까지 쓰인 가장 먼 끝 위치. 같은 조각을 다시 보내도 값이 변하지 않는다.
     return { received: (await stat(partPath(uploadId))).size };
   });

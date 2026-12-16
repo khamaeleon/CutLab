@@ -1,6 +1,6 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SfxName, Utterance } from '@cutlab/core';
 import { loadConfig } from '../config';
@@ -33,11 +33,7 @@ export async function shortProps(id: string): Promise<ShortProps> {
     }
   }
   const settings = await getSettings();
-  let icon: string | undefined;
-  if (settings.channelIcon && existsSync(join(loadConfig().home, settings.channelIcon))) {
-    icon = `channel-icon${settings.channelIcon.slice(settings.channelIcon.lastIndexOf('.'))}`;
-    await copyFile(join(loadConfig().home, settings.channelIcon), join(dir, icon));
-  }
+  const icon = await resolveChannelIcon(dir, settings);
   return {
     sfxSrcs,
     channel: { name: settings.channelName, ...(icon && { icon }) },
@@ -89,4 +85,15 @@ export async function render(id: string, opts: { clean?: boolean } = {}): Promis
     }
     throw e;
   }
+}
+
+/** 채널 아이콘을 프로젝트 폴더로 복사한다. 홈 폴더 밖을 가리키면 건너뛴다(경로 탈출 방어). */
+export async function resolveChannelIcon(dir: string, settings: { channelIcon?: string }): Promise<string | undefined> {
+  if (!settings.channelIcon) return undefined;
+  const home = resolve(loadConfig().home);
+  const src = resolve(home, settings.channelIcon);
+  if (!src.startsWith(home + sep) || !existsSync(src)) return undefined;
+  const icon = `channel-icon${extname(src)}`;
+  await copyFile(src, join(dir, icon));
+  return icon;
 }

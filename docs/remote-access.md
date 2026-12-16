@@ -33,7 +33,7 @@ brew install cloudflared
 3. 화면에 나오는 설치 명령은 **4단계 이후(8번)** 에 쓸 거예요. 지금은 명령 중 `--token` 뒤의 긴 값(터널 토큰)이 어디 있는지만 알아 두세요. 이 값은 비밀번호처럼 다뤄요.
 4. **공개 호스트 이름**(Public hostname)을 추가해요.
    - 서브도메인: `cutlab`, 도메인: `내도메인.com` (합쳐서 `cutlab.내도메인.com`)
-   - 서비스 유형: `HTTP`, URL: `127.0.0.1:5178` (화면에 따라 `http://127.0.0.1:5178`)
+   - 서비스 유형: `HTTP`, URL: `http://127.0.0.1:5178`
 5. 저장해요.
 
 ## 4. Access 앱 만들기(로그인할 사람 제한)
@@ -89,16 +89,23 @@ npm run start
 sudo cloudflared service install <터널 토큰>
 ```
 
-설치되면 Mac이 켜질 때마다 터널이 자동으로 연결돼요. Cloudflare 터널 화면에서 상태가 **정상**(Healthy)으로 바뀌는지 봐요.
+설치되면 Mac을 켤 때마다 터널이 자동으로 연결돼요. Cloudflare 터널 화면에서 상태가 **정상**(Healthy)으로 바뀌는지 봐요.
 
-## 9. CutLab 서버를 Mac 시작 때 자동 실행(launchd)
+## 9. CutLab 서버를 로그인 때 자동 실행(launchd)
 
-1. `scripts/launchd/com.cutlab.server.plist` 를 열어 `/경로/to/CutLab` 을 이 저장소의 실제 경로로, `/Users/내이름` 을 내 계정 폴더로 바꿔요. 저장소 경로는 저장소 폴더에서 `pwd` 로 알 수 있어요.
-2. 복사하고 불러와요.
+Node는 Homebrew로 설치했다고 가정해요(nvm만 쓴다면 plist의 `PATH` 값을 내 환경에 맞게 고쳐야 해요).
+
+1. 먼저 복사해요. 저장소의 원본 파일은 고치지 말고 **복사본**을 고쳐요.
 
 ```
 mkdir -p ~/Library/LaunchAgents
 cp scripts/launchd/com.cutlab.server.plist ~/Library/LaunchAgents/
+```
+
+2. `~/Library/LaunchAgents/com.cutlab.server.plist` 를 열어 `/경로/to/CutLab` 을 이 저장소의 실제 경로로(ProgramArguments, WorkingDirectory 두 곳), `/Users/내이름` 을 내 계정 폴더로(로그 경로 두 곳) 바꿔요. 저장소 경로는 저장소 폴더에서 `pwd` 로 알 수 있어요.
+3. 불러와요.
+
+```
 launchctl load ~/Library/LaunchAgents/com.cutlab.server.plist
 ```
 

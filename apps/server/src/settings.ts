@@ -20,6 +20,9 @@ export function validateSettings(s: Settings): Settings {
   const slots = [...new Set(s.uploadSlots)].sort();
   if (!slots.length || slots.length > 6) throw new Error('업로드 시간은 1~6개로 정해 주세요');
   for (const t of slots) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error(`업로드 시간 형식이 잘못됐어요: ${t} (예: 08:00)`);
+  const icon = s.channelIcon?.trim();
+  // 아이콘은 홈 폴더 안의 파일 이름만 허용한다(경로 탈출로 다른 파일을 읽어 가는 것을 막는다)
+  if (icon && !/^[\w-]+\.(png|jpe?g|webp)$/i.test(icon)) throw new Error('채널 아이콘 파일 이름이 잘못됐어요');
   const e = s.extras;
   if (![e.commentCard, e.sfx, e.fx].every((v) => typeof v === 'boolean')) throw new Error('부가 요소 설정이 잘못됐어요');
   const folders = [...new Set((s.watchFolders ?? []).map((f) => String(f).trim()).filter(Boolean))];
@@ -40,7 +43,7 @@ export function validateSettings(s: Settings): Settings {
         : undefined;
     return { id: t.id, name: tname, layout: layout.data, ...(source ? { source } : {}) };
   });
-  return { ...s, channelName: name, uploadSlots: slots, watchFolders: folders, layoutTemplates };
+  return { ...s, channelIcon: icon || undefined, channelName: name, uploadSlots: slots, watchFolders: folders, layoutTemplates };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

@@ -8,10 +8,14 @@ let cached: Me | null = null;
 let pending: Promise<Me> | null = null;
 
 const load = (): Promise<Me> => {
+  // 실패는 기억하지 않는다: 다음에 화면이 뜰 때 다시 시도한다.
   pending ??= api
     .me()
-    .catch(() => ({ email: '', owner: false, shared: false }))
-    .then((m) => (cached = m));
+    .then((m) => (cached = m))
+    .catch(() => {
+      pending = null;
+      return { email: '', owner: false, shared: false };
+    });
   return pending;
 };
 
