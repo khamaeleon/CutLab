@@ -46,11 +46,15 @@ import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
+import { accessVerifier, allowedFriends, resolveUser, type VerifyJwt } from './auth';
+import { currentUser, enterAs } from './context';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
+  /** Cloudflare Access JWT 검증(테스트에서 대체) */
+  verifyAccessJwt?: VerifyJwt;
   runPipeline?: (id: string) => Promise<void>;
   /** 2단계 "다음"의 준비 작업(테스트에서 대체) */
   prepare?: (id: string) => Promise<void>;
@@ -134,6 +138,23 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const identify = deps.identify ?? ((r: RefInfo) => identifyReference(r));
 
   const app = Fastify({ bodyLimit: 10 * 1024 * 1024 });
+
+  // 모든 요청에서 사람을 정한다. 실패하면 여기서 막고, 성공하면 이후 흐름 전체를 그 사람으로 둔다.
+  // async 훅 안의 enterWith는 핸들러로 전달되지 않아서, 콜백 방식으로 enterAs 직후 done()을 부른다.
+  app.addHook('onRequest', (req, reply, done) => {
+    resolveUser(req.headers, deps.verifyAccessJwt ?? accessVerifier()).then(
+      (r) => {
+        if ('status' in r) return void reply.code(r.status).send({ message: r.message });
+        enterAs(r);
+        done();
+      },
+      (e) => done(e),
+    );
+  });
+  app.get('/api/me', async () => {
+    const u = currentUser();
+    return { email: u.email, owner: u.owner, shared: allowedFriends().length > 0 };
+  });
   app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
   app.setErrorHandler((err, _req, reply) => {
     const status = err instanceof HttpError ? err.status : (err as any).statusCode ?? 500;
