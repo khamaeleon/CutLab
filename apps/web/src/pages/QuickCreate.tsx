@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { QUICK_GUIDE } from '@cutlab/core';
+import { CapcutDraftButton } from '../editor/CapcutExport';
 import { api, BUSY, fileUrl, STATUS_LABEL, type Detail, type LibraryItem } from '../api';
 
 export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
@@ -7,6 +9,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [music, setMusic] = useState<File | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +48,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
     if (!item || item.status !== 'ready') return;
     setBusy(true); setError('');
     try {
-      const project = await api.quick(item.id);
+      const project = await api.quick(item.id, music ?? undefined);
       location.hash = '#/quick/' + encodeURIComponent(project.id);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -63,6 +66,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const status = detail?.project.status;
   const working = !!status && BUSY.includes(status);
   return (
+    <div className="quick-layout">
     <section className="quick-create">
       <h1>원터치로 바로 만들기</h1>
       <p className="muted">원본 영상을 올리면 장면 분석, 대본, 음성, 자막, 렌더링까지 자동으로 진행해요.</p>
@@ -74,7 +78,17 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
           <small>MP4, MOV, MKV, WEBM</small>
         </label>
         {item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.status === 'error' ? item.error ?? '영상 처리 실패' : '영상 준비 중…'}</p>}
-        <p className="muted small">원본 대사 중심, 짧은 구절 자막, 검은 배경을 적용해요. AI 분석과 음성 생성에 API 비용이 발생할 수 있어요. 업로드한 원본을 기준으로 제작해 주세요.</p>
+        <div className="quick-music">
+          <span className="quick-music-label">배경음악 <small className="muted">(선택)</small></span>
+          {music ? <span className="quick-music-file">
+            <span>{music.name}</span>
+            <button type="button" disabled={busy} onClick={() => setMusic(null)}>빼기</button>
+          </span> : <label className="button quick-music-pick">
+            <input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden disabled={busy} aria-label="배경음악 파일" onChange={(e) => { setMusic(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ''; }} />
+            음악 파일 선택
+          </label>}
+        </div>
+        <p className="muted small">오른쪽 규칙대로 장면을 고르고 편집해요. AI 분석과 음성 생성에 API 비용이 발생할 수 있어요. 업로드한 원본을 기준으로 제작해 주세요.</p>
         <button className="primary" disabled={busy || item?.status !== 'ready'} onClick={() => void start()}>바로 만들기</button>
       </> : !detail ? <p role="status">프로젝트 불러오는 중…</p> : <>
         <p role="status">{STATUS_LABEL[detail.project.status]}{status === 'rendering' ? ' · ' + (detail.project.renderProgress ?? 0) + '%' : ''}</p>
@@ -83,11 +97,29 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         {!working && <div className="quick-actions">
           {status === 'done' && <a className="button primary" href={fileUrl(id, 'output.mp4')} download="cutlab-story.mp4">영상 저장</a>}
           {detail.timeline && <a className="button" href={'#/studio/' + encodeURIComponent(id)}>제목·자막 편집</a>}
+          {detail.timeline && <CapcutDraftButton id={id} />}
           {status === 'error' && <button disabled={busy} onClick={() => void retry()}>다시 시도</button>}
           <a className="button" href="#/quick">새 영상 만들기</a>
         </div>}
       </>}
       {(error || item?.error || detail?.project.error) && <p className="error" role="alert">{error || item?.error || detail?.project.error}</p>}
     </section>
+    <QuickGuide />
+    </div>
   );
 };
+
+/** 바로 만들기에 적용되는 규칙(보기 전용). 내용은 @cutlab/core의 QUICK_GUIDE로, AI 지시와 같은 기준이다. */
+const QuickGuide: React.FC = () => (
+  <aside className="quick-guide" aria-labelledby="quick-guide-title">
+    <h2 id="quick-guide-title">적용되는 편집 규칙</h2>
+    <p className="muted small">바로 만들기를 누르면 아래 규칙으로 만들어요.</p>
+    {QUICK_GUIDE.map((section) => (
+      <section key={section.heading} className="quick-guide-section">
+        <h3>{section.heading}</h3>
+        <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
+    ))}
+    <p className="quick-guide-note">「교권보호국」 제1화와 같은 원본(49분 20초)을 올리면 저장된 편집표 그대로 만들어요.</p>
+  </aside>
+);

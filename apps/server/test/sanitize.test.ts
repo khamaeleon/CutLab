@@ -30,4 +30,14 @@ describe('sanitize', () => {
     expect(f.dur).toBe(6);
     expect(f.effect.zoomTo).toEqual([1420, 470, 500, 300]);
   });
+  it('keepOrder면 배열 순서를 지키고 겹치는 구간만 버린다', () => {
+    const out = sanitize([
+      seg({ start: 20, end: 25, type: 'dialogue', narration: null }),
+      seg({ start: 2, end: 8 }),
+      seg({ start: 22, end: 24, type: 'dialogue', narration: null }),
+      seg({ start: 10, end: 14, type: 'dialogue', narration: null }),
+    ], { ...ctx, keepOrder: true });
+    expect(out.map((s) => s.src)).toEqual([[20, 25], [2, 8], [10, 14]]);
+    expect(out.map((s) => s.type)).toEqual(['dialogue', 'narrate', 'dialogue']);
+  });
 });

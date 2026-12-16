@@ -12,6 +12,8 @@ export type ShortProps = {
   frameImage?: string;
   /** 효과음 이름 → 파일(프로젝트 폴더 기준) */
   sfxSrcs?: Partial<Record<SfxName, string>>;
+  /** 배경음악 파일(timeline.music이 있을 때) */
+  musicSrc?: string;
   /** 댓글 카드에 쓰는 채널 정보 */
   channel?: { name: string; icon?: string };
 };

@@ -20,7 +20,7 @@ export const RecapLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, audio
           </div>
         )}
         <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs} />
-        {t.layout?.showSubtitles !== false && <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} color={y.subtitleColor} font={y.subtitleFont} colorful accentColor={t.layout?.accentColor} />}
+        {t.layout?.showSubtitles !== false && <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} narrationBase={y.narrationSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} colorful accentColor={t.layout?.accentColor} />}
       </AbsoluteFill>
     );
   }

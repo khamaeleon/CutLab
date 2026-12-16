@@ -1,6 +1,6 @@
 # CutLab 인수인계 (HANDOFF)
 
-마지막 갱신: 2026-12-12 · 기준 커밋: `eabb13d` (main) · 테스트 274개 통과
+마지막 갱신: 2026-12-16 · 테스트 353개 통과(렌더 테스트는 `CUTLAB_BROWSER` 지정)
 
 다음 작업자(Codex 등)가 바로 이어서 일할 수 있도록 현재 상태, 작업 방식, 남은 일을 정리한 문서예요. 제품 소개와 설치법은 `README.md`, 처음 설계는 `docs/superpowers/specs/2026-12-07-cutlab-design.md`, 단계별 계획은 `docs/superpowers/plans/`에 있어요.
 
@@ -51,6 +51,7 @@ npm run typecheck    # tsc -p tsconfig.json
 - 렌더 테스트는 크롬 헤드리스가 필요해요. 이미 설치된 브라우저를 쓰려면 `CUTLAB_BROWSER=<크롬 경로>`를 지정해 주세요. 지정하지 않으면 Remotion이 자동으로 설치해요.
 - 웹 테스트는 jsdom 환경이고, `fetch`는 각 테스트 파일의 `handler`로 가짜 응답을 줘요. `apps/web/test/new-project.test.tsx`에 마법사 흐름 헬퍼(`pickFile`, `toScreenStep`, `withReference` 등)가 있어요.
 - 데이터 폴더는 `CUTLAB_HOME`(기본 `~/ShortsMaker`)이에요. 테스트는 임시 홈을 써요.
+- 렌더 테스트가 180초 시간 초과로 실패하면 Remotion이 브라우저를 받는 중일 수 있어요. `CUTLAB_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`로 돌리면 바로 끝나요.
 - **알려진 불안정 테스트:** `apps/server/test/rev2-fixes.test.ts` › "aborts a running download when the item is deleted". 가끔 `ENOTEMPTY`로 실패하고, 다시 돌리면 통과해요. 이번 작업들과 무관하고 아직 고치지 않았어요(남은 일 참고).
 
 ## 4. 환경 변수와 보안
@@ -128,6 +129,8 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | **CapCut 프로젝트로 보내기**(`server/src/capcut/draft.ts`, `POST /api/projects/:id/capcut-draft`): 렌더링 없이 타임라인을 CapCut 데스크톱 프로젝트(draft)로 만들어 `~/Movies/CapCut/User Data/Projects/com.lveditor.draft`(`CAPCUT_DRAFT_DIR`로 변경)에 넣고 `root_meta_info.json` 목록에 등록(처음 한 번 `.cutlab-backup`). CapCut 공식 편집 API는 없음. 형식은 CapCut 9.5(mac)의 JSON을 따라 했고 틀은 `assets/capcut/template.json`(기기 ID·경로를 지운 것). 영상 배치는 VideoBox와 같은 계산으로 보이는 원본 영역을 crop, 위치·배율로 옮김(참고 스타일 확대, 일반 cover·포커스·punch 반영, zoomTo 애니메이션·fx·효과음·댓글 카드는 빠짐). 제목·하단 제목·자막([강조]는 글자 범위 색), 내레이션 음성, 배경음악 트랙 포함. 미디어는 draft 폴더 `media/`에 하드링크(안 되면 복사) — CapCut이 다운로드 폴더 등 일부 위치를 못 읽기 때문. CapCut이 켜져 있으면 409(목록 파일을 덮어써 새 프로젝트가 사라질 수 있음). 버튼은 편집실·검토 화면·바로 만들기 완료 화면의 「CapCut 프로젝트로 보내기」. 예전 기록의 "draft는 암호화라 하지 않음"은 이 버전에선 해당 없음 |
+| (이번) | **바로 만들기 규칙·가이드·편집표**(`core/src/quick.ts`가 기준): 화면 오른쪽 `QuickGuide`가 `QUICK_GUIDE`를 보여 주고(보기 전용), AI 지시 `reference-story.ts`는 같은 `QUICK_PROMPT_RULES`(훅 맨 앞 → 연결 내레이션 → 본편 시간순 → 맥락 내레이션 → 마무리 내레이션, 내레이션 3개, 목표 90초, 제목 2줄째 [강조])를 씀. 훅을 맨 앞에 두려고 참고 스타일은 `sanitize(..., keepOrder)`로 배열 순서를 지킴(겹침만 버림). 화면은 `QUICK_LAYOUT`(검정 배경, 영상 칸 605~1315 + `videoZoom` 1.4, 제목 흰/노랑, 대사 흰·내레이션 노랑). **배경음악(선택)**: 바로 만들기에서 음악 파일을 올리면 프로젝트에 `music.*`로 복사하고 `timeline.music`(15%, 페이드 0.5/2초)을 `components/Music.tsx`가 깔아 줌. **저장된 편집표**: 원본 길이가 `QUICK_PLANS`와 ±1초면(제1화 2959.67초) AI 없이 편집표로 타임라인을 만들고(`analyze.ts`의 `fromPlan`), 자막 표기 교정(`textFixes`)과 `apps/server/assets/quick/`의 미리 만든 내레이션 음성(textHash `preset-…`, 문장을 고치면 새로 만듦)을 씀. 참고 스타일 자막을 구절로 나눌 때 `kind`를 잃던 문제도 고침(내레이션 색 적용) |
 | (이번) | **CapCut용 내려받기(영상+SRT)**: 완성 뒤 편집실·검토 화면의 「CapCut용 영상+SRT 만들기」→ `POST /api/projects/:id/export-capcut`가 `render(id, { clean: true })`로 자막 없는 `output-clean.mp4`와 `subtitles.srt`(`templates/src/srt.ts`의 `toSrt`, [강조] 괄호 제거)를 만듦. 만드는 동안 상태는 `rendering`, 실패해도 완성 영상은 그대로라 `done`+`error`. 준비되면 `detail.hasCapcut`이 참이고 두 파일 링크가 나옴. 다시 렌더링하면 예전 CapCut용 파일은 지움. CapCut 프로젝트 파일(draft) 직접 만들기는 비공개·암호화 형식이라 하지 않음 |
 | (이번) | **편집기 배치는 큰 미리보기에서 바로**(`editor/PreviewLayoutOverlay.tsx`): 텍스트 칸을 열면 플레이어 위에 제목·자막·하단 제목 점선 틀이 생기고, 눌러 고른 뒤 위아래로 끌거나 ↑↓(Shift 50px)로 옮김. 영상은 '영상 ↕' 손잡이(영상 칸 클릭 재생은 그대로). 참고 스타일 배치(`layoutY` preset)와 표시 끔도 따름. 위치·배치 카드는 안내 문구 + (참고 스타일이면) 제목/자막 표시 체크만 남기고, 휴대폰 목업·크기·위치 슬라이더는 뺌(크기는 글꼴·크기 카드) |
 | (이번) | 검토 화면(`#/p/…`)에서도 '저장한 화면 구성' 제거 → 화면에서 템플릿을 고르는 곳이 없어 `new/LayoutTemplates.tsx`와 관련 CSS·테스트 삭제(글꼴 줄 테스트는 `typography-rows.test.tsx`로 이름 바꿈). 서버 설정의 `layoutTemplates` 필드는 남아 있음(쓰는 화면 없음) |

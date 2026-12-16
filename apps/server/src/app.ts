@@ -8,12 +8,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, isVoice,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, isVoice, QUICK_LAYOUT, findQuickPlan,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
 import { buildSubtitles, findTextOverflow } from '@cutlab/templates/src/fit';
-import { probe } from './media/probe';
+import { audioDurationMs, probe } from './media/probe';
+
+const MUSIC_EXTS = ['.mp3', '.m4a', '.wav', '.aac'];
 import { assemble, validateClips, type Clip } from './media/assemble';
 import { cachedSpeechSelection, speechOnlyClips } from './stt/speech-clips';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
@@ -22,6 +24,7 @@ import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } fro
 import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
+import { exportCapcutDraft, isCapcutRunning } from './capcut/draft';
 import * as store from './store';
 import * as library from './library';
 import { getSettings, saveSettings } from './settings';
@@ -68,6 +71,8 @@ export type AppDeps = {
   qa?: QaDeps;
   /** 참고 숏츠 → 작품·장면 추정(테스트에서 대체) */
   identify?: (ref: RefInfo) => Promise<Identified>;
+  /** CapCut 프로젝트 내보내기: 저장 폴더와 CapCut 실행 여부(테스트에서 대체) */
+  capcut?: { root?: string; isRunning?: () => Promise<boolean> };
 };
 
 const MIME: Record<string, string> = {
@@ -248,21 +253,49 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     }
   };
 
-  app.post<{ Body: { libraryId?: string } }>('/api/projects/quick', async (req, reply) => {
-    const id = req.body?.libraryId;
-    const item = (await library.listLibrary()).find((it) => it.id === id);
-    if (!item?.file || item.status !== 'ready') throw new HttpError(400, '업로드가 끝난 영상을 선택해 주세요');
-    if (item.duration < 10) throw new HttpError(400, '10초 이상 영상을 올려 주세요');
-    const targetSec = item.duration <= 90 ? 60 : item.duration <= 160 ? 120 : 180;
-    const title = basename(item.title, extname(item.title)).trim() || '스토리 영상';
-    const project = await store.createProject({
-      file: join(library.libraryDir(item.id), item.file),
-      work: { title }, prompt: '', targetSec, editingPreset: 'reference-story',
-      style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: { subtitleColor: '#ffffff', background: '#000000' } },
-      sources: item.attribution ? [item.attribution] : [],
-    });
-    void finishReferenceStory(project.id);
-    return reply.status(202).send(project);
+  // 바로 만들기: JSON { libraryId } 또는 multipart(libraryId 필드 + 선택 배경음악 파일 music)
+  app.post('/api/projects/quick', async (req, reply) => {
+    const tmp = await mkdtemp(join(tmpdir(), 'cutlab-quick-'));
+    try {
+      let id: string | undefined;
+      let music: { path: string; name: string } | undefined;
+      if (req.isMultipart()) {
+        for await (const part of req.parts()) {
+          if (part.type === 'file') {
+            const ext = extname(part.filename).toLowerCase();
+            if (!MUSIC_EXTS.includes(ext)) throw new HttpError(400, '배경음악은 MP3, M4A, WAV, AAC 파일로 올려 주세요');
+            const path = join(tmp, `music${ext}`);
+            await streamPipeline(part.file, createWriteStream(path));
+            music = { path, name: part.filename };
+          } else if (part.fieldname === 'libraryId') {
+            id = String(part.value);
+          }
+        }
+      } else {
+        id = (req.body as { libraryId?: string } | undefined)?.libraryId;
+      }
+      const item = (await library.listLibrary()).find((it) => it.id === id);
+      if (!item?.file || item.status !== 'ready') throw new HttpError(400, '업로드가 끝난 영상을 선택해 주세요');
+      if (item.duration < 10) throw new HttpError(400, '10초 이상 영상을 올려 주세요');
+      if (music) {
+        const ms = await audioDurationMs(music.path).catch(() => 0);
+        if (!(ms > 0)) throw new HttpError(400, '배경음악 파일을 읽을 수 없어요');
+      }
+      const plan = findQuickPlan(item.duration);
+      const title = basename(item.title, extname(item.title)).trim() || '스토리 영상';
+      const project = await store.createProject({
+        file: join(library.libraryDir(item.id), item.file),
+        work: { title }, prompt: '', targetSec: item.duration <= 90 ? 60 : 120, editingPreset: 'reference-story',
+        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: QUICK_LAYOUT },
+        sources: item.attribution ? [item.attribution] : [],
+        ...(music && { musicFile: music }),
+        ...(plan && { quickPlan: plan.id }),
+      });
+      void finishReferenceStory(project.id);
+      return reply.status(202).send(project);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 
   app.post<{ Body: { clips?: Clip[]; work?: WorkInfo; prompt?: string; targetSec?: number; style?: Partial<Style> } }>(
@@ -495,6 +528,19 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (p.status !== 'done' || !existsSync(join(store.projectDir(id), 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 CapCut용 파일을 만들 수 있어요');
     void render(id, { clean: true }).catch(() => undefined);
     return reply.status(202).send({ ok: true });
+  });
+
+  /** 타임라인을 CapCut 데스크톱 프로젝트로 만든다(렌더링 없이). CapCut이 켜져 있으면 목록 파일이 덮어써질 수 있어 막는다. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/capcut-draft', async (req) => {
+    const id = req.params.id;
+    await ensureIdle(id);
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 CapCut 프로젝트로 보낼 수 있어요');
+    if (await (deps.capcut?.isRunning ?? isCapcutRunning)()) throw new HttpError(409, 'CapCut을 완전히 종료한 뒤 다시 눌러 주세요. 켜져 있으면 새 프로젝트가 목록에서 지워질 수 있어요');
+    try {
+      return await exportCapcutDraft(id, { root: deps.capcut?.root });
+    } catch (e) {
+      throw new HttpError(400, `CapCut 프로젝트를 만들지 못했어요: ${(e as Error).message}`);
+    }
   });
 
   app.get<{ Params: { id: string; '*': string } }>('/api/projects/:id/files/*', async (req, reply) => {

@@ -19,7 +19,7 @@ import { FocusPicker } from '../new/FocusPicker';
 import { BackgroundPicker, TextColors } from '../new/ScreenControls';
 
 import { QaPanel } from '../editor/QaPanel';
-import { CapcutExport } from '../editor/CapcutExport';
+import { CapcutDraftButton, CapcutExport } from '../editor/CapcutExport';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
@@ -74,7 +74,7 @@ export const Review: React.FC<{ id: string }> = ({ id }) => {
     const sfxSrcs: ShortProps['sfxSrcs'] = {};
     for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
     return {
-      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []),
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), subtitles: buildSubtitles(t, detail?.utterances ?? []),
       sfxSrcs, channel: detail?.channel,
     };
   }, [fitted, id, detail?.utterances, detail?.channel]);
@@ -333,6 +333,7 @@ export const Review: React.FC<{ id: string }> = ({ id }) => {
             </a>
           ) : null}
           {p.status === 'done' ? <CapcutExport id={id} title={p.work.title} ready={!!detail.hasCapcut} disabled={busy} onExport={() => run(async () => (await api.exportCapcut(id), api.get(id)))} /> : null}
+          {detail.timeline ? <CapcutDraftButton id={id} disabled={busy} /> : null}
         </div>
 
         {p.status === 'done' || detail.qa ? (

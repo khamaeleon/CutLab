@@ -62,7 +62,7 @@ describe('analyze', () => {
     const client = fakeClient([JSON.stringify(good)]);
     const timeline = await analyze(id, { client });
     expect(timeline.editingPreset).toBe('reference-story');
-    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 최대 5개');
+    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 정확히 3개');
     expect(JSON.stringify(client.calls[0].input)).toContain('비밀번호는 50 71 16');
   });
 

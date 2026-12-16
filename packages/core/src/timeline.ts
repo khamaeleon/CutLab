@@ -111,6 +111,13 @@ export const TimelineSchema = z.object({
   language: z.enum(LANG_IDS).optional(),
   /** 제목·자막·하단 제목 위치 조정 */
   layout: LayoutSchema.optional(),
+  /** 배경음악(프로젝트 폴더 기준 파일). volume은 0~1 배율, 페이드는 초 */
+  music: z.object({
+    file: z.string(),
+    volume: z.number().min(0).max(1),
+    fadeIn: num.nonnegative(),
+    fadeOut: num.nonnegative(),
+  }).optional(),
   confirmed: z.boolean(),
   overrides: z.array(z.enum(GUARDRAIL_RULES)),
 });

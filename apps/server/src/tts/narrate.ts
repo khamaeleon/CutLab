@@ -21,6 +21,8 @@ export async function normalizeVoice(file: string): Promise<void> {
 }
 
 const hash8 = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 8);
+/** 저장된 편집표에 딸린 미리 만든 음성의 textHash. 문장이 바뀌면 달라져서 새로 만든다. */
+export const presetVoiceHash = (spoken: string) => `preset-${hash8(spoken)}`;
 
 /** 음성이 없거나 문장·목소리가 바뀐 구간만 새로 만든다. 일부 실패해도 성공분은 저장한다. */
 export async function narrateAll(id: string, provider: VoiceProvider, only?: string[]): Promise<Timeline> {
@@ -50,7 +52,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     }
     const spoken = stripEmphasis(seg.narration);
     const textHash = hash8(`${voice}|${instructions}|${spoken}`);
-    if (seg.audio?.textHash === textHash) {
+    if (seg.audio?.textHash === textHash || seg.audio?.textHash === presetVoiceHash(spoken)) {
       segments.push(seg);
       continue;
     }

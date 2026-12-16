@@ -26,7 +26,8 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
   const ch = t.source.crop[3];
   // 구간 포커스 > 전체 포커스 > 가운데
   const [fx, fy] = seg.effect?.focus ?? [t.layout?.focusX ?? 0.5, t.layout?.focusY ?? 0.5];
-  const containScale = Math.min(W / cw, H / ch);
+  // 참고 스타일: 칸 안에 전부 보이게 맞춘 뒤 videoZoom만큼 키운다(넘친 부분은 칸에서 잘림)
+  const containScale = Math.min(W / cw, H / ch) * (t.editingPreset ? t.layout?.videoZoom ?? 1 : 1);
   const from = t.editingPreset
     ? { scale: containScale, tx: (W - cw * containScale) / 2, ty: (H - ch * containScale) / 2 }
     : coverRect(cw, ch, W, H, fx, fy);
