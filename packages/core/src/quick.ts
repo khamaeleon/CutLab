@@ -1,0 +1,142 @@
+import type { Layout } from './layout';
+
+/**
+ * 바로 만들기(참고 스타일) 규칙.
+ * 화면 오른쪽 가이드, AI 분석 지시, 렌더 설정이 모두 이 파일을 기준으로 해서 셋이 어긋나지 않게 한다.
+ */
+
+/** 목표 길이(초). 원본이 짧으면 원본 길이의 80%까지만 쓴다. */
+export const QUICK_TARGET_SEC = 90;
+
+/** 배경음악 기본값: 볼륨 15%, 시작 0.5초 페이드인, 끝 2초 페이드아웃 */
+export const QUICK_MUSIC = { volume: 0.15, fadeIn: 0.5, fadeOut: 2 } as const;
+
+const YELLOW = '#ffd900';
+
+/**
+ * 화면 구성(1080×1920 기준).
+ * - 영상 칸 y=605~1315(높이 710), 영상은 칸 너비에 맞춘 뒤 1.4배(좌우가 조금 잘림)
+ * - 제목 두 줄 중심 y≈326·438, 자막 중심 y≈1555
+ * - 내레이션 자막은 노랑(subtitleColor), 대사 자막은 흰색(dialogueColor), 제목 [강조]는 노랑
+ */
+export const QUICK_LAYOUT: Layout = {
+  background: '#000000',
+  titleColor: '#ffffff',
+  accentColor: YELLOW,
+  subtitleColor: YELLOW,
+  dialogueColor: '#ffffff',
+  titleDy: 110,
+  subtitleDy: 276,
+  videoDy: -15,
+  videoHeight: 710,
+  videoZoom: 1.4,
+};
+
+export type QuickGuideSection = { heading: string; items: string[] };
+
+/** 바로 만들기 화면 오른쪽에 보여 주는 적용 규칙 */
+export const QUICK_GUIDE: QuickGuideSection[] = [
+  {
+    heading: '출력',
+    items: ['9:16 세로 · 1080×1920 · 30fps', `목표 길이 약 ${QUICK_TARGET_SEC}초(원본이 짧으면 원본에 맞춰요)`, '장면 전환 효과 없이 컷으로 이어 붙여요'],
+  },
+  {
+    heading: '구성 순서',
+    items: [
+      '① 훅: 영상의 핵심 메시지가 담긴 대사 장면(5~8초)을 맨 앞에',
+      '② 연결 내레이션: 훅 바로 뒤, 대사 없는 장면 위에서 사건과 배경을 소개',
+      '③ 본편: 주요 대사 장면을 원본 시간 순서대로',
+      '④ 맥락 내레이션: 핵심 인물이 처음 등장하기 직전에 1개',
+      '⑤ 마무리 내레이션: 마지막 대사 없는 장면 위에서 "본편에서 확인하세요"',
+    ],
+  },
+  {
+    heading: '화면',
+    items: ['배경은 검은색', '원본의 위아래 검은 띠(레터박스)는 자동으로 잘라요', '영상은 1.4배로 키워 가운데에(좌우가 조금 잘려요)'],
+  },
+  {
+    heading: '제목',
+    items: ['두 줄, 처음부터 끝까지 고정', '1줄은 흰색, 2줄(부제목)은 노란색', '훅 대사의 핵심 문장을 제목으로 써요'],
+  },
+  {
+    heading: '자막',
+    items: ['대사는 흰색, 내레이션은 노란색', '짧은 구절로 나눠 아래쪽 검은 영역에 보여 줘요'],
+  },
+  {
+    heading: '내레이션',
+    items: ['3개(연결·맥락·마무리)', '대사 없는 장면 위에 넣고, 그 장면의 원음은 작게 줄여요'],
+  },
+  {
+    heading: '배경음악(선택)',
+    items: [`올린 파일을 영상 전체에 볼륨 ${Math.round(QUICK_MUSIC.volume * 100)}%로 깔아요`, `시작 ${QUICK_MUSIC.fadeIn}초 페이드인, 끝 ${QUICK_MUSIC.fadeOut}초 페이드아웃`],
+  },
+];
+
+/** AI 분석 지시에 넣는 구성 규칙(가이드와 같은 내용) */
+export const QUICK_PROMPT_RULES = `편집 규칙(반드시 지키세요):
+1. segments 배열은 출력 순서입니다. 아래 순서로 배치하세요.
+   ① 훅: 영상 전체의 핵심 메시지가 담긴 강한 대사 장면 하나(5~8초, dialogue)를 맨 앞에 둡니다. 원본 시간 위치와 상관없이 맨 앞입니다.
+   ② 연결 내레이션: 훅 바로 뒤에 대사 없는 장면(7~9초, narrate)을 두고 사건과 배경을 한두 문장으로 소개합니다.
+   ③ 본편: 주요 대사 장면들을 원본 시간 순서대로 이어 붙입니다. 각 대사 장면은 3~10초로 대사가 끝나는 지점까지 포함합니다.
+   ④ 맥락 내레이션: 핵심 인물이 처음 등장하기 직전에 대사 없는 장면(5~7초, narrate) 하나를 둡니다.
+   ⑤ 마무리 내레이션: 마지막에 대사 없는 장면(7~8초, narrate)을 두고 "OO에서 확인하세요" 형태로 끝냅니다.
+2. 내레이션은 정확히 3개(연결·맥락·마무리)입니다. narrate 구간에는 대사가 없는 원본 시간을 고르세요.
+3. 훅으로 쓴 원본 시간 범위는 본편에서 다시 쓰지 마세요. 모든 구간의 원본 시간 범위는 서로 겹치면 안 됩니다.
+4. 전체 길이는 목표 길이에 맞추세요.
+5. title은 두 줄입니다. 1줄은 훅 대사의 앞부분, 2줄은 핵심 결론이며 2줄 전체를 [대괄호]로 감싸 강조하세요. 각 15자 이내.
+6. 전환 효과, 확대, 흔들림, 효과음은 쓰지 마세요(zoomTo·fx·sfx는 null).`;
+
+export type QuickPlanSegment =
+  | { type: 'dialogue'; src: [number, number] }
+  | { type: 'narrate'; src: [number, number]; narration: string; voiceFile?: string };
+
+/** 저장된 편집표: 같은 원본(길이로 확인)을 올리면 AI 대신 이 구성을 그대로 쓴다. */
+export type QuickPlan = {
+  id: string;
+  label: string;
+  /** 원본 길이(초)와 허용 오차 */
+  duration: number;
+  tolerance: number;
+  title: [string, string];
+  /** 음성 인식 결과의 표기 교정(앞 → 뒤) */
+  textFixes: Array<[string, string]>;
+  segments: QuickPlanSegment[];
+};
+
+/** 「교권보호국」 제1화(49:19.7) 하이라이트 90초판. 내레이션 음성은 서버 assets/quick/에 있다. */
+export const QUICK_PLANS: QuickPlan[] = [
+  {
+    id: 'ep1-highlight',
+    label: '교권보호국 제1화 하이라이트',
+    duration: 2959.67,
+    tolerance: 1,
+    title: ['어른이 애들을 무서워하면', '[세상은 망한다]'],
+    textFixes: [['대세 나한테', '대석이 나한테'], ['태석', '대석'], ['전타', '전따'], ['교권 보호국', '교권보호국'], ['교권보호구', '교권보호국'], ['목머로', '몸으로']],
+    segments: [
+      { type: 'dialogue', src: [807.8, 815.0] },
+      { type: 'narrate', src: [337.5, 345.9], narration: '학생이 세상을 떠나도 조용했던 학교. 그곳에 교권보호국이 나타났습니다.', voiceFile: 'ep1-n6.mp3' },
+      { type: 'dialogue', src: [17.5, 27.7] },
+      { type: 'narrate', src: [571.5, 577.5], narration: '그리고 그날, 한 남자가 이 학교에 발령을 받습니다.', voiceFile: 'ep1-n2.mp3' },
+      { type: 'dialogue', src: [577.5, 582.0] },
+      { type: 'dialogue', src: [665.9, 673.3] },
+      { type: 'dialogue', src: [712.6, 721.3] },
+      { type: 'dialogue', src: [725.6, 732.3] },
+      { type: 'dialogue', src: [1007.9, 1011.5] },
+      { type: 'dialogue', src: [1036.8, 1042.0] },
+      { type: 'dialogue', src: [1316.6, 1322.9] },
+      { type: 'dialogue', src: [2588.9, 2597.8] },
+      { type: 'dialogue', src: [2745.2, 2750.0] },
+      { type: 'narrate', src: [2815.0, 2822.6], narration: '어른이 무서워하지 않는 학교. 교권보호국 1화에서 확인하세요.', voiceFile: 'ep1-n5.mp3' },
+    ],
+  },
+];
+
+/** 원본 길이로 저장된 편집표를 찾는다. */
+export function findQuickPlan(duration: number): QuickPlan | undefined {
+  return QUICK_PLANS.find((p) => Math.abs(p.duration - duration) <= p.tolerance);
+}
+
+/** 음성 인식 결과에 표기 교정을 적용한다. */
+export function applyTextFixes(text: string, fixes: QuickPlan['textFixes']): string {
+  return fixes.reduce((s, [from, to]) => s.split(from).join(to), text);
+}

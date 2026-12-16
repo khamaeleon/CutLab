@@ -18,7 +18,7 @@ import { FocusPicker } from '../new/FocusPicker';
 import { ScreenSettings } from '../new/ScreenSettings';
 
 import { QaPanel } from '../editor/QaPanel';
-import { CapcutExport } from '../editor/CapcutExport';
+import { CapcutDraftButton, CapcutExport } from '../editor/CapcutExport';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
@@ -94,7 +94,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
     const sfxSrcs: ShortProps['sfxSrcs'] = {};
     for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
     return {
-      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, subtitles: buildSubtitles(t, detail?.utterances ?? []),
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), subtitles: buildSubtitles(t, detail?.utterances ?? []),
       sfxSrcs, channel: detail?.channel,
     };
   }, [fitted, id, detail?.utterances, detail?.channel]);
@@ -290,6 +290,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
           </button>
           {p.status === 'done' ? <a className="button" href={fileUrl(id, 'output.mp4')} download={`${p.work.title}.mp4`}>다운로드</a> : null}
           {p.status === 'done' ? <CapcutExport id={id} title={p.work.title} ready={!!detail.hasCapcut} disabled={busy} onExport={() => run(async () => (await api.exportCapcut(id), api.get(id)))} /> : null}
+          {detail.timeline ? <CapcutDraftButton id={id} disabled={busy || dirty} note={dirty ? '변경 저장을 먼저 눌러 주세요' : undefined} /> : null}
         </div>
       </header>
 

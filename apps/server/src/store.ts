@@ -33,6 +33,10 @@ export type Project = {
   /** 목표 길이(초) */
   targetSec?: TargetSec;
   editingPreset?: 'reference-story';
+  /** 바로 만들기 배경음악(프로젝트 폴더 기준 파일) */
+  music?: { file: string; name: string };
+  /** 바로 만들기에서 쓴 저장된 편집표 id(같은 원본이면 AI 대신 사용) */
+  quickPlan?: string;
   /** 라이브러리에서 고른 구간들(이어붙여 source.mp4를 만든다) */
   clips?: Array<{ libraryId: string; start: number; end: number }>;
   style?: Style;
@@ -55,6 +59,9 @@ type CreateInput = {
   style?: Style;
   sources?: Attribution[];
   editingPreset?: 'reference-story';
+  /** 배경음악 원본 파일(프로젝트 폴더로 복사한다) */
+  musicFile?: { path: string; name: string };
+  quickPlan?: string;
 } & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
 
 const projectsRoot = () => join(loadConfig().home, 'projects');
@@ -82,9 +89,15 @@ export async function createProject(input: CreateInput): Promise<Project> {
     targetSec: input.targetSec ?? 60,
     style: input.style ?? DEFAULT_STYLE,
     ...(input.editingPreset && { editingPreset: input.editingPreset }),
+    ...(input.quickPlan && { quickPlan: input.quickPlan }),
     ...(input.clips && { clips: input.clips }),
     ...(input.sources?.length && { sources: input.sources }),
   };
+  if (input.musicFile) {
+    const file = `music${extname(input.musicFile.path).toLowerCase() || '.mp3'}`;
+    await copyFile(input.musicFile.path, join(dir, file));
+    p.music = { file, name: input.musicFile.name };
+  }
   await writeJsonAtomic(join(dir, 'project.json'), p);
   return p;
 }

@@ -1,5 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { clampExtras, stripEmphasis, trimBreaths, type Extras, type Timeline, type Utterance } from '@cutlab/core';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { audioDurationMs } from '../media/probe';
+import { normalizeVoice, presetVoiceHash } from '../tts/narrate';
 import { getSettings } from '../settings';
 import { loadConfig } from '../config';
 import { textCost } from '../cost';
@@ -59,8 +63,11 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const cfg = loadConfig();
     const pre = (await store.loadJson<Preprocessed>(id, 'preprocess.json'))!;
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
+    const project = await store.getProject(id);
+    const plan = project.quickPlan ? QUICK_PLANS.find((x) => x.id === project.quickPlan) : undefined;
+    if (plan) return await fromPlan(id, plan, pre, utterances);
     const settings = await getSettings();
-    const extras = (await store.getProject(id)).style?.extras ?? settings.extras;
+    const extras = project.style?.extras ?? settings.extras;
     const input = await buildInput(id, pre, utterances, extras, settings.channelName);
 
     let result: Analysis | null = null;
@@ -76,7 +83,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     if (!result) throw new Error('AI 분석 결과를 해석하지 못했어요. 다시 시도해 주세요');
 
     const p = await store.getProject(id);
-    const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras });
+    const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: p.editingPreset === 'reference-story' });
     // 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만들고, 이어지는 대사는 살짝 확대한다.
     const segments = p.editingPreset ? planned : trimBreaths(planned, utterances);
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
@@ -99,6 +106,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       overrides: [],
       ...(card && { commentCard: card }),
       ...(p.style?.layout && { layout: p.style.layout }),
+      ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
       ...(thumb && { thumbnail: thumb }),
     });
     await store.saveTimeline(id, timeline);
@@ -108,4 +116,48 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     await store.updateProject(id, { status: 'error', error: (e as Error).message });
     throw e;
   }
+}
+
+const QUICK_ASSETS = join(dirname(fileURLToPath(import.meta.url)), '../../assets/quick');
+
+/** 저장된 편집표로 타임라인을 만든다(AI 호출 없음). 자막 표기를 교정하고, 미리 만든 내레이션 음성을 넣는다. */
+async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utterances: Utterance[]): Promise<Timeline> {
+  const p = await store.getProject(id);
+  await store.saveJson(id, 'utterances.json', utterances.map((u) => ({ ...u, text: applyTextFixes(u.text, plan.textFixes) })));
+  const dir = store.projectDir(id);
+  await mkdir(join(dir, 'audio'), { recursive: true });
+  const segments: Segment[] = [];
+  for (const [i, s] of plan.segments.entries()) {
+    const sid = `s${i + 1}`;
+    const src: [number, number] = [Math.min(s.src[0], pre.duration), Math.min(s.src[1], pre.duration)];
+    if (s.type === 'dialogue') {
+      segments.push({ id: sid, type: 'dialogue', src });
+      continue;
+    }
+    let audio: { file: string; durationMs: number; textHash: string } | undefined;
+    if (s.voiceFile) {
+      const file = `audio/${sid}-preset.mp3`;
+      await copyFile(join(QUICK_ASSETS, s.voiceFile), join(dir, file));
+      await normalizeVoice(join(dir, file));
+      audio = { file, durationMs: await audioDurationMs(join(dir, file)), textHash: presetVoiceHash(stripEmphasis(s.narration)) };
+    }
+    segments.push({ id: sid, type: 'narrate', src, narration: s.narration, caption: 'auto', ...(audio && { audio }) });
+  }
+  const timeline: Timeline = {
+    version: 2,
+    editingPreset: 'reference-story',
+    format: 'story-recap',
+    title: plan.title,
+    workTitle: p.work.title,
+    source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
+    segments,
+    targetSec: p.targetSec ?? 120,
+    confirmed: false,
+    overrides: [],
+    ...(p.style?.layout && { layout: p.style.layout }),
+    ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
+  };
+  await store.saveTimeline(id, timeline);
+  await store.updateProject(id, { formatReason: `저장된 편집표(${plan.label})로 만들었어요` });
+  return timeline;
 }

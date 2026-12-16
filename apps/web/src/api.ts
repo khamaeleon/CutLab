@@ -158,7 +158,13 @@ export const api = {
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
-  quick: (libraryId: string) => call<Project>('/api/projects/quick', json('POST', { libraryId })),
+  quick: (libraryId: string, music?: File) => {
+    if (!music) return call<Project>('/api/projects/quick', json('POST', { libraryId }));
+    const form = new FormData();
+    form.append('libraryId', libraryId);
+    form.append('music', music);
+    return call<Project>('/api/projects/quick', { method: 'POST', body: form });
+  },
   library: () => call<LibraryItem[]>('/api/library'),
   uploadToLibrary: (file: File) => {
     const form = new FormData();
@@ -177,6 +183,7 @@ export const api = {
   override: (id: string, rule: GuardrailRule) => call<Detail>(`/api/projects/${id}/override`, json('POST', { rule })),
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
   exportCapcut: (id: string) => call<{ ok: true }>(`/api/projects/${id}/export-capcut`, json('POST')),
+  capcutDraft: (id: string) => call<{ name: string; folder: string; duration: number }>(`/api/projects/${id}/capcut-draft`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
   prepare: (body: { clips: Clip[]; reference?: Reference }) => call<Project>('/api/projects/prepare', json('POST', body)),

@@ -94,3 +94,17 @@ describe('accent and narration sizing', () => {
     expect(LayoutSchema.safeParse({ accentSize: 250 }).success).toBe(false);
   });
 });
+
+describe('바로 만들기 화면 구성', () => {
+  it('영상 칸 높이·확대 배율을 반영한다', async () => {
+    const { QUICK_LAYOUT, layoutY } = await import('../src');
+    const y = layoutY('story-recap', QUICK_LAYOUT, 'reference-story');
+    expect(y.videoY).toBe(605);
+    expect(y.videoH).toBe(710);
+    expect(y.videoZoom).toBe(1.4);
+    expect(y.titleY).toBe(270);
+    expect(y.subtitleY).toBe(1516);
+    expect(y.subtitleY).toBeGreaterThan(y.videoY + y.videoH);
+    expect(layoutY('story-recap', {}, 'reference-story').videoH).toBe(640);
+  });
+});

@@ -25,3 +25,23 @@ describe('CapcutExport', () => {
     expect(srt.getAttribute('download')).toBe('작품.srt');
   });
 });
+
+describe('CapcutDraftButton', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('CapCut 프로젝트를 만들고 이름을 알려 준다. 실패하면 서버 메시지를 보여 준다', async () => {
+    const { CapcutDraftButton } = await import('../src/editor/CapcutExport');
+    const { waitFor } = await import('@testing-library/react');
+    let ok = false;
+    const fetchMock = vi.fn(async () => ok
+      ? new Response(JSON.stringify({ name: 'CutLab_작품_1', folder: '/x', duration: 90 }), { status: 200 })
+      : new Response(JSON.stringify({ message: 'CapCut을 완전히 종료한 뒤 다시 눌러 주세요' }), { status: 409 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CapcutDraftButton id="p1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'CapCut 프로젝트로 보내기' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('종료'));
+    ok = true;
+    fireEvent.click(screen.getByRole('button', { name: 'CapCut 프로젝트로 보내기' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('CutLab_작품_1'));
+    expect(fetchMock).toHaveBeenCalledWith('/api/projects/p1/capcut-draft', expect.objectContaining({ method: 'POST' }));
+  });
+});

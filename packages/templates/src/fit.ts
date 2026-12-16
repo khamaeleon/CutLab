@@ -121,7 +121,7 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
         /(?:\d+[\d,]*[억만천원%]?|배신|위험|분노|사랑|갈등|비밀|반전|돈)/,
         (word) => '[' + word + ']',
       );
-      return { id: `${cue.id}:${index}`, start, end: at, text: highlighted };
+      return { ...cue, id: `${cue.id}:${index}`, start, end: at, text: highlighted };
     });
   }));
 }

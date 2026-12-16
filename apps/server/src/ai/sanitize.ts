@@ -37,10 +37,11 @@ function clampRect(r: Rect, w: number, h: number): Rect {
 }
 
 /** 시간 범위 정리, 정렬, 겹침 제거, 너무 짧은 구간 제거, 좌표 보정 후 id를 s1부터 붙인다. */
-export function sanitize(raw: RawSegment[], ctx: { duration: number; cropW: number; cropH: number; extras?: Extras }): Segment[] {
-  const items = raw
-    .map((s) => ({ ...s, start: clamp(Number(s.start) || 0, 0, ctx.duration), end: clamp(Number(s.end) || 0, 0, ctx.duration) }))
-    .sort((a, b) => a.start - b.start);
+export function sanitize(raw: RawSegment[], ctx: { duration: number; cropW: number; cropH: number; extras?: Extras; keepOrder?: boolean }): Segment[] {
+  const clamped = raw.map((s) => ({ ...s, start: clamp(Number(s.start) || 0, 0, ctx.duration), end: clamp(Number(s.end) || 0, 0, ctx.duration) }));
+  // keepOrder: 배열 순서가 출력 순서(바로 만들기의 훅 맨 앞 배치). 겹치는 구간만 버린다.
+  if (ctx.keepOrder) return sanitizeOrdered(clamped, ctx);
+  const items = clamped.sort((a, b) => a.start - b.start);
 
   const out: Segment[] = [];
   let lastEnd = 0;
@@ -69,6 +70,27 @@ export function sanitize(raw: RawSegment[], ctx: { duration: number; cropW: numb
     } else {
       out.push({ id, type: 'dialogue', src, ...(caption && { caption }), ...(effect && { effect }), ...ex });
     }
+  }
+  return out;
+}
+
+/** 순서를 지키는 정리: 앞서 받은 구간과 겹치는 구간은 버리고, 내레이션은 5개까지만 남긴다. */
+function sanitizeOrdered(items: RawSegment[], ctx: { cropW: number; cropH: number; extras?: Extras }): Segment[] {
+  const out: Segment[] = [];
+  const taken: Array<[number, number]> = [];
+  let narrationBlocks = 0;
+  for (const s of items) {
+    if (s.type === 'freeze' || s.end - s.start < MIN_LEN) continue;
+    if (taken.some(([a, b]) => s.start < b - 0.05 && s.end > a + 0.05)) continue;
+    let narration = s.narration?.trim() || '';
+    if (narration && ++narrationBlocks > 5) narration = '';
+    const caption = s.caption?.trim() || undefined;
+    const id = `s${out.length + 1}`;
+    const ex = extrasOf(s, ctx.extras ?? ON);
+    const src: [number, number] = [r3(s.start), r3(s.end)];
+    taken.push(src);
+    if (s.type === 'narrate' && narration) out.push({ id, type: 'narrate', src, narration, caption: caption ?? 'auto', ...ex });
+    else out.push({ id, type: 'dialogue', src, ...(caption && { caption }), ...ex });
   }
   return out;
 }

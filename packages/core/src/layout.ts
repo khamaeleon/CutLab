@@ -47,6 +47,10 @@ export const LayoutSchema = z.object({
   subtitleDy: z.number().int().min(-1200).max(1200).optional(),
   bottomDy: z.number().int().min(-1200).max(1200).optional(),
   videoDy: z.number().int().min(-1200).max(1200).optional(),
+  /** 영상 칸 높이(px). 없으면 포맷 기본 */
+  videoHeight: z.number().int().min(200).max(1600).optional(),
+  /** 참고 스타일에서 영상을 칸 너비에 맞춘 뒤 더 키우는 배율(1=그대로). 넘친 좌우는 잘린다 */
+  videoZoom: z.number().min(1).max(2).optional(),
   /** 영상 칸 안에서 원본의 어디를 보여 줄지(0=왼쪽/위, 0.5=가운데, 1=오른쪽/아래) */
   focusX: z.number().min(0).max(1).optional(),
   focusY: z.number().min(0).max(1).optional(),
@@ -119,8 +123,9 @@ export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-st
     subtitleColor: l.subtitleColor ?? (preset === 'reference-story' ? '#ffffff' : c.subtitleColor),
     dialogueColor: l.dialogueColor ?? (preset === 'reference-story' ? l.subtitleColor ?? '#ffffff' : c.dialogueColor),
     bottomColor: l.bottomColor ?? c.bottomColor,
-    videoY: clamp(b.videoY + (l.videoDy ?? 0), [0, 1920 - b.videoH]),
-    videoH: b.videoH,
+    videoY: clamp(b.videoY + (l.videoDy ?? 0), [0, 1920 - (l.videoHeight ?? b.videoH)]),
+    videoH: l.videoHeight ?? b.videoH,
+    videoZoom: l.videoZoom ?? 1,
     background: l.background ?? b.background,
     titleY: clamp(b.titleY + (l.titleDy ?? 0), LAYOUT_LIMITS.title),
     subtitleY: clamp(b.subtitleY + (l.subtitleDy ?? 0), LAYOUT_LIMITS.subtitle),
