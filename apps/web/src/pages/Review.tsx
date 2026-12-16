@@ -19,6 +19,7 @@ import { FocusPicker } from '../new/FocusPicker';
 import { BackgroundPicker, TextColors } from '../new/ScreenControls';
 
 import { QaPanel } from '../editor/QaPanel';
+import { CapcutExport } from '../editor/CapcutExport';
 import { ThumbnailPanel } from '../editor/ThumbnailPanel';
 import { UploadPanel } from '../editor/UploadPanel';
 import { TranslatePanel } from '../editor/TranslatePanel';
@@ -303,7 +304,7 @@ export const Review: React.FC<{ id: string }> = ({ id }) => {
         />
 
         {error ? <p className="error">{error}</p> : null}
-        {p.status === 'error' && p.error ? <p className="error">{p.error}</p> : null}
+        {(p.status === 'error' || p.status === 'done') && p.error ? <p className="error">{p.error}</p> : null}
 
         <div className="actions">
           <a className="button" href={`#/studio/${encodeURIComponent(id)}`}>편집실에서 계속 편집</a>
@@ -331,6 +332,7 @@ export const Review: React.FC<{ id: string }> = ({ id }) => {
               다운로드
             </a>
           ) : null}
+          {p.status === 'done' ? <CapcutExport id={id} title={p.work.title} ready={!!detail.hasCapcut} disabled={busy} onExport={() => run(async () => (await api.exportCapcut(id), api.get(id)))} /> : null}
         </div>
 
         {p.status === 'done' || detail.qa ? (

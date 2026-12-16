@@ -121,6 +121,8 @@ export type Detail = {
   suggestion?: Suggestion | null;
   channel?: { name: string };
   hasThumbnail?: boolean;
+  /** CapCut용 자막 없는 영상(output-clean.mp4)과 subtitles.srt가 준비됐는지 */
+  hasCapcut?: boolean;
 };
 
 export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'rendering'];
@@ -174,6 +176,7 @@ export const api = {
   confirm: (id: string) => call<Detail>(`/api/projects/${id}/confirm`, json('POST')),
   override: (id: string, rule: GuardrailRule) => call<Detail>(`/api/projects/${id}/override`, json('POST', { rule })),
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
+  exportCapcut: (id: string) => call<{ ok: true }>(`/api/projects/${id}/export-capcut`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),
   prepare: (body: { clips: Clip[]; reference?: Reference }) => call<Project>('/api/projects/prepare', json('POST', body)),

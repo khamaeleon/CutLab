@@ -128,6 +128,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | **CapCut용 내려받기(영상+SRT)**: 완성 뒤 편집실·검토 화면의 「CapCut용 영상+SRT 만들기」→ `POST /api/projects/:id/export-capcut`가 `render(id, { clean: true })`로 자막 없는 `output-clean.mp4`와 `subtitles.srt`(`templates/src/srt.ts`의 `toSrt`, [강조] 괄호 제거)를 만듦. 만드는 동안 상태는 `rendering`, 실패해도 완성 영상은 그대로라 `done`+`error`. 준비되면 `detail.hasCapcut`이 참이고 두 파일 링크가 나옴. 다시 렌더링하면 예전 CapCut용 파일은 지움. CapCut 프로젝트 파일(draft) 직접 만들기는 비공개·암호화 형식이라 하지 않음 |
 | (이번) | **편집기 배치는 큰 미리보기에서 바로**(`editor/PreviewLayoutOverlay.tsx`): 텍스트 칸을 열면 플레이어 위에 제목·자막·하단 제목 점선 틀이 생기고, 눌러 고른 뒤 위아래로 끌거나 ↑↓(Shift 50px)로 옮김. 영상은 '영상 ↕' 손잡이(영상 칸 클릭 재생은 그대로). 참고 스타일 배치(`layoutY` preset)와 표시 끔도 따름. 위치·배치 카드는 안내 문구 + (참고 스타일이면) 제목/자막 표시 체크만 남기고, 휴대폰 목업·크기·위치 슬라이더는 뺌(크기는 글꼴·크기 카드) |
 | (이번) | 검토 화면(`#/p/…`)에서도 '저장한 화면 구성' 제거 → 화면에서 템플릿을 고르는 곳이 없어 `new/LayoutTemplates.tsx`와 관련 CSS·테스트 삭제(글꼴 줄 테스트는 `typography-rows.test.tsx`로 이름 바꿈). 서버 설정의 `layoutTemplates` 필드는 남아 있음(쓰는 화면 없음) |
 | (이번) | 편집기에서 '저장한 화면 구성' 제거(텍스트 › 화면 구성 탭과 화면 구성 칸). 이제 화면 구성 템플릿을 고르는 곳은 검토 화면(`#/p/…`, Review.tsx)뿐. 설정의 `layoutTemplates` 저장 기능(서버)은 그대로 |

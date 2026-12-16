@@ -54,7 +54,8 @@ export type AppDeps = {
   /** 사용자가 각 단계에서 누른 AI 추천(테스트에서 대체) */
   suggest?: (id: string, provider?: AIProvider) => Promise<Suggestion>;
   voice?: VoiceProvider;
-  render?: (id: string) => Promise<string>;
+  /** clean: 자막을 넣지 않은 CapCut용 영상(output-clean.mp4)과 subtitles.srt */
+  render?: (id: string, opts?: { clean?: boolean }) => Promise<string>;
   /** 외부 HTTP(퍼블릭 도메인 검색·다운로드) */
   fetch?: typeof fetch;
   /** 한글 검색어 → 영어 */
@@ -162,7 +163,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const project = await store.getProject(id);
     const saved = await store.loadTimeline(id);
     const qa = (await store.loadJson<QaReport>(id, 'qa.json')) ?? null;
-    const extra = { suggestion: await store.loadJson(id, 'suggestion.json'), qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')) };
+    const extra = { suggestion: await store.loadJson(id, 'suggestion.json'), qa, channel: { name: (await getSettings()).channelName }, hasThumbnail: existsSync(join(store.projectDir(id), 'thumbnail.png')), hasCapcut: ['output-clean.mp4', 'subtitles.srt'].every((f) => existsSync(join(store.projectDir(id), f))) };
     if (!saved) return { project, timeline: null, issues: [], subtitles: [], stats: null, metadata: null, ...extra };
     const fitted = fitToNarration(saved);
     const overflow = fitted.overflow;
@@ -484,6 +485,15 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await store.removeFile(id, 'qa.json'); // 이전 영상의 검수 결과가 새 영상 것처럼 보이지 않게
     // 렌더링이 끝나면 자동 검수(실패해도 영상에는 영향 없음)
     void render(id).then(() => qaOnce(id)).catch(() => undefined);
+    return reply.status(202).send({ ok: true });
+  });
+
+  /** CapCut 등에서 이어 편집하도록 자막 없는 영상과 SRT 자막 파일을 만든다(완성 영상이 있을 때만). */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/export-capcut', async (req, reply) => {
+    const id = req.params.id;
+    const p = await ensureIdle(id);
+    if (p.status !== 'done' || !existsSync(join(store.projectDir(id), 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 CapCut용 파일을 만들 수 있어요');
+    void render(id, { clean: true }).catch(() => undefined);
     return reply.status(202).send({ ok: true });
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Timeline } from '@cutlab/core';
 import { preprocess } from '../src/media/preprocess';
@@ -38,6 +38,20 @@ describe('render', () => {
     expect(Number(j.format.duration)).toBeGreaterThan(3.8);
     expect(Number(j.format.duration)).toBeLessThan(4.3);
     expect((await store.getProject(p.id)).status).toBe('done');
+
+    // CapCut용: 자막 없는 영상 + SRT
+    const clean = await render(p.id, { clean: true });
+    expect(clean).toBe(join(store.projectDir(p.id), 'output-clean.mp4'));
+    const cj = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', clean]).toString());
+    expect(cj.streams[0].height).toBe(1920);
+    expect(Math.abs(Number(cj.format.duration) - Number(j.format.duration))).toBeLessThan(0.1);
+    const srt = readFileSync(join(store.projectDir(p.id), 'subtitles.srt'), 'utf8');
+    expect(srt).toContain('1\n00:00:00,000 --> ');
+    expect(srt).toContain('짧은 내레이션');
+    expect(existsSync(out)).toBe(true);
+    // 다시 렌더링하면 예전 CapCut용 파일은 지워진다.
+    await render(p.id);
+    expect(existsSync(clean)).toBe(false);
   }, 600000);
 
   it('re-renders after a new narration audio file is added', async () => {
