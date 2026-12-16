@@ -24,6 +24,7 @@ import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } fro
 import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
+import { createRenderQueue } from './render/queue';
 import { exportCapcutDraft, isCapcutRunning } from './capcut/draft';
 import * as store from './store';
 import * as library from './library';
@@ -126,7 +127,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     deps.voice ??
     routedVoice(openaiVoice(), cfg.elevenlabsKey ? elevenVoice({ apiKey: cfg.elevenlabsKey, model: cfg.elevenlabsModel }) : undefined);
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
-  const render = deps.render ?? realRender;
+  const renderQueue = createRenderQueue();
+  const render: NonNullable<AppDeps['render']> = (id, o) => renderQueue.run(id, () => (deps.render ?? realRender)(id, o));
   const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
   const suggestRecommendation = deps.suggest ?? ((id: string, provider?: AIProvider) => realSuggest(id, { provider }));
   const fetchImpl = deps.fetch ?? fetch;

@@ -171,7 +171,7 @@ export const Review: React.FC<{ id: string }> = ({ id }) => {
         </div>
         <p className="muted small">
           {total.toFixed(1)}초 · 비용 약 {Math.round(p.costUsd * 1450).toLocaleString()}원 · {STATUS_LABEL[p.status]}
-          {p.status === 'rendering' ? ` ${p.renderProgress ?? 0}%` : ''}
+          {p.status === 'rendering' ? (p.renderQueue ? ` · 대기 중 · ${p.renderQueue}번째` : ` ${p.renderProgress ?? 0}%`) : ''}
         </p>
       </div>
 

@@ -15,6 +15,8 @@ export type Project = {
   titles?: [string, string];
   formatReason?: string;
   renderProgress?: number;
+  /** 렌더 대기 순서(1부터). 대기 중일 때만 있다 */
+  renderQueue?: number;
   targetSec?: number;
   editingPreset?: 'reference-story';
   style?: Style;

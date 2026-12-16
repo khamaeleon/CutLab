@@ -30,6 +30,8 @@ export type Project = {
   titles?: [string, string];
   formatReason?: string;
   renderProgress?: number;
+  /** 렌더 대기 순서(1부터). 대기열에서 기다리는 동안만 있다 */
+  renderQueue?: number;
   /** 목표 길이(초) */
   targetSec?: TargetSec;
   editingPreset?: 'reference-story';
@@ -173,7 +175,7 @@ export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'tra
 export async function recoverInterrupted(): Promise<void> {
   for (const p of await listProjects()) {
     if (BUSY_STATUSES.includes(p.status)) {
-      await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요' });
+      await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요', renderQueue: undefined });
     }
   }
 }

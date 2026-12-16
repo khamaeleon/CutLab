@@ -64,6 +64,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
     finally { setBusy(false); }
   };
   const status = detail?.project.status;
+  const queued = status === 'rendering' && !!detail?.project.renderQueue;
   const working = !!status && BUSY.includes(status);
   return (
     <div className="quick-layout">
@@ -91,8 +92,8 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         <p className="muted small">오른쪽 규칙대로 장면을 고르고 편집해요. AI 분석과 음성 생성에 API 비용이 발생할 수 있어요. 업로드한 원본을 기준으로 제작해 주세요.</p>
         <button className="primary" disabled={busy || item?.status !== 'ready'} onClick={() => void start()}>바로 만들기</button>
       </> : !detail ? <p role="status">프로젝트 불러오는 중…</p> : <>
-        <p role="status">{STATUS_LABEL[detail.project.status]}{status === 'rendering' ? ' · ' + (detail.project.renderProgress ?? 0) + '%' : ''}</p>
-        {working && <progress aria-label="제작 진행" {...(status === 'rendering' ? { value: detail.project.renderProgress ?? 0, max: 100 } : {})} />}
+        <p role="status">{STATUS_LABEL[detail.project.status]}{status === 'rendering' ? (queued ? ` · 대기 중 · ${detail.project.renderQueue}번째` : ' · ' + (detail.project.renderProgress ?? 0) + '%') : ''}</p>
+        {working && <progress aria-label="제작 진행" {...(status === 'rendering' && !queued ? { value: detail.project.renderProgress ?? 0, max: 100 } : {})} />}
         {status === 'done' && <video className="quick-result" controls src={fileUrl(id, 'output.mp4')} />}
         {!working && <div className="quick-actions">
           {status === 'done' && <a className="button primary" href={fileUrl(id, 'output.mp4')} download="cutlab-story.mp4">영상 저장</a>}
