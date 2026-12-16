@@ -1,6 +1,6 @@
 # CutLab 인수인계 (HANDOFF)
 
-마지막 갱신: 2026-12-16 · 테스트 353개 통과(렌더 테스트는 `CUTLAB_BROWSER` 지정)
+마지막 갱신: 2026-12-16 · 테스트 431개 통과(7개 건너뜀)(렌더 테스트는 `CUTLAB_BROWSER` 지정)
 
 다음 작업자(Codex 등)가 바로 이어서 일할 수 있도록 현재 상태, 작업 방식, 남은 일을 정리한 문서예요. 제품 소개와 설치법은 `README.md`, 처음 설계는 `docs/superpowers/specs/2026-12-07-cutlab-design.md`, 단계별 계획은 `docs/superpowers/plans/`에 있어요.
 
@@ -129,6 +129,7 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | **원격 접속(Cloudflare Tunnel + Access, 본인+친구)**: 요청마다 Access JWT(또는 로컬 규칙)로 사람을 정해(`auth.ts`·`context.ts`) 그 사람 폴더(`CUTLAB_HOME/users/<slug>`)를 씀, 주인 전용 기능은 서버 403 + 화면 숨김(`GET /api/me`), 큰 영상 50 MB 조각 업로드, 렌더 서버 전체 단일 대기열, 구글 인증 state 검증, 빌드된 웹을 서버가 같이 내보냄(`npm run start`, `scripts/launchd/com.cutlab.server.plist`). 설정 방법은 `docs/remote-access.md`. 「내 폴더」 기능의 주인 전용 게이트는 `SourcePicker.tsx`의 `FolderList`에 있음(지금은 화면에 렌더되지 않음) |
 | (이번) | **바로 만들기 길이 보정**(`server/src/ai/quick-fit.ts`의 `fitQuickSegments`): AI가 지시를 어기고 긴 구간을 골라도(제2화에서 목표 90초 → 433초) 코드에서 맞춤. 대사 장면은 대사가 가장 많이 들어가는 10초 안쪽 창으로(대사 없으면 앞 6초), 내레이션 장면은 9초까지, 그래도 목표×1.1을 넘으면 말 비율이 낮은 본편 대사 장면부터 뺌(맨 앞 훅·내레이션은 유지, 본편 최소 3개). AI 결과가 목표의 1.5배를 넘으면 길이를 알려 주며 한 번 더 요청(`analyze.ts`의 `lengthFeedback`). 이미 타임라인이 있는 프로젝트는 '다시 시도'해도 분석을 건너뛰므로 보정이 적용되지 않음 |
 | (이번) | **CapCut 프로젝트로 보내기**(`server/src/capcut/draft.ts`, `POST /api/projects/:id/capcut-draft`): 렌더링 없이 타임라인을 CapCut 데스크톱 프로젝트(draft)로 만들어 `~/Movies/CapCut/User Data/Projects/com.lveditor.draft`(`CAPCUT_DRAFT_DIR`로 변경)에 넣고 `root_meta_info.json` 목록에 등록(처음 한 번 `.cutlab-backup`). CapCut 공식 편집 API는 없음. 형식은 CapCut 9.5(mac)의 JSON을 따라 했고 틀은 `assets/capcut/template.json`(기기 ID·경로를 지운 것). 영상 배치는 VideoBox와 같은 계산으로 보이는 원본 영역을 crop, 위치·배율로 옮김(참고 스타일 확대, 일반 cover·포커스·punch 반영, zoomTo 애니메이션·fx·효과음·댓글 카드는 빠짐). 제목·하단 제목·자막([강조]는 글자 범위 색), 내레이션 음성, 배경음악 트랙 포함. 미디어는 draft 폴더 `media/`에 하드링크(안 되면 복사) — CapCut이 다운로드 폴더 등 일부 위치를 못 읽기 때문. CapCut이 켜져 있으면 409(목록 파일을 덮어써 새 프로젝트가 사라질 수 있음). 버튼은 편집실·검토 화면·바로 만들기 완료 화면의 「CapCut 프로젝트로 보내기」. 예전 기록의 "draft는 암호화라 하지 않음"은 이 버전에선 해당 없음 |
 | (이번) | **바로 만들기 규칙·가이드·편집표**(`core/src/quick.ts`가 기준): 화면 오른쪽 `QuickGuide`가 `QUICK_GUIDE`를 보여 주고(보기 전용), AI 지시 `reference-story.ts`는 같은 `QUICK_PROMPT_RULES`(훅 맨 앞 → 연결 내레이션 → 본편 시간순 → 맥락 내레이션 → 마무리 내레이션, 내레이션 3개, 목표 90초, 제목 2줄째 [강조])를 씀. 훅을 맨 앞에 두려고 참고 스타일은 `sanitize(..., keepOrder)`로 배열 순서를 지킴(겹침만 버림). 화면은 `QUICK_LAYOUT`(검정 배경, 영상 칸 605~1315 + `videoZoom` 1.4, 제목 흰/노랑, 대사 흰·내레이션 노랑). **배경음악(선택)**: 바로 만들기에서 음악 파일을 올리면 프로젝트에 `music.*`로 복사하고 `timeline.music`(15%, 페이드 0.5/2초)을 `components/Music.tsx`가 깔아 줌. **저장된 편집표**: 원본 길이가 `QUICK_PLANS`와 ±1초면(제1화 2959.67초) AI 없이 편집표로 타임라인을 만들고(`analyze.ts`의 `fromPlan`), 자막 표기 교정(`textFixes`)과 `apps/server/assets/quick/`의 미리 만든 내레이션 음성(textHash `preset-…`, 문장을 고치면 새로 만듦)을 씀. 참고 스타일 자막을 구절로 나눌 때 `kind`를 잃던 문제도 고침(내레이션 색 적용) |

@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { fileURLToPath } from 'node:url';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -57,6 +59,8 @@ import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
+  /** 빌드된 웹(dist) 경로(테스트에서 대체). 기본은 apps/web/dist */
+  webDist?: string;
   /** Cloudflare Access JWT 검증(테스트에서 대체) */
   verifyAccessJwt?: VerifyJwt;
   runPipeline?: (id: string) => Promise<void>;
@@ -882,6 +886,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await ensureItem(req.params.id);
     return serveFile(reply, library.libraryDir(req.params.id), req.params['*'], req.headers.range);
   });
+
+  // 빌드된 웹을 같이 내보낸다. /api 경로가 먼저 등록돼 있어 그쪽이 우선이다. 화면 라우팅은 해시라 대체 경로는 필요 없다.
+  const webDist = deps.webDist ?? join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  if (existsSync(join(webDist, 'index.html'))) {
+    app.register(fastifyStatic, { root: webDist, wildcard: false });
+  }
 
   return app;
 }

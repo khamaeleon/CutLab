@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w @cutlab/server\" \"npm run dev -w @cutlab/web\"",
+    "start": "npm run build -w @cutlab/web && npm run start -w @cutlab/server",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "studio": "remotion studio packages/templates/src/Root.tsx",
