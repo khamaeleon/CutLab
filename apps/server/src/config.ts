@@ -36,7 +36,7 @@ export const expand = (p: string) => (p.startsWith('~') ? join(homedir(), p.slic
 /** 주인 데이터가 있는 기본 홈. */
 export const baseHome = () => expand(process.env.CUTLAB_HOME || '~/ShortsMaker');
 
-/** 사람별 홈: 주인은 기본 홈 그대로, 친구는 users/<slug>. */
+/** 사람별 홈: 주인은 기본 홈 그대로, 친구는 users/<slug>. user.id는 반드시 slugForEmail에서 나온 값이어야 한다(경로 안전). */
 export const homeFor = (user: User) => (user.owner ? baseHome() : join(baseHome(), 'users', user.id));
 
 /** 환경 변수는 호출할 때마다 읽는다(테스트에서 CUTLAB_HOME을 바꿀 수 있게). */
