@@ -10,7 +10,7 @@ if (!cfg.openaiKey) console.warn('⚠️  OPENAI_API_KEY가 없어요. 프로젝
 await forEachUser(async () => {
   await recoverInterrupted();
   await recoverLibrary();
-});
+}, (u, e) => console.warn(`${u.id}의 작업 복구에 실패했어요: ${(e as Error).message}`));
 void ensureSfx().catch((e) => console.warn('효과음 생성 실패:', e.message));
 const app = buildApp();
 app.listen({ port: cfg.port, host: '127.0.0.1' }).then(() => {

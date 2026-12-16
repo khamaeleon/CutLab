@@ -49,6 +49,7 @@ import { loadConfig } from './config';
 import { accessVerifier, allowedFriends, resolveUser, type VerifyJwt } from './auth';
 import { currentUser, enterAs } from './context';
 import { requireOwner } from './users';
+import { HttpError } from './http-error';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
@@ -83,12 +84,6 @@ export type AppDeps = {
 const MIME: Record<string, string> = {
   '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json',
 };
-
-export class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
 
 /** 저장소 폴더 안의 파일만 Range 지원으로 보낸다. */
 function serveFile(reply: FastifyReply, root: string, rel: string, range?: string) {
@@ -609,11 +604,11 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   // ── YouTube ──
   const oauthStates = new Set<string>();
   const uploading = new Set<string>();
-  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다) */
+  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다). 사람마다 채널이 달라 `사람id|시각`으로 둔다. */
   const reservedSlots = new Set<string>();
   const takenSlots = async () => [
     ...(await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x),
-    ...reservedSlots,
+    ...[...reservedSlots].filter((k) => k.startsWith(`${currentUser().id}|`)).map((k) => k.slice(currentUser().id.length + 1)),
   ];
   app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
   app.get<{ Querystring: { q?: string; order?: string } }>('/api/youtube/search', async (req) => {
@@ -706,7 +701,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const dir = store.projectDir(id);
     if (p.status !== 'done' || !existsSync(join(dir, 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 올릴 수 있어요');
     if (p.upload) throw new HttpError(409, `이미 올린 영상이에요: ${p.upload.url}`);
-    if (uploading.has(id)) throw new HttpError(409, '올리는 중이에요');
+    if (uploading.has(`${currentUser().id}|${id}`)) throw new HttpError(409, '올리는 중이에요');
     const b = req.body ?? {};
     const privacy = b.privacy;
     if (privacy !== 'public' && privacy !== 'private' && privacy !== 'scheduled') throw new HttpError(400, '공개 방식을 골라 주세요');
@@ -727,8 +722,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         publishAt = at.toISOString();
       }
     }
-    uploading.add(id);
-    if (publishAt) reservedSlots.add(publishAt);
+    uploading.add(`${currentUser().id}|${id}`);
+    if (publishAt) reservedSlots.add(`${currentUser().id}|${publishAt}`);
     try {
       const r = await uploadVideo(
         {
@@ -747,8 +742,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     } finally {
-      uploading.delete(id);
-      if (publishAt) reservedSlots.delete(publishAt);
+      uploading.delete(`${currentUser().id}|${id}`);
+      if (publishAt) reservedSlots.delete(`${currentUser().id}|${publishAt}`);
     }
   });
 

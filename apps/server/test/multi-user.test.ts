@@ -76,3 +76,27 @@ describe('사람별 데이터 분리', () => {
     expect(existsSync(join(loadConfig().home, 'users', friend.id))).toBe(true);
   });
 });
+
+describe('사람별 업로드 슬롯과 복구 격리', () => {
+  beforeEach(() => { useTempHome(); process.env.CUTLAB_USERS = 'friend@x.com'; });
+  afterEach(() => { for (const k of KEYS) delete process.env[k]; });
+
+  it('forEachUser continues after one person fails', async () => {
+    const seen: string[] = [];
+    const errs: string[] = [];
+    await forEachUser(async () => {
+      const id = (await import('../src/context')).currentUser().id;
+      seen.push(id);
+      if (id === 'owner') throw new Error('boom');
+    }, (u) => errs.push(u.id));
+    expect(seen).toEqual(['owner', friend.id]);
+    expect(errs).toEqual(['owner']);
+  });
+
+  it('owner and friend can reserve the same next slot', async () => {
+    const app = buildApp({ verifyAccessJwt: fakeVerify });
+    const a = (await app.inject({ url: '/api/youtube/next-slot' })).json().at;
+    const b = (await app.inject({ url: '/api/youtube/next-slot', headers: friendHeaders() })).json().at;
+    expect(b).toBe(a);
+  });
+});
