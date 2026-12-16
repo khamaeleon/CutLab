@@ -48,6 +48,7 @@ import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
 import { accessVerifier, allowedFriends, resolveUser, type VerifyJwt } from './auth';
 import { currentUser, enterAs } from './context';
+import { requireOwner } from './users';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
@@ -83,7 +84,7 @@ const MIME: Record<string, string> = {
   '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json',
 };
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
@@ -553,6 +554,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
 
   /** 타임라인을 CapCut 데스크톱 프로젝트로 만든다(렌더링 없이). CapCut이 켜져 있으면 목록 파일이 덮어써질 수 있어 막는다. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/capcut-draft', async (req) => {
+    requireOwner();
     const id = req.params.id;
     await ensureIdle(id);
     if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 CapCut 프로젝트로 보낼 수 있어요');
@@ -660,8 +662,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── 내 폴더 ──
-  app.get('/api/folders/files', async () => listLocalFiles());
+  app.get('/api/folders/files', async () => {
+    requireOwner();
+    return listLocalFiles();
+  });
   app.post<{ Body: { path?: string } }>('/api/library/local', async (req, reply) => {
+    requireOwner();
     const real = await resolveLocal(String(req.body?.path ?? ''));
     if (!real) throw new HttpError(400, '설정한 영상 폴더 안의 영상 파일만 가져올 수 있어요');
     await probeOrThrow(real, req.log);
@@ -753,10 +759,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── 채널 설정 ──
-  app.get('/api/settings', async () => getSettings());
+  // 친구는 내 컴퓨터의 폴더를 볼 수 없으니 감시 폴더는 늘 비운다.
+  const forUser = (s: Settings): Settings => (currentUser().owner ? s : { ...s, watchFolders: [] });
+  app.get('/api/settings', async () => forUser(await getSettings()));
   app.put<{ Body: Partial<Settings> }>('/api/settings', async (req) => {
     try {
-      return await saveSettings(req.body ?? {});
+      return forUser(await saveSettings(forUser((req.body ?? {}) as Settings)));
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
