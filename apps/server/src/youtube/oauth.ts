@@ -8,7 +8,12 @@ type Token = { refresh_token: string; access_token: string; expiry: number };
 
 export const SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
 export const tokenFile = () => join(loadConfig().home, 'youtube-token.json');
-export const redirectUri = () => `http://127.0.0.1:${loadConfig().port}/api/youtube/callback`;
+/** 원격 접속이면 PUBLIC_URL(끝 `/` 제거) 기반, 아니면 로컬 주소. 원격인데 PUBLIC_URL이 비면 빈 문자열. */
+export function redirectUri(remote: boolean): string {
+  if (!remote) return `http://127.0.0.1:${loadConfig().port}/api/youtube/callback`;
+  const base = (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
+  return base ? `${base}/api/youtube/callback` : '';
+}
 const creds = () => ({ id: process.env.YT_CLIENT_ID ?? '', secret: process.env.YT_CLIENT_SECRET ?? '' });
 
 export const isConfigured = () => Boolean(creds().id && creds().secret);
@@ -16,9 +21,9 @@ export const isConnected = () => existsSync(tokenFile());
 
 export const RECONNECT = 'YouTube 연결이 끊겼어요. 설정에서 다시 연결해 주세요';
 
-export function authUrl(state: string): string {
+export function authUrl(state: string, redirect: string): string {
   const q = new URLSearchParams({
-    client_id: creds().id, redirect_uri: redirectUri(), response_type: 'code', scope: SCOPE,
+    client_id: creds().id, redirect_uri: redirect, response_type: 'code', scope: SCOPE,
     access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
@@ -40,8 +45,8 @@ async function tokenRequest(fetchImpl: typeof fetch, params: Record<string, stri
   return { ok: res.ok, j };
 }
 
-export async function exchangeCode(code: string, fetchImpl: typeof fetch): Promise<void> {
-  const { ok, j } = await tokenRequest(fetchImpl, { code, grant_type: 'authorization_code', redirect_uri: redirectUri() });
+export async function exchangeCode(code: string, redirect: string, fetchImpl: typeof fetch): Promise<void> {
+  const { ok, j } = await tokenRequest(fetchImpl, { code, grant_type: 'authorization_code', redirect_uri: redirect });
   if (!ok || !j.refresh_token) throw new Error(`구글 인증에 실패했어요: ${j.error_description ?? j.error ?? '알 수 없는 오류'}`);
   await save({ refresh_token: j.refresh_token, access_token: j.access_token, expiry: Date.now() + Number(j.expires_in ?? 3600) * 1000 });
 }

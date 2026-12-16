@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { nextSlot } from '../src/youtube/schedule';
 import { getAccessToken, tokenFile } from '../src/youtube/oauth';
 import { uploadVideo } from '../src/youtube/upload';
 import * as store from '../src/store';
-import { useTempHome, work } from './helpers';
+import { fakeVerify, friendHeaders, useTempHome, work } from './helpers';
 import { makeLetterboxClip } from '../../../packages/templates/test/fixtures';
 
 describe('nextSlot', () => {
@@ -141,5 +141,62 @@ describe('upload route', () => {
     expect((await app.inject({ method: 'GET', url: '/api/youtube/status' })).json()).toEqual({ configured: true, connected: true });
     delete process.env.YT_CLIENT_ID;
     expect((await app.inject({ method: 'GET', url: '/api/youtube/status' })).json()).toMatchObject({ configured: false });
+  });
+});
+
+describe('oauth over the remote domain', () => {
+  const KEYS = ['CUTLAB_USERS', 'PUBLIC_URL', 'YT_CLIENT_ID', 'YT_CLIENT_SECRET'];
+  const saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const k of KEYS) saved[k] = process.env[k];
+    useTempHome();
+    process.env.YT_CLIENT_ID = 'cid';
+    process.env.YT_CLIENT_SECRET = 'secret';
+    process.env.CUTLAB_USERS = 'a@x.com,b@x.com';
+    process.env.PUBLIC_URL = 'https://cutlab.example.com/';
+  });
+  afterEach(() => {
+    for (const k of KEYS) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  });
+  const stateOf = (loc: string) => new URL(loc).searchParams.get('state') as string;
+
+  it('remote connect uses PUBLIC_URL as the redirect', async () => {
+    const app = buildApp({ verifyAccessJwt: fakeVerify });
+    const r = await app.inject({ url: '/api/youtube/connect', headers: friendHeaders('a@x.com') });
+    expect(new URL(r.headers.location as string).searchParams.get('redirect_uri')).toBe('https://cutlab.example.com/api/youtube/callback');
+  });
+
+  it('remote connect without PUBLIC_URL is a 400', async () => {
+    delete process.env.PUBLIC_URL;
+    const app = buildApp({ verifyAccessJwt: fakeVerify });
+    const r = await app.inject({ url: '/api/youtube/connect', headers: friendHeaders('a@x.com') });
+    expect(r.statusCode).toBe(400);
+    expect(r.body).toContain('PUBLIC_URL');
+  });
+
+  it('local connect keeps 127.0.0.1', async () => {
+    const app = buildApp({ verifyAccessJwt: fakeVerify });
+    const r = await app.inject({ url: '/api/youtube/connect' });
+    expect(new URL(r.headers.location as string).searchParams.get('redirect_uri')).toBe(`http://127.0.0.1:${loadConfig().port}/api/youtube/callback`);
+  });
+
+  it('state from one person is rejected for another', async () => {
+    const f = fakeFetch(() => json({ refresh_token: 'r', access_token: 'a', expires_in: 3600 }));
+    const app = buildApp({ verifyAccessJwt: fakeVerify, fetch: f });
+    const c = await app.inject({ url: '/api/youtube/connect', headers: friendHeaders('a@x.com') });
+    const state = stateOf(c.headers.location as string);
+    const r = await app.inject({ url: `/api/youtube/callback?code=c&state=${state}`, headers: friendHeaders('b@x.com') });
+    expect(r.body).toContain('만료');
+    expect(f.calls.length).toBe(0);
+  });
+
+  it('callback exchanges with the same redirect it started with', async () => {
+    const f = fakeFetch(() => json({ refresh_token: 'r', access_token: 'a', expires_in: 3600 }));
+    const app = buildApp({ verifyAccessJwt: fakeVerify, fetch: f });
+    const c = await app.inject({ url: '/api/youtube/connect', headers: friendHeaders('a@x.com') });
+    const state = stateOf(c.headers.location as string);
+    const r = await app.inject({ url: `/api/youtube/callback?code=c&state=${state}`, headers: friendHeaders('a@x.com') });
+    expect(r.body).toContain('연결됐어요');
+    expect(new URLSearchParams(f.calls[0].init.body).get('redirect_uri')).toBe('https://cutlab.example.com/api/youtube/callback');
   });
 });

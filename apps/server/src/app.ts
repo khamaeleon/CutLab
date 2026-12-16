@@ -31,7 +31,7 @@ import { getSettings, saveSettings } from './settings';
 import { sfxDir } from './sfx';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { runQa, type QaDeps, type QaReport } from './qa';
-import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
+import { authUrl, disconnect, exchangeCode, isConfigured, isConnected, redirectUri } from './youtube/oauth';
 import { nextSlot } from './youtube/schedule';
 import { uploadVideo } from './youtube/upload';
 import { translateProject } from './translate';
@@ -46,7 +46,7 @@ import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
-import { accessVerifier, allowedFriends, resolveUser, type VerifyJwt } from './auth';
+import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type VerifyJwt } from './auth';
 import { currentUser, enterAs } from './context';
 import { requireOwner } from './users';
 import { HttpError } from './http-error';
@@ -602,7 +602,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── YouTube ──
-  const oauthStates = new Set<string>();
+  /** 구글 인증 중인 요청: state → 시작한 사람과 그때 쓴 리디렉션 주소. */
+  const oauthStates = new Map<string, { userId: string; redirect: string }>();
   const uploading = new Set<string>();
   /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다). 사람마다 채널이 달라 `사람id|시각`으로 둔다. */
   const reservedSlots = new Set<string>();
@@ -671,20 +672,25 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
-  app.get('/api/youtube/connect', async (_req, reply) => {
+  app.get('/api/youtube/connect', async (req, reply) => {
     if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');
+    const redirect = redirectUri(!isLocalRequest(req.headers));
+    if (!redirect) throw new HttpError(400, 'PUBLIC_URL을 .env에 넣어 주세요');
     const state = randomBytes(16).toString('hex');
-    oauthStates.add(state);
-    return reply.redirect(authUrl(state));
+    oauthStates.set(state, { userId: currentUser().id, redirect });
+    return reply.redirect(authUrl(state, redirect));
   });
   app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/youtube/callback', async (req, reply) => {
     const { code, state, error } = req.query;
     const page = (msg: string) =>
       reply.type('text/html; charset=utf-8').send(`<!doctype html><meta charset="utf-8"><title>CutLab</title><body style="font-family:sans-serif;padding:40px"><h2>${msg}</h2><p>이 창을 닫고 CutLab으로 돌아가세요.</p><script>setTimeout(()=>window.close(),1500)</script>`);
     if (error) return page(`연결을 취소했어요 (${String(error).replace(/[<>&"]/g, '')})`);
-    if (!code || !state || !oauthStates.delete(state)) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    const started = state ? oauthStates.get(state) : undefined;
+    // 다른 사람이 받은 state로는 연결할 수 없다(조회 후 사람이 맞을 때만 소진).
+    if (!code || !state || !started || started.userId !== currentUser().id) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    oauthStates.delete(state);
     try {
-      await exchangeCode(code, fetchImpl);
+      await exchangeCode(code, started.redirect, fetchImpl);
       return page('YouTube 채널이 연결됐어요');
     } catch (e) {
       return page((e as Error).message.replace(/[<>&"]/g, ''));
