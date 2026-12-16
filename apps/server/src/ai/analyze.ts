@@ -11,7 +11,8 @@ import type { Preprocessed } from '../media/preprocess';
 import { openaiClient } from '../stt/transcribe';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
-import { referenceStorySystem, referenceStoryUser } from './reference-story';
+import { quickTargetSec, referenceStorySystem, referenceStoryUser } from './reference-story';
+import { fitQuickSegments } from './quick-fit';
 import { sanitize } from './sanitize';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
@@ -70,22 +71,32 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const extras = project.style?.extras ?? settings.extras;
     const input = await buildInput(id, pre, utterances, extras, settings.channelName);
 
-    let result: Analysis | null = null;
-    for (let attempt = 0; attempt < 2 && !result; attempt++) {
+    const ask = async (messages: unknown[]) => {
       const res = await client.responses.create({
         model: cfg.analysisModel,
-        input,
+        input: messages,
         text: { format: { type: 'json_schema', name: 'shorts_plan', strict: true, schema: ANALYSIS_JSON_SCHEMA } },
       });
       await store.addCost(id, textCost(cfg.analysisModel, res.usage));
-      result = parse(res.output_text);
-    }
+      return { text: res.output_text, result: parse(res.output_text) };
+    };
+    let result: Analysis | null = null;
+    let answer: string | undefined;
+    for (let attempt = 0; attempt < 2 && !result; attempt++) ({ text: answer, result } = await ask(input));
     if (!result) throw new Error('AI 분석 결과를 해석하지 못했어요. 다시 시도해 주세요');
 
     const p = await store.getProject(id);
-    const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: p.editingPreset === 'reference-story' });
-    // 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만들고, 이어지는 대사는 살짝 확대한다.
-    const segments = p.editingPreset ? planned : trimBreaths(planned, utterances);
+    const quick = p.editingPreset === 'reference-story';
+    const target = quickTargetSec(pre.duration);
+    // 바로 만들기: 목표 길이를 크게 벗어나면 이유를 알려 주고 한 번 더 요청한다(그래도 길면 아래 보정이 맞춘다).
+    const rawTotal = result.segments.reduce((t, x) => t + Math.max(0, x.end - x.start), 0);
+    if (quick && rawTotal > target * QUICK_RETRY_RATIO) {
+      const retry = await ask([...input, { role: 'assistant', content: answer ?? '' }, { role: 'user', content: lengthFeedback(rawTotal, target) }]);
+      if (retry.result) result = retry.result;
+    }
+    const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
+    // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
+    const segments = quick ? fitQuickSegments(planned, utterances, target) : p.editingPreset ? planned : trimBreaths(planned, utterances);
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
     const thumb = result.thumbnail && result.thumbnail.line1.trim()
@@ -161,3 +172,10 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
   await store.updateProject(id, { formatReason: `저장된 편집표(${plan.label})로 만들었어요` });
   return timeline;
 }
+
+/** 바로 만들기에서 AI 결과가 목표의 이 배수를 넘으면 한 번 더 요청한다 */
+const QUICK_RETRY_RATIO = 1.5;
+
+const lengthFeedback = (total: number, target: number) =>
+  `방금 결과의 전체 길이가 ${Math.round(total)}초로 목표 ${target}초보다 훨씬 깁니다. 편집 규칙을 다시 지켜 주세요: ` +
+  `각 대사 장면은 대사가 끝나는 지점까지 3~10초, 내레이션 장면은 정확히 3개(각 5~9초), 전체 ${target}초 안팎. 같은 형식으로 처음부터 다시 만드세요.`;

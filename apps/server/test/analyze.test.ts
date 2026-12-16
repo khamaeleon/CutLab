@@ -66,6 +66,36 @@ describe('analyze', () => {
     expect(JSON.stringify(client.calls[0].input)).toContain('비밀번호는 50 71 16');
   });
 
+  it('바로 만들기 결과가 목표보다 훨씬 길면 한 번 더 요청하고, 그래도 길면 목표 길이로 줄인다', async () => {
+    await store.updateProject(id, { editingPreset: 'reference-story' });
+    const pre = (await store.loadJson<any>(id, 'preprocess.json'))!;
+    await store.saveJson(id, 'preprocess.json', { ...pre, duration: 600 });
+    const lines = [];
+    for (let t = 0; t < 600; t += 2) lines.push({ start: t + 0.2, end: t + 1.7, text: '대사' });
+    await store.saveJson(id, 'utterances.json', lines);
+    const seg = (type: string, start: number, end: number) => ({ type, start, end, narration: type === 'narrate' ? '해설' : null, caption: null, zoomTo: null });
+    const long = {
+      ...good,
+      segments: [seg('dialogue', 500, 530), seg('narrate', 0, 20), ...[40, 100, 160, 220, 280, 340, 400].map((a) => seg('dialogue', a, a + 50)), seg('narrate', 560, 580)],
+    };
+    const client = fakeClient([JSON.stringify(long), JSON.stringify(long)]);
+    const t = await analyze(id, { client });
+    expect(client.calls).toHaveLength(2);
+    const retryInput = JSON.stringify(client.calls[1].input);
+    expect(retryInput).toContain('목표 90초보다 훨씬 깁니다');
+    const total = t.segments.reduce((n, s) => n + (s.type === 'freeze' ? s.dur : s.src[1] - s.src[0]), 0);
+    expect(total).toBeLessThanOrEqual(99);
+    expect(t.segments[0].type === 'dialogue' && t.segments[0].src[0]).toBeGreaterThanOrEqual(500);
+    expect(t.segments.at(-1)!.type).toBe('narrate');
+  });
+
+  it('바로 만들기 결과가 목표 근처면 다시 요청하지 않는다', async () => {
+    await store.updateProject(id, { editingPreset: 'reference-story' });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    expect(client.calls).toHaveLength(1);
+  });
+
   it('asks the AI to find the story itself when there is no prompt', async () => {
     await store.updateProject(id, { prompt: '' });
     const client = fakeClient([JSON.stringify(good)]);
