@@ -7,9 +7,15 @@ const RETRY_DELAYS_MS = [1000, 3000];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 다시 시도해도 소용없는 오류(4xx, 429 제외) */
+class Fatal extends Error {}
+
 async function asJson<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { message?: string }).message ?? `요청 실패 (${res.status})`);
+  if (!res.ok) {
+    const msg = (body as { message?: string }).message ?? `요청 실패 (${res.status})`;
+    throw res.status >= 400 && res.status < 500 && res.status !== 429 ? new Fatal(msg) : new Error(msg);
+  }
   return body as T;
 }
 
@@ -20,12 +26,14 @@ export async function uploadInChunks(
   fetchImpl: typeof fetch = fetch,
   chunkSize = CHUNK_SIZE,
   retryDelays = RETRY_DELAYS_MS,
+  onStage?: (s: 'uploading' | 'processing') => void,
 ): Promise<LibraryItem> {
   const { uploadId } = await asJson<{ uploadId: string }>(await fetchImpl('/api/uploads', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name: file.name, size: file.size }),
   }));
+  onStage?.('uploading');
   onProgress?.(0);
   for (let offset = 0; offset < file.size; offset += chunkSize) {
     const blob = file.slice(offset, Math.min(offset + chunkSize, file.size));
@@ -38,11 +46,12 @@ export async function uploadInChunks(
         }));
         break;
       } catch (e) {
-        if (attempt >= retryDelays.length) throw e;
+        if (e instanceof Fatal || attempt >= retryDelays.length) throw e; // 네트워크 오류·5xx·429만 다시 시도
         await sleep(retryDelays[attempt]);
       }
     }
     onProgress?.(Math.min(offset + blob.size, file.size) / file.size);
   }
+  onStage?.('processing');
   return asJson<LibraryItem>(await fetchImpl(`/api/uploads/${uploadId}/complete`, { method: 'POST' }));
 }

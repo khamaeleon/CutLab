@@ -37,15 +37,17 @@ const UploadBox: React.FC<{
 }> = ({ items, clips, onRemove, onPicked, onChanged }) => {
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState(0);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const upload = async (input: HTMLInputElement) => {
     const f = input.files?.[0];
     if (!f) return;
     setBusy(true);
     setPct(0);
+    setProcessing(false);
     setError('');
     try {
-      onPicked(await api.uploadToLibrary(f, (r) => setPct(Math.round(r * 100))));
+      onPicked(await api.uploadToLibrary(f, (r) => setPct(Math.round(r * 100)), (st) => setProcessing(st === 'processing')));
       onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -65,7 +67,7 @@ const UploadBox: React.FC<{
       <label className={`drop source-drop ${clips.length ? 'small add' : ''}`}>
         <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" aria-label="클립 파일" hidden disabled={busy} onChange={(e) => upload(e.currentTarget)} />
         <span className="source-upload-icon" aria-hidden="true">↑</span>
-        <strong>{busy ? `올리는 중 · ${pct}%` : clips.length ? '영상 하나 더 추가하기' : '영상을 여기에 끌어 놓거나'}</strong>
+        <strong>{busy ? (processing ? '처리 중…' : `올리는 중 · ${pct}%`) : clips.length ? '영상 하나 더 추가하기' : '영상을 여기에 끌어 놓거나'}</strong>
         <span className="source-upload-action">{busy ? '업로드 중' : '영상 파일 선택'}</span>
         <small>MP4, MOV, MKV, WEBM 지원</small>
       </label>

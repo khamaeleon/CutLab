@@ -170,7 +170,8 @@ export const api = {
   },
   library: () => call<LibraryItem[]>('/api/library'),
   /** 큰 파일도 올라가도록 조각으로 나눠 보낸다(진행률 0~1). */
-  uploadToLibrary: (file: File, onProgress?: (ratio: number) => void) => uploadInChunks(file, onProgress),
+  uploadToLibrary: (file: File, onProgress?: (ratio: number) => void, onStage?: (s: 'uploading' | 'processing') => void) =>
+    uploadInChunks(file, onProgress, undefined, undefined, undefined, onStage),
   reimport: (id: string) => call<LibraryItem>(`/api/library/${id}/reimport`, json('POST')),
   deleteFromLibrary: (id: string) => call<{ ok: true }>(`/api/library/${id}`, json('DELETE')),
   pdSearch: (source: 'archive' | 'commons', q: string) =>

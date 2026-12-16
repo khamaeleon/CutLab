@@ -836,13 +836,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       startUpload(String(req.body?.name ?? ''), Number(req.body?.size)));
     s.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req) => {
       if (!Buffer.isBuffer(req.body)) throw new HttpError(400, '조각 데이터가 없어요');
-      return writeChunk(req.params.id, Number(req.query.offset), req.body);
+      const q = req.query.offset;
+      return writeChunk(req.params.id, typeof q === 'string' && /^\d+$/.test(q) ? Number(q) : NaN, req.body);
     });
     s.post<{ Params: { id: string } }>('/api/uploads/:id/complete', async (req, reply) => {
       const { path, name } = await finishUpload(req.params.id);
-      await probeOrThrow(path, req.log);
-      const item = await library.addUpload(path, name);
-      await discardUpload(req.params.id);
+      let item: library.LibraryItem;
+      try {
+        await probeOrThrow(path, req.log);
+        item = await library.addUpload(path, name);
+      } finally {
+        await discardUpload(req.params.id); // 성공이든 실패든 큰 조각 파일을 남기지 않는다
+      }
       return reply.status(201).send(item);
     });
   });

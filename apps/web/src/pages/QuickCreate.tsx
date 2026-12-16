@@ -8,6 +8,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [music, setMusic] = useState<File | null>(null);
@@ -40,8 +41,8 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const upload = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     if (!file) return;
-    setBusy(true); setError(''); setItem(null); setPct(0);
-    try { setItem(await api.uploadToLibrary(file, (r) => setPct(Math.round(r * 100)))); }
+    setBusy(true); setError(''); setItem(null); setPct(0); setProcessing(false);
+    try { setItem(await api.uploadToLibrary(file, (r) => setPct(Math.round(r * 100)), (st) => setProcessing(st === 'processing'))); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); setPct(null); input.value = ''; }
   };
@@ -76,7 +77,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         <label className="drop source-drop quick-upload">
           <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" hidden disabled={busy} onChange={(e) => void upload(e.currentTarget)} />
           <span className="source-upload-icon" aria-hidden="true">↑</span>
-          <strong>{pct !== null ? `올리는 중 · ${pct}%` : busy ? '업로드 중…' : '영상 파일 선택'}</strong>
+          <strong>{pct !== null ? (processing ? '처리 중…' : `올리는 중 · ${pct}%`) : busy ? '업로드 중…' : '영상 파일 선택'}</strong>
           <small>MP4, MOV, MKV, WEBM</small>
         </label>
         {item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.status === 'error' ? item.error ?? '영상 처리 실패' : '영상 준비 중…'}</p>}
