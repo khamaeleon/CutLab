@@ -71,6 +71,20 @@ describe('바로 만들기 규칙·편집표', () => {
     } finally { await app.close(); }
   });
 
+  it('음악을 올리지 않으면 ElevenLabs 키가 있을 때만 자동 배경음악으로 표시한다', async () => {
+    const id = await readyItem(600);
+    const app = buildApp({ runPipeline: async () => {}, render: async () => 'output.mp4' });
+    try {
+      const off = (await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: id } })).json().id;
+      await settled(off);
+      expect((await store.getProject(off)).autoMusic).toBeUndefined();
+      process.env.ELEVENLABS_API_KEY = 'sk_test';
+      const on = (await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: id } })).json().id;
+      await settled(on);
+      expect((await store.getProject(on)).autoMusic).toBe(true);
+    } finally { delete process.env.ELEVENLABS_API_KEY; await app.close(); }
+  });
+
   it('편집표로 AI 없이 훅이 맨 앞인 타임라인과 미리 만든 내레이션 음성을 만든다', async () => {
     const id = await readyItem(2959.67);
     const app = buildApp({ runPipeline: async () => {}, render: async () => 'output.mp4' });

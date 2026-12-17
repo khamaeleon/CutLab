@@ -66,3 +66,10 @@ describe('sfx density', () => {
     expect(issues.find((i) => i.rule === 'sfx-density')?.severity).toBe('warn');
   });
 });
+
+it('바로 만들기 제목 2줄째는 [ ]가 없어도 강조 제목으로 그린다', async () => {
+  const { displayTitle } = await import('../src');
+  expect(displayTitle({ title: ['어른이 애들 무서워하면', '세상 망하거든'], editingPreset: 'reference-story' })).toEqual(['어른이 애들 무서워하면', '[세상 망하거든]']);
+  expect(displayTitle({ title: ['a', '[이미] 강조'], editingPreset: 'reference-story' })).toEqual(['a', '[이미] 강조']);
+  expect(displayTitle({ title: ['a', '그대로'] })).toEqual(['a', '그대로']);
+});

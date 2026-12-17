@@ -11,15 +11,15 @@ const referenceAccent = (text: string) => {
   return '#ffad66';
 };
 
-/** 내레이션 자막은 color·narrationFont, 원본 대사 자막은 dialogueColor·font로 그린다(둘 다 없으면 같은 모양). */
-export const Subtitle: React.FC<{ cues: Cue[]; y: number; base: number; color?: string; font?: string; dialogueColor?: string; narrationFont?: string; narrationBase?: number; colorful?: boolean; accentColor?: string }> = ({ cues, y, base, color = SUB_YELLOW, font = 'Pretendard', dialogueColor, narrationFont, narrationBase, colorful = false, accentColor }) => {
+/** 내레이션 자막은 color·narrationFont·narrationY, 원본 대사 자막은 dialogueColor·font·y로 그린다(없으면 같은 모양·자리). */
+export const Subtitle: React.FC<{ cues: Cue[]; y: number; narrationY?: number; base: number; color?: string; font?: string; dialogueColor?: string; narrationFont?: string; narrationBase?: number; colorful?: boolean; accentColor?: string }> = ({ cues, y, narrationY, base, color = SUB_YELLOW, font = 'Pretendard', dialogueColor, narrationFont, narrationBase, colorful = false, accentColor }) => {
   const t = useCurrentFrame() / FPS;
   const active = (c: Cue) => t >= c.start && t < c.end && !!c.text.trim();
   const cue = cues.filter((c) => c.id?.startsWith('custom-') && active(c)).at(-1) ?? cues.find(active);
   if (!cue) return null;
   const isDialogue = cue.kind === 'dialogue';
   return (
-    <div style={{ position: 'absolute', left: 50, right: 50, top: y }}>
+    <div style={{ position: 'absolute', left: 50, right: 50, top: cue.kind === 'narration' ? narrationY ?? y : y }}>
       <RichText
         text={cue.text}
         accent={colorful ? referenceAccent(cue.text) : "#FF4D6D"}

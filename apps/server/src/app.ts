@@ -48,6 +48,7 @@ import { identifyReference, type Identified, type RefInfo } from './pd/identify'
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
+import { addAutoMusic } from './music/auto';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
 import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type VerifyJwt } from './auth';
@@ -264,6 +265,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       const p = await store.getProject(id);
       // 단계별 만들기 2(참고 스타일 레시피)는 검토 화면에서 장면표를 확인한 뒤 사용자가 렌더링한다.
       if (p.status === 'error' || p.recipe) return;
+      await addAutoMusic(id);
       const d = await detail(id);
       if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
       const confirmed = { ...d.timeline, confirmed: true };
@@ -325,6 +327,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         ...(recipe && { recipe }),
         sources: item.attribution ? [item.attribution] : [],
         ...(music && { musicFile: music }),
+        ...(!music && !recipe && loadConfig().elevenlabsKey && { autoMusic: true }),
         ...(plan && !recipe && { quickPlan: plan.id }),
       });
       void finishReferenceStory(project.id);

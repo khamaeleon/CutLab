@@ -108,3 +108,14 @@ describe('바로 만들기 화면 구성', () => {
     expect(layoutY('story-recap', {}, 'reference-story').videoH).toBe(640);
   });
 });
+
+it('강조 제목·내레이션 자막 위치는 제목·대사 자막을 따라가고 따로 더 옮길 수 있다', () => {
+  const base = layoutY('story-recap', {}, 'reference-story');
+  expect(base.accentY).toBe(160 + Math.round(92 * 1.22));
+  expect(base.narrationY).toBe(base.subtitleY);
+  expect(base.accentDy).toBe(0);
+  const moved = layoutY('story-recap', { titleDy: 40, accentDy: 30, subtitleDy: -100, narrationDy: 200 }, 'reference-story');
+  expect(moved.accentY).toBe(200 + Math.round(92 * 1.22) + 30);
+  expect(moved.accentDy).toBe(30);
+  expect(moved.narrationY).toBe(1140 + 200);
+});
