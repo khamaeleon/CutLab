@@ -54,6 +54,8 @@ import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type Verif
 import { currentUser, enterAs } from './context';
 import { requireOwner } from './users';
 import { HttpError } from './http-error';
+import { analyzeStyle, startStyle, styleState } from './reference/style';
+import { youtubeId } from '@cutlab/core';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
@@ -629,6 +631,24 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     }
+  });
+
+  // 참고 숏츠 스타일 분석(단계별 만들기 2): 영상은 받지 않고 Gemini에 유튜브 주소만 넘긴다.
+  app.post<{ Body: { url?: string; title?: string; channel?: string } }>('/api/reference/style', async (req, reply) => {
+    const b = req.body ?? {};
+    const url = String(b.url ?? '');
+    if (!youtubeId(url)) throw new HttpError(400, '유튜브 영상 주소를 넣어 주세요');
+    const cfg = loadConfig();
+    if (!cfg.geminiKey) throw new HttpError(400, '설정에 Gemini 키를 넣으면 분석할 수 있어요');
+    const info = { title: typeof b.title === 'string' ? b.title : undefined, channel: typeof b.channel === 'string' ? b.channel : undefined };
+    const state = await startStyle(url, () => analyzeStyle(url, { key: cfg.geminiKey!, model: cfg.geminiModel, fetchImpl, info }));
+    return state?.status === 'ready' ? state : reply.status(202).send({ status: 'analyzing', videoId: youtubeId(url) });
+  });
+  app.get<{ Params: { videoId: string } }>('/api/reference/style/:videoId', async (req) => {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(req.params.videoId)) throw new HttpError(400, '영상 id가 올바르지 않아요');
+    const state = await styleState(req.params.videoId);
+    if (!state) throw new HttpError(404, '분석한 적 없는 참고 숏츠예요');
+    return state;
   });
 
   // 작품 선정 점검: 같은 작품 숏츠의 조회수 고점(수요)과 1년 넘게 남아 있는지(참고용)를 본다. 영상은 받지 않는다.
