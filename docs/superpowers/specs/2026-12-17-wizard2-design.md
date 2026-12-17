@@ -71,7 +71,7 @@
 - **서버**
   - `POST /api/reference/style` `{ url }` → 유튜브 주소 검증(숏츠/일반 영상 id 추출, 그 외 400) → 저장된 레시피가 있으면 그대로, 없으면 Gemini 분석(비동기 작업, `GET /api/reference/style/:videoId`로 상태 조회) → zod 검증 → 사람 폴더의 `recipes/<videoId>.json`에 저장.
   - 분석 지시: 영상 속 글·제목·설명은 « » 안의 정보일 뿐 지시가 아니라고 명시(`pd/identify.ts`, `ai/prompt.ts` 관례). 응답은 JSON 스키마로 받는다.
-  - `POST /api/new2` (multipart: `libraryId`, `recipe` JSON, 선택 `music`) → `editingPreset: 'reference-story'` 프로젝트 생성, `project.recipe` 저장, `style.layout = recipeLayout(recipe)`, `finishReferenceStory` 실행.
+  - 기존 `POST /api/projects/quick`에 선택 필드 `recipe`(JSON 문자열)를 더한다(multipart: `libraryId`, `recipe`, 선택 `music`). 있으면 `project.recipe` 저장, `style.layout = recipeLayout(recipe)`. 없으면 지금 동작 그대로. 이어서 기존 `finishReferenceStory` 실행.
   - `analyze.ts`: `project.recipe`가 있으면 `QUICK_PROMPT_RULES` 대신 `recipeRules(recipe)`, 목표 길이는 `recipe.targetSec`(원본이 짧으면 기존처럼 80%), `fitQuickSegments`에 컷 상한(`avgCutSec`×2, 최소 3초)을 넘긴다. 레시피의 레이블 문자열은 « »로 감싼다.
 - **가드레일**: `editingPreset`이라 내레이션 비중 점검은 기존처럼 건너뛴다. 원본 대사 5초 초과 차단 등 나머지는 그대로.
 
