@@ -68,7 +68,11 @@ export const QUICK_GUIDE: QuickGuideSection[] = [
   },
   {
     heading: '배경음악(선택)',
-    items: [`올린 파일을 영상 전체에 볼륨 ${Math.round(QUICK_MUSIC.volume * 100)}%로 깔아요`, `시작 ${QUICK_MUSIC.fadeIn}초 페이드인, 끝 ${QUICK_MUSIC.fadeOut}초 페이드아웃`],
+    items: [
+      '올리지 않으면 영상 내용에 어울리는 연주곡을 ElevenLabs로 새로 만들어요(1분에 약 $0.15)',
+      `영상 전체에 볼륨 ${Math.round(QUICK_MUSIC.volume * 100)}%로 깔아요`,
+      `시작 ${QUICK_MUSIC.fadeIn}초 페이드인, 끝 ${QUICK_MUSIC.fadeOut}초 페이드아웃`,
+    ],
   },
 ];
 

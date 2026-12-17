@@ -2,7 +2,7 @@ import { uploadInChunks } from './upload';
 import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang, StyleRecipe } from '@cutlab/core';
 
 export type ProjectStatus =
-  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'composing' | 'draft' | 'rendering' | 'done' | 'error';
 
 export type Project = {
   id: string;
@@ -26,6 +26,11 @@ export type Project = {
   upload?: UploadRecord;
   reference?: Reference;
   suggestError?: string;
+  /** 바로 만들기에서 ElevenLabs로 배경음악을 자동으로 만드는지 */
+  autoMusic?: boolean;
+  music?: { file: string; name: string };
+  /** 자동 배경음악을 만들지 못한 사유 */
+  musicError?: string;
   translatedFrom?: { id: string; lang: string };
 };
 
@@ -128,7 +133,7 @@ export type Detail = {
   hasCapcut?: boolean;
 };
 
-export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'rendering'];
+export const BUSY: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'composing', 'rendering'];
 
 export const STATUS_LABEL: Record<ProjectStatus, string> = {
   uploaded: '업로드됨',
@@ -138,6 +143,7 @@ export const STATUS_LABEL: Record<ProjectStatus, string> = {
   setup: '설정 중',
   analyzing: '장면 분석 중',
   voicing: '음성 생성 중',
+  composing: '배경음악 만드는 중',
   draft: '초안',
   rendering: '렌더링 중',
   done: '완료',

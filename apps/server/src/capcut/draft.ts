@@ -6,7 +6,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
 import {
-  AUDIO_LEVELS, coverRect, dbToGain, layoutY, segmentDuration, totalDuration,
+  AUDIO_LEVELS, coverRect, dbToGain, displayTitle, layoutY, segmentDuration, totalDuration,
   type Segment, type Timeline, type Utterance,
 } from '@cutlab/core';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
@@ -266,7 +266,7 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
       const color = cue.kind === 'dialogue' ? y.dialogueColor : y.subtitleColor;
       for (const c of splitCue(cue)) {
         addText(subs, c.text, c.start, Math.min(c.end, total), {
-          cy: y.subtitleY + (px * LINE_HEIGHT) / 2, px, color,
+          cy: (isNarration ? y.narrationY : y.subtitleY) + (px * LINE_HEIGHT) / 2, px, color,
           accent: t.editingPreset ? referenceAccent(c.text) : '#ff4d6d', renderIndex: 14000,
         });
       }
@@ -277,8 +277,8 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
   if (t.layout?.showTitle !== false || !t.editingPreset) {
     const titles = textTrack();
     const lineH = y.titleSize * LINE_HEIGHT;
-    t.title.forEach((line, i) => addText(titles, line, 0, total, {
-      cy: y.titleY + lineH * (i + 0.5), px: y.titleSize, color: y.titleColor, accent: y.accentColor, renderIndex: 15000 + i,
+    displayTitle(t).forEach((line, i) => addText(titles, line, 0, total, {
+      cy: y.titleY + lineH * (i + 0.5) + (i === 1 ? y.accentDy : 0), px: y.titleSize, color: y.titleColor, accent: y.accentColor, renderIndex: 15000 + i,
     }));
     if (y.bottomY !== null && t.workTitle.trim()) {
       addText(titles, t.workTitle, 0, total, {

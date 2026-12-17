@@ -40,8 +40,8 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
       )}
       <div style={{ position: 'absolute', top: y.titleY, left: 40, right: 40 }}>
         {t.title.map((line, i) => (
+          <div key={i} style={i === 1 && y.accentDy ? { position: 'relative', top: y.accentDy } : undefined}>
           <RichText
-            key={i}
             text={i === 1 && !line.includes('[') ? `[${line}]` : line}
             accent={y.accentColor}
             accentFont={y.accentFont}
@@ -53,6 +53,7 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
             font={y.titleFont}
             stroke={Math.max(4, Math.round(y.titleSize * 0.12))}
           />
+          </div>
         ))}
       </div>
       <VideoBox t={t} x={0} y={y.videoY} W={1080} H={y.videoH} videoSrc={videoSrc} audioSrcs={audioSrcs}>
@@ -65,7 +66,7 @@ export const MessageLayout: React.FC<ShortProps> = ({ timeline: t, videoSrc, aud
           CutLab
         </div>
       </VideoBox>
-      <Subtitle cues={subtitles} y={y.subtitleY} base={y.subtitleSize} narrationBase={y.narrationSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} />
+      <Subtitle cues={subtitles} y={y.subtitleY} narrationY={y.narrationY} base={y.subtitleSize} narrationBase={y.narrationSize} color={y.subtitleColor} font={y.subtitleFont} dialogueColor={y.dialogueColor} narrationFont={y.narrationFont} />
     </AbsoluteFill>
   );
 };

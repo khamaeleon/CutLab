@@ -8,7 +8,7 @@ import { loadConfig } from './config';
 import { writeJsonAtomic } from './util/fs';
 
 export type ProjectStatus =
-  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
+  | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'composing' | 'draft' | 'rendering' | 'done' | 'error';
 
 /** 참고로 고른 유튜브 숏츠(영상은 받지 않고 정보만) */
 export type Reference = {
@@ -39,6 +39,10 @@ export type Project = {
   recipe?: StyleRecipe;
   /** 바로 만들기 배경음악(프로젝트 폴더 기준 파일) */
   music?: { file: string; name: string };
+  /** 바로 만들기에서 음악을 올리지 않아 ElevenLabs로 자동 배경음악을 만든다 */
+  autoMusic?: boolean;
+  /** 자동 배경음악을 만들지 못한 사유(영상은 음악 없이 만든다) */
+  musicError?: string;
   /** 바로 만들기에서 쓴 저장된 편집표 id(같은 원본이면 AI 대신 사용) */
   quickPlan?: string;
   /** 라이브러리에서 고른 구간들(이어붙여 source.mp4를 만든다) */
@@ -65,6 +69,7 @@ type CreateInput = {
   editingPreset?: 'reference-story';
   /** 배경음악 원본 파일(프로젝트 폴더로 복사한다) */
   musicFile?: { path: string; name: string };
+  autoMusic?: boolean;
   quickPlan?: string;
   recipe?: StyleRecipe;
 } & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
@@ -95,6 +100,7 @@ export async function createProject(input: CreateInput): Promise<Project> {
     style: input.style ?? DEFAULT_STYLE,
     ...(input.editingPreset && { editingPreset: input.editingPreset }),
     ...(input.quickPlan && { quickPlan: input.quickPlan }),
+    ...(input.autoMusic && !input.musicFile && { autoMusic: true }),
     ...(input.recipe && { recipe: input.recipe }),
     ...(input.clips && { clips: input.clips }),
     ...(input.sources?.length && { sources: input.sources }),
@@ -173,7 +179,7 @@ export async function recentTitles(n = 5, excludeId?: string): Promise<string[]>
     .map((p) => p.titles!.join(' / '));
 }
 
-export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'rendering'];
+export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'transcribing', 'suggesting', 'analyzing', 'voicing', 'composing', 'rendering'];
 
 /** 서버가 작업 중에 꺼졌던 프로젝트를 오류로 바꿔 다시 시도할 수 있게 한다(서버 시작 시 호출). */
 export async function recoverInterrupted(): Promise<void> {

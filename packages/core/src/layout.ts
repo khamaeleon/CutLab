@@ -44,6 +44,10 @@ export const LayoutSchema = z.object({
   bottomFont: z.enum(FONT_IDS).optional(),
   bottomSize: z.number().int().min(18).max(120).optional(),
   titleDy: z.number().int().min(-1200).max(1200).optional(),
+  /** 제목 2줄째(강조 제목)를 1줄 바로 아래 기본 자리에서 더 옮긴 px. 제목을 옮기면 함께 움직인다 */
+  accentDy: z.number().int().min(-1200).max(1200).optional(),
+  /** 내레이션 자막을 대사 자막 자리에서 더 옮긴 px. 자막을 옮기면 함께 움직인다 */
+  narrationDy: z.number().int().min(-1200).max(1200).optional(),
   subtitleDy: z.number().int().min(-1200).max(1200).optional(),
   bottomDy: z.number().int().min(-1200).max(1200).optional(),
   videoDy: z.number().int().min(-1200).max(1200).optional(),
@@ -129,6 +133,12 @@ export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-st
     background: l.background ?? b.background,
     titleY: clamp(b.titleY + (l.titleDy ?? 0), LAYOUT_LIMITS.title),
     subtitleY: clamp(b.subtitleY + (l.subtitleDy ?? 0), LAYOUT_LIMITS.subtitle),
+    /** 강조 제목을 기본 자리(1줄 바로 아래)에서 더 옮긴 px */
+    accentDy: l.accentDy ?? 0,
+    /** 강조 제목(제목 2줄째)의 위쪽 y: 1줄 바로 아래 + accentDy */
+    accentY: clamp(clamp(b.titleY + (l.titleDy ?? 0), LAYOUT_LIMITS.title) + Math.round((l.titleSize ?? (format === 'story-recap' ? 92 : 84)) * 1.22) + (l.accentDy ?? 0), [0, 1880]),
+    /** 내레이션 자막의 위쪽 y: 대사 자막 자리 + narrationDy */
+    narrationY: clamp(clamp(b.subtitleY + (l.subtitleDy ?? 0), LAYOUT_LIMITS.subtitle) + (l.narrationDy ?? 0), LAYOUT_LIMITS.subtitle),
     bottomY: b.bottomY === null ? null : clamp(b.bottomY + (l.bottomDy ?? 0), LAYOUT_LIMITS.bottom),
   };
 }

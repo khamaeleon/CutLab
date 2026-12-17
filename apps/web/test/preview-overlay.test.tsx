@@ -46,4 +46,20 @@ describe('moving text in the big preview', () => {
     expect(screen.getByRole('slider', { name: '자막 위치' }).getAttribute('aria-valuenow')).toBe('1240');
     expect(screen.getByRole('slider', { name: '영상 위치' })).toBeTruthy();
   });
+  it('moves the accent title and narration subtitles apart from title and dialogue', () => {
+    const onChange = vi.fn();
+    const { container } = render(<PreviewLayoutOverlay format="story-recap" preset="reference-story" layout={{ titleDy: 20 }} onChange={onChange} />);
+    const accent = screen.getByRole('slider', { name: '강조 제목 위치' });
+    // 강조 제목은 제목 1줄 바로 아래(160+20 + 92*1.22)에 있다
+    expect(accent.getAttribute('aria-valuenow')).toBe(String(180 + Math.round(92 * 1.22)));
+    fireEvent.keyDown(accent, { key: 'ArrowDown' });
+    expect(onChange).toHaveBeenLastCalledWith({ titleDy: 20, accentDy: 10 });
+    const narration = screen.getByRole('slider', { name: '내레이션 자막 위치' });
+    expect(narration.getAttribute('aria-valuenow')).toBe('1240');
+    fireEvent.keyDown(narration, { key: 'ArrowUp', shiftKey: true });
+    expect(onChange).toHaveBeenLastCalledWith({ titleDy: 20, narrationDy: -50 });
+    // 같은 자리의 대사·내레이션 칸은 좌우로 나뉘어 둘 다 잡을 수 있다
+    expect(container.querySelector('.plo-part.left')?.getAttribute('aria-label')).toBe('자막 위치');
+    expect(container.querySelector('.plo-part.right')?.getAttribute('aria-label')).toBe('내레이션 자막 위치');
+  });
 });
