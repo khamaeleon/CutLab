@@ -1,5 +1,5 @@
 import { uploadInChunks } from './upload';
-import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang } from '@cutlab/core';
+import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang, StyleRecipe } from '@cutlab/core';
 
 export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'draft' | 'rendering' | 'done' | 'error';
@@ -162,13 +162,19 @@ export const api = {
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
-  quick: (libraryId: string, music?: File) => {
-    if (!music) return call<Project>('/api/projects/quick', json('POST', { libraryId }));
+  quick: (libraryId: string, music?: File, recipe?: StyleRecipe) => {
+    if (!music) return call<Project>('/api/projects/quick', json('POST', recipe ? { libraryId, recipe } : { libraryId }));
     const form = new FormData();
     form.append('libraryId', libraryId);
+    if (recipe) form.append('recipe', JSON.stringify(recipe));
     form.append('music', music);
     return call<Project>('/api/projects/quick', { method: 'POST', body: form });
   },
+  /** 참고 숏츠 스타일 분석(영상은 받지 않고 서버가 Gemini에 링크만 넘긴다) */
+  referenceStyle: (url: string, info?: { title?: string; channel?: string }) =>
+    call<{ status: 'ready'; recipe: StyleRecipe } | { status: 'analyzing'; videoId: string }>('/api/reference/style', json('POST', { url, ...info })),
+  referenceStyleStatus: (videoId: string) =>
+    call<{ status: 'ready'; recipe: StyleRecipe } | { status: 'analyzing' } | { status: 'error'; error: string }>(`/api/reference/style/${encodeURIComponent(videoId)}`),
   library: () => call<LibraryItem[]>('/api/library'),
   /** 큰 파일도 올라가도록 조각으로 나눠 보낸다(진행률 0~1). */
   uploadToLibrary: (file: File, onProgress?: (ratio: number) => void, onStage?: (s: 'uploading' | 'processing') => void) =>
