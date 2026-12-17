@@ -34,6 +34,14 @@ describe('normalizeRecipe', () => {
     expect(r.source).toEqual(src);
     expect(r.analyzedBy).toBe('gemini-test');
   });
+  it('cuts acts to the reference length', () => {
+    const r = normalizeRecipe({ durationSec: 96, acts: [
+      { role: 'a', startSec: 0, endSec: 40, description: '' },
+      { role: 'b', startSec: 39, endSec: 105, description: '' },
+      { role: 'c', startSec: 105, endSec: 120, description: '' },
+    ] }, src, meta);
+    expect(r.acts.map((x) => [x.startSec, x.endSec])).toEqual([[0, 40], [39, 96]]);
+  });
   it('falls back to the reference length, then 90 seconds', () => {
     expect(normalizeRecipe({ durationSec: 97 }, src, meta).targetSec).toBe(97);
     expect(normalizeRecipe('garbage', src, meta).targetSec).toBe(90);

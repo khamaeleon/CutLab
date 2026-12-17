@@ -57,6 +57,7 @@ npm run dev                    # 서버(5178) + 화면(5173)
 | `CLAUDE_MODEL` | `claude-sonnet-5` | Claude 추천 모델 |
 | `GEMINI_API_KEY` | | 선택. 새 프로젝트 2~5단계에서 Gemini 추천을 쓸 때 |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini 추천 모델 |
+| `GEMINI_VIDEO_MODEL` | `gemini-3.5-flash` | 단계별 만들기 2에서 참고 숏츠(유튜브 링크)를 보는 모델 |
 | `TMDB_API_READ_ACCESS_TOKEN` | | 3단계 작품 검색·자동 입력용. TMDB 계정 설정의 API 메뉴에서 발급 |
 | `STT_MODEL` | `whisper-1` | 대사 인식(문장별 타임스탬프 지원 모델) |
 | `TTS_MODEL` | `gpt-4o-mini-tts` | AI 음성. OpenAI 최신 TTS 모델로 바꿀 수 있어요 |

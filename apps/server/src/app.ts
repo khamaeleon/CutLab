@@ -651,7 +651,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const cfg = loadConfig();
     if (!cfg.geminiKey) throw new HttpError(400, '설정에 Gemini 키를 넣으면 분석할 수 있어요');
     const info = { title: typeof b.title === 'string' ? b.title : undefined, channel: typeof b.channel === 'string' ? b.channel : undefined };
-    const state = await startStyle(url, () => analyzeStyle(url, { key: cfg.geminiKey!, model: cfg.geminiModel, fetchImpl, info }));
+    const state = await startStyle(url, () => analyzeStyle(url, { key: cfg.geminiKey!, model: cfg.geminiVideoModel, fetchImpl, info }));
     return state?.status === 'ready' ? state : reply.status(202).send({ status: 'analyzing', videoId: youtubeId(url) });
   });
   app.get<{ Params: { videoId: string } }>('/api/reference/style/:videoId', async (req) => {

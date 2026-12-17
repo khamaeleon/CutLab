@@ -60,7 +60,7 @@ export async function analyzeStyle(url: string, opts: { key: string; model: stri
   if (!res.ok) throw new Error(`참고 숏츠를 분석하지 못했어요(${res.status}). 공개된 영상인지 확인해 주세요. ${body?.error?.message ?? ''}`.trim());
   const text = (body.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('');
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('참고 숏츠를 분석하지 못했어요: 결과를 읽을 수 없어요'); }
+  try { raw = JSON.parse(text); if (Array.isArray(raw)) raw = raw[0]; } catch { throw new Error('참고 숏츠를 분석하지 못했어요: 결과를 읽을 수 없어요'); }
   return normalizeRecipe(raw, { videoId, url: watch, title: opts.info?.title ?? '', channel: opts.info?.channel ?? '' }, { analyzedBy: opts.model, analyzedAt: new Date().toISOString() });
 }
 

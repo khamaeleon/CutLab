@@ -83,6 +83,8 @@ export function normalizeRecipe(raw: unknown, source: StyleRecipe['source'], met
   const acts = (Array.isArray(r.acts) ? r.acts : [])
     .map(obj)
     .map((a) => ({ role: str(a.role), startSec: Math.max(0, num(a.startSec) ?? 0), endSec: Math.max(0, num(a.endSec) ?? 0), description: str(a.description) }))
+    // 영상 길이를 넘는 구간 끝은 영상 끝으로 자른다(분석 모델이 길이를 넘겨 적는 일이 있다).
+    .map((a) => (durationSec > 0 ? { ...a, endSec: Math.min(a.endSec, durationSec) } : a))
     .filter((a) => a.endSec > a.startSec)
     .slice(0, 8);
   return {

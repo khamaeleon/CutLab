@@ -10,13 +10,13 @@ const RECIPE_JSON = JSON.stringify({
 });
 
 type Call = { url: string; body: any };
-function fakeGemini(opts: { status?: number; delayMs?: number } = {}) {
+function fakeGemini(opts: { status?: number; delayMs?: number; text?: string } = {}) {
   const calls: Call[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
     if (opts.status && opts.status !== 200) return new Response(JSON.stringify({ error: { message: 'Video is private' } }), { status: opts.status });
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: RECIPE_JSON }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: opts.text ?? RECIPE_JSON }] } }] }), { status: 200 });
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
 }
@@ -75,6 +75,17 @@ describe('참고 숏츠 스타일 분석', () => {
       expect(again.statusCode).toBe(200);
       expect(again.json().status).toBe('ready');
       expect(g.calls).toHaveLength(1);
+    } finally { await app.close(); }
+  });
+
+  it('영상 분석은 전용 모델(기본 gemini-3.5-flash)로 하고, 배열로 감싼 답도 읽는다', async () => {
+    const g = fakeGemini({ text: `[${RECIPE_JSON}]` });
+    const app = buildApp({ fetch: g.fetchImpl });
+    try {
+      await app.inject({ method: 'POST', url: '/api/reference/style', payload: { url: URL_SHORT } });
+      await vi.waitFor(async () => expect((await app.inject({ url: '/api/reference/style/yWTB4l5Tbng' })).json().status).toBe('ready'));
+      expect((await app.inject({ url: '/api/reference/style/yWTB4l5Tbng' })).json().recipe.avgCutSec).toBe(2.8);
+      expect(g.calls[0].url).toContain('/models/gemini-3.5-flash:generateContent');
     } finally { await app.close(); }
   });
 

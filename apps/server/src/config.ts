@@ -22,6 +22,8 @@ export type Config = {
   analysisModel: string;
   claudeModel: string;
   geminiModel: string;
+  /** 참고 숏츠(유튜브 영상) 분석 모델. 영상 보기는 오래 걸려 빠른 모델을 따로 쓴다 */
+  geminiVideoModel: string;
   sttModel: string;
   ttsModel: string;
   /** ElevenLabs(선택). 키가 있으면 성우 목록에 ElevenLabs 목소리가 추가된다 */
@@ -51,6 +53,7 @@ export function loadConfig(): Config {
     analysisModel: e.ANALYSIS_MODEL || 'gpt-5.4-mini',
     claudeModel: e.CLAUDE_MODEL || 'claude-sonnet-5',
     geminiModel: e.GEMINI_MODEL || 'gemini-3.8-flash',
+    geminiVideoModel: e.GEMINI_VIDEO_MODEL || 'gemini-3.5-flash',
     sttModel: e.STT_MODEL || 'whisper-1',
     ttsModel: e.TTS_MODEL || 'gpt-4o-mini-tts',
     elevenlabsKey: e.ELEVENLABS_API_KEY || undefined,
