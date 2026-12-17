@@ -11,7 +11,7 @@ import type { Preprocessed } from '../media/preprocess';
 import { openaiClient } from '../stt/transcribe';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
-import { quickTargetSec, referenceStorySystem, referenceStoryUser } from './reference-story';
+import { quickTargetSec, referenceSystemFor, referenceStoryUser } from './reference-story';
 import { fitQuickSegments } from './quick-fit';
 import { sanitize } from './sanitize';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
@@ -42,7 +42,7 @@ async function buildInput(id: string, pre: Preprocessed, utterances: Utterance[]
     content.push({ type: 'input_image', image_url: `data:image/jpeg;base64,${b64}`, detail: 'low' });
   }
   return [
-    { role: 'system', content: p.editingPreset === 'reference-story' ? referenceStorySystem : systemPrompt() },
+    { role: 'system', content: p.editingPreset === 'reference-story' ? referenceSystemFor(p, pre.duration) : systemPrompt() },
     { role: 'user', content },
   ];
 }
@@ -87,7 +87,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
 
     const p = await store.getProject(id);
     const quick = p.editingPreset === 'reference-story';
-    const target = quickTargetSec(pre.duration);
+    const target = quickTargetSec(pre.duration, p.recipe?.targetSec);
     // 바로 만들기: 목표 길이를 크게 벗어나면 이유를 알려 주고 한 번 더 요청한다(그래도 길면 아래 보정이 맞춘다).
     const rawTotal = result.segments.reduce((t, x) => t + Math.max(0, x.end - x.start), 0);
     if (quick && rawTotal > target * QUICK_RETRY_RATIO) {
@@ -96,7 +96,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     }
     const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
     // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
-    const segments = quick ? fitQuickSegments(planned, utterances, target) : p.editingPreset ? planned : trimBreaths(planned, utterances);
+    const segments = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : {}) : p.editingPreset ? planned : trimBreaths(planned, utterances);
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
     const thumb = result.thumbnail && result.thumbnail.line1.trim()

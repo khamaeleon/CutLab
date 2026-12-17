@@ -33,11 +33,11 @@ function linesIn(a: number, b: number, lines: Utterance[]) {
 const speech = (a: number, b: number, lines: Utterance[]) => linesIn(a, b, lines).reduce((t, u) => t + (u.end - u.start), 0);
 
 /** 대사 장면 하나를 대사 위주로 다듬는다. 길면 대사가 가장 많이 들어가는 창(최대 maxDialogue)을 고른다. */
-function fitDialogue(seg: Extract<Segment, { type: 'dialogue' }>, lines: Utterance[]): Segment {
+function fitDialogue(seg: Extract<Segment, { type: 'dialogue' }>, lines: Utterance[], maxDialogue: number): Segment {
   const [a, b] = seg.src;
   const inside = linesIn(a, b, lines);
-  if (!inside.length) return b - a > L.maxDialogue ? { ...seg, src: [a, r3(a + L.silentDialogue)] } : seg;
-  const span = L.maxDialogue - L.padBefore - L.padAfter;
+  if (!inside.length) return b - a > maxDialogue ? { ...seg, src: [a, r3(a + Math.min(L.silentDialogue, maxDialogue))] } : seg;
+  const span = maxDialogue - L.padBefore - L.padAfter;
   let best = { start: inside[0].start, end: inside[0].end, score: -1 };
   for (let i = 0; i < inside.length; i++) {
     let end = inside[i].end;
@@ -51,12 +51,12 @@ function fitDialogue(seg: Extract<Segment, { type: 'dialogue' }>, lines: Utteran
     if (score > best.score) best = { start: inside[i].start, end, score };
   }
   const start = Math.max(a, best.start - L.padBefore);
-  const end = Math.min(b, best.end + L.padAfter, start + L.maxDialogue);
+  const end = Math.min(b, best.end + L.padAfter, start + maxDialogue);
   return { ...seg, src: [r3(start), r3(end)] };
 }
 
-function fitOne(seg: Segment, lines: Utterance[]): Segment {
-  if (seg.type === 'dialogue') return fitDialogue(seg, lines);
+function fitOne(seg: Segment, lines: Utterance[], maxDialogue: number): Segment {
+  if (seg.type === 'dialogue') return fitDialogue(seg, lines, maxDialogue);
   if (seg.type === 'narrate' && seg.src[1] - seg.src[0] > L.maxNarrate) return { ...seg, src: [seg.src[0], r3(seg.src[0] + L.maxNarrate)] };
   if (seg.type === 'freeze' && seg.dur > L.maxNarrate) return { ...seg, dur: L.maxNarrate };
   return seg;
@@ -66,8 +66,9 @@ function fitOne(seg: Segment, lines: Utterance[]): Segment {
  * 1) 구간마다 길이를 다듬고 2) 그래도 목표×overshoot를 넘으면 대사가 드문(말 비율이 낮은) 본편 대사 장면부터 뺀다.
  * 맨 앞 훅과 내레이션 장면은 빼지 않고, 순서는 그대로 둔다.
  */
-export function fitQuickSegments(segments: Segment[], lines: Utterance[], targetSec: number): Segment[] {
-  let out = segments.map((s) => fitOne(s, lines));
+export function fitQuickSegments(segments: Segment[], lines: Utterance[], targetSec: number, limits: { maxDialogue?: number } = {}): Segment[] {
+  const maxDialogue = limits.maxDialogue ?? L.maxDialogue;
+  let out = segments.map((s) => fitOne(s, lines, maxDialogue));
   const total = () => out.reduce((t, s) => t + segmentDuration(s), 0);
   const limit = targetSec * L.overshoot;
   while (total() > limit + 1e-9) {

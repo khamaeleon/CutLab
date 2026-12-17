@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { fileURLToPath } from 'node:url';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -24,14 +26,16 @@ import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } fro
 import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
 import { render as realRender } from './render/render';
+import { createRenderQueue } from './render/queue';
 import { exportCapcutDraft, isCapcutRunning } from './capcut/draft';
 import * as store from './store';
 import * as library from './library';
+import { discardUpload, finishUpload, startUpload, writeChunk } from './uploads';
 import { getSettings, saveSettings } from './settings';
 import { sfxDir } from './sfx';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { runQa, type QaDeps, type QaReport } from './qa';
-import { authUrl, disconnect, exchangeCode, isConfigured, isConnected } from './youtube/oauth';
+import { authUrl, disconnect, exchangeCode, isConfigured, isConnected, redirectUri } from './youtube/oauth';
 import { nextSlot } from './youtube/schedule';
 import { uploadVideo } from './youtube/upload';
 import { translateProject } from './translate';
@@ -46,11 +50,21 @@ import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
+import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type VerifyJwt } from './auth';
+import { currentUser, enterAs } from './context';
+import { requireOwner } from './users';
+import { HttpError } from './http-error';
+import { analyzeStyle, startStyle, styleState } from './reference/style';
+import { StyleRecipeSchema, recipeLayout, youtubeId } from '@cutlab/core';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
+  /** 빌드된 웹(dist) 경로(테스트에서 대체). 기본은 apps/web/dist */
+  webDist?: string;
+  /** Cloudflare Access JWT 검증(테스트에서 대체) */
+  verifyAccessJwt?: VerifyJwt;
   runPipeline?: (id: string) => Promise<void>;
   /** 2단계 "다음"의 준비 작업(테스트에서 대체) */
   prepare?: (id: string) => Promise<void>;
@@ -78,12 +92,6 @@ export type AppDeps = {
 const MIME: Record<string, string> = {
   '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json',
 };
-
-class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
 
 /** 저장소 폴더 안의 파일만 Range 지원으로 보낸다. */
 function serveFile(reply: FastifyReply, root: string, rel: string, range?: string) {
@@ -126,7 +134,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     deps.voice ??
     routedVoice(openaiVoice(), cfg.elevenlabsKey ? elevenVoice({ apiKey: cfg.elevenlabsKey, model: cfg.elevenlabsModel }) : undefined);
   const runPipeline = deps.runPipeline ?? ((id: string) => realPipeline(id, voice));
-  const render = deps.render ?? realRender;
+  const renderQueue = createRenderQueue();
+  const render: NonNullable<AppDeps['render']> = (id, o) => renderQueue.run(id, () => (deps.render ?? realRender)(id, o));
   const prepareJob = deps.prepare ?? ((id: string) => realPrepare(id));
   const suggestRecommendation = deps.suggest ?? ((id: string, provider?: AIProvider) => realSuggest(id, { provider }));
   const fetchImpl = deps.fetch ?? fetch;
@@ -134,6 +143,23 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   const identify = deps.identify ?? ((r: RefInfo) => identifyReference(r));
 
   const app = Fastify({ bodyLimit: 10 * 1024 * 1024 });
+
+  // 모든 요청에서 사람을 정한다. 실패하면 여기서 막고, 성공하면 이후 흐름 전체를 그 사람으로 둔다.
+  // async 훅 안의 enterWith는 핸들러로 전달되지 않아서, 콜백 방식으로 enterAs 직후 done()을 부른다.
+  app.addHook('onRequest', (req, reply, done) => {
+    resolveUser(req.headers, deps.verifyAccessJwt ?? accessVerifier()).then(
+      (r) => {
+        if ('status' in r) return void reply.code(r.status).send({ message: r.message });
+        enterAs(r);
+        done();
+      },
+      (e) => done(e),
+    );
+  });
+  app.get('/api/me', async () => {
+    const u = currentUser();
+    return { email: u.email, owner: u.owner, shared: allowedFriends().length > 0 };
+  });
   app.register(multipart, { limits: { fileSize: 4 * 1024 * 1024 * 1024, files: 1 } });
   app.setErrorHandler((err, _req, reply) => {
     const status = err instanceof HttpError ? err.status : (err as any).statusCode ?? 500;
@@ -236,7 +262,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     try {
       await runPipeline(id);
       const p = await store.getProject(id);
-      if (p.status === 'error') return;
+      // 단계별 만들기 2(참고 스타일 레시피)는 검토 화면에서 장면표를 확인한 뒤 사용자가 렌더링한다.
+      if (p.status === 'error' || p.recipe) return;
       const d = await detail(id);
       if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
       const confirmed = { ...d.timeline, confirmed: true };
@@ -259,6 +286,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     try {
       let id: string | undefined;
       let music: { path: string; name: string } | undefined;
+      let recipeRaw: unknown;
       if (req.isMultipart()) {
         for await (const part of req.parts()) {
           if (part.type === 'file') {
@@ -269,11 +297,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
             music = { path, name: part.filename };
           } else if (part.fieldname === 'libraryId') {
             id = String(part.value);
+          } else if (part.fieldname === 'recipe') {
+            try { recipeRaw = JSON.parse(String(part.value)); } catch { recipeRaw = null; }
           }
         }
       } else {
-        id = (req.body as { libraryId?: string } | undefined)?.libraryId;
+        const body = req.body as { libraryId?: string; recipe?: unknown } | undefined;
+        id = body?.libraryId;
+        recipeRaw = body?.recipe;
       }
+      const parsedRecipe = recipeRaw === undefined ? undefined : StyleRecipeSchema.safeParse(recipeRaw);
+      if (parsedRecipe && !parsedRecipe.success) throw new HttpError(400, '참고 스타일 정보를 읽지 못했어요');
+      const recipe = parsedRecipe?.data;
       const item = (await library.listLibrary()).find((it) => it.id === id);
       if (!item?.file || item.status !== 'ready') throw new HttpError(400, '업로드가 끝난 영상을 선택해 주세요');
       if (item.duration < 10) throw new HttpError(400, '10초 이상 영상을 올려 주세요');
@@ -286,10 +321,11 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       const project = await store.createProject({
         file: join(library.libraryDir(item.id), item.file),
         work: { title }, prompt: '', targetSec: item.duration <= 90 ? 60 : 120, editingPreset: 'reference-story',
-        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: QUICK_LAYOUT },
+        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: recipe ? recipeLayout(recipe) : QUICK_LAYOUT },
+        ...(recipe && { recipe }),
         sources: item.attribution ? [item.attribution] : [],
         ...(music && { musicFile: music }),
-        ...(plan && { quickPlan: plan.id }),
+        ...(plan && !recipe && { quickPlan: plan.id }),
       });
       void finishReferenceStory(project.id);
       return reply.status(202).send(project);
@@ -532,6 +568,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
 
   /** 타임라인을 CapCut 데스크톱 프로젝트로 만든다(렌더링 없이). CapCut이 켜져 있으면 목록 파일이 덮어써질 수 있어 막는다. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/capcut-draft', async (req) => {
+    requireOwner();
     const id = req.params.id;
     await ensureIdle(id);
     if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 CapCut 프로젝트로 보낼 수 있어요');
@@ -584,13 +621,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── YouTube ──
-  const oauthStates = new Set<string>();
+  /** 구글 인증 중인 요청: state → 시작한 사람과 그때 쓴 리디렉션 주소. */
+  const oauthStates = new Map<string, { userId: string; redirect: string }>();
   const uploading = new Set<string>();
-  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다) */
+  /** 올리는 중인 영상이 잡아 둔 예약 시각(끝나면 업로드 기록으로 옮겨 간다). 사람마다 채널이 달라 `사람id|시각`으로 둔다. */
   const reservedSlots = new Set<string>();
   const takenSlots = async () => [
     ...(await store.listProjects()).map((x) => x.upload?.publishAt).filter((x): x is string => !!x),
-    ...reservedSlots,
+    ...[...reservedSlots].filter((k) => k.startsWith(`${currentUser().id}|`)).map((k) => k.slice(currentUser().id.length + 1)),
   ];
   app.get('/api/youtube/next-slot', async () => ({ at: nextSlot((await getSettings()).uploadSlots, await takenSlots(), new Date()) }));
   app.get<{ Querystring: { q?: string; order?: string } }>('/api/youtube/search', async (req) => {
@@ -603,6 +641,24 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     }
+  });
+
+  // 참고 숏츠 스타일 분석(단계별 만들기 2): 영상은 받지 않고 Gemini에 유튜브 주소만 넘긴다.
+  app.post<{ Body: { url?: string; title?: string; channel?: string } }>('/api/reference/style', async (req, reply) => {
+    const b = req.body ?? {};
+    const url = String(b.url ?? '');
+    if (!youtubeId(url)) throw new HttpError(400, '유튜브 영상 주소를 넣어 주세요');
+    const cfg = loadConfig();
+    if (!cfg.geminiKey) throw new HttpError(400, '설정에 Gemini 키를 넣으면 분석할 수 있어요');
+    const info = { title: typeof b.title === 'string' ? b.title : undefined, channel: typeof b.channel === 'string' ? b.channel : undefined };
+    const state = await startStyle(url, () => analyzeStyle(url, { key: cfg.geminiKey!, model: cfg.geminiVideoModel, fetchImpl, info }));
+    return state?.status === 'ready' ? state : reply.status(202).send({ status: 'analyzing', videoId: youtubeId(url) });
+  });
+  app.get<{ Params: { videoId: string } }>('/api/reference/style/:videoId', async (req) => {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(req.params.videoId)) throw new HttpError(400, '영상 id가 올바르지 않아요');
+    const state = await styleState(req.params.videoId);
+    if (!state) throw new HttpError(404, '분석한 적 없는 참고 숏츠예요');
+    return state;
   });
 
   // 작품 선정 점검: 같은 작품 숏츠의 조회수 고점(수요)과 1년 넘게 남아 있는지(참고용)를 본다. 영상은 받지 않는다.
@@ -639,8 +695,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── 내 폴더 ──
-  app.get('/api/folders/files', async () => listLocalFiles());
+  app.get('/api/folders/files', async () => {
+    requireOwner();
+    return listLocalFiles();
+  });
   app.post<{ Body: { path?: string } }>('/api/library/local', async (req, reply) => {
+    requireOwner();
     const real = await resolveLocal(String(req.body?.path ?? ''));
     if (!real) throw new HttpError(400, '설정한 영상 폴더 안의 영상 파일만 가져올 수 있어요');
     await probeOrThrow(real, req.log);
@@ -649,20 +709,25 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   app.get('/api/youtube/status', async () => ({ configured: isConfigured(), connected: isConfigured() && isConnected() }));
-  app.get('/api/youtube/connect', async (_req, reply) => {
+  app.get('/api/youtube/connect', async (req, reply) => {
     if (!isConfigured()) throw new HttpError(400, 'YT_CLIENT_ID, YT_CLIENT_SECRET을 .env에 넣고 서버를 다시 켜 주세요');
+    const redirect = redirectUri(!isLocalRequest(req.headers));
+    if (!redirect) throw new HttpError(400, 'PUBLIC_URL을 .env에 넣어 주세요');
     const state = randomBytes(16).toString('hex');
-    oauthStates.add(state);
-    return reply.redirect(authUrl(state));
+    oauthStates.set(state, { userId: currentUser().id, redirect });
+    return reply.redirect(authUrl(state, redirect));
   });
   app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/youtube/callback', async (req, reply) => {
     const { code, state, error } = req.query;
     const page = (msg: string) =>
       reply.type('text/html; charset=utf-8').send(`<!doctype html><meta charset="utf-8"><title>CutLab</title><body style="font-family:sans-serif;padding:40px"><h2>${msg}</h2><p>이 창을 닫고 CutLab으로 돌아가세요.</p><script>setTimeout(()=>window.close(),1500)</script>`);
     if (error) return page(`연결을 취소했어요 (${String(error).replace(/[<>&"]/g, '')})`);
-    if (!code || !state || !oauthStates.delete(state)) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    const started = state ? oauthStates.get(state) : undefined;
+    // 다른 사람이 받은 state로는 연결할 수 없다(조회 후 사람이 맞을 때만 소진).
+    if (!code || !state || !started || started.userId !== currentUser().id) return page('연결 요청이 만료됐어요. 설정에서 다시 눌러 주세요');
+    oauthStates.delete(state);
     try {
-      await exchangeCode(code, fetchImpl);
+      await exchangeCode(code, started.redirect, fetchImpl);
       return page('YouTube 채널이 연결됐어요');
     } catch (e) {
       return page((e as Error).message.replace(/[<>&"]/g, ''));
@@ -679,7 +744,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     const dir = store.projectDir(id);
     if (p.status !== 'done' || !existsSync(join(dir, 'output.mp4'))) throw new HttpError(409, '영상을 만든 뒤에 올릴 수 있어요');
     if (p.upload) throw new HttpError(409, `이미 올린 영상이에요: ${p.upload.url}`);
-    if (uploading.has(id)) throw new HttpError(409, '올리는 중이에요');
+    if (uploading.has(`${currentUser().id}|${id}`)) throw new HttpError(409, '올리는 중이에요');
     const b = req.body ?? {};
     const privacy = b.privacy;
     if (privacy !== 'public' && privacy !== 'private' && privacy !== 'scheduled') throw new HttpError(400, '공개 방식을 골라 주세요');
@@ -700,8 +765,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         publishAt = at.toISOString();
       }
     }
-    uploading.add(id);
-    if (publishAt) reservedSlots.add(publishAt);
+    uploading.add(`${currentUser().id}|${id}`);
+    if (publishAt) reservedSlots.add(`${currentUser().id}|${publishAt}`);
     try {
       const r = await uploadVideo(
         {
@@ -720,8 +785,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     } catch (e) {
       throw new HttpError(502, (e as Error).message);
     } finally {
-      uploading.delete(id);
-      if (publishAt) reservedSlots.delete(publishAt);
+      uploading.delete(`${currentUser().id}|${id}`);
+      if (publishAt) reservedSlots.delete(`${currentUser().id}|${publishAt}`);
     }
   });
 
@@ -732,10 +797,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   });
 
   // ── 채널 설정 ──
-  app.get('/api/settings', async () => getSettings());
+  // 친구는 내 컴퓨터의 폴더를 볼 수 없으니 감시 폴더는 늘 비운다.
+  const forUser = (s: Settings): Settings => (currentUser().owner ? s : { ...s, watchFolders: [] });
+  app.get('/api/settings', async () => forUser(await getSettings()));
   app.put<{ Body: Partial<Settings> }>('/api/settings', async (req) => {
     try {
-      return await saveSettings(req.body ?? {});
+      return forUser(await saveSettings(forUser((req.body ?? {}) as Settings)));
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
@@ -795,6 +862,30 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     }
   });
 
+  // 조각 업로드: Cloudflare의 요청당 100 MB 제한을 넘는 큰 영상을 나눠 받는다.
+  // 조각 본문 파서와 60 MB 제한은 이 플러그인 안에서만 쓴다(전역 10 MB는 그대로).
+  app.register(async (s) => {
+    s.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 60 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+    s.post<{ Body: { name?: string; size?: number } }>('/api/uploads', async (req) =>
+      startUpload(String(req.body?.name ?? ''), Number(req.body?.size)));
+    s.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req) => {
+      if (!Buffer.isBuffer(req.body)) throw new HttpError(400, '조각 데이터가 없어요');
+      const q = req.query.offset;
+      return writeChunk(req.params.id, typeof q === 'string' && /^\d+$/.test(q) ? Number(q) : NaN, req.body);
+    });
+    s.post<{ Params: { id: string } }>('/api/uploads/:id/complete', async (req, reply) => {
+      const { path, name } = await finishUpload(req.params.id);
+      let item: library.LibraryItem;
+      try {
+        await probeOrThrow(path, req.log);
+        item = await library.addUpload(path, name);
+      } finally {
+        await discardUpload(req.params.id); // 성공이든 실패든 큰 조각 파일을 남기지 않는다
+      }
+      return reply.status(201).send(item);
+    });
+  });
+
   app.get('/api/library', async () => library.listLibrary());
   app.get<{ Params: { id: string } }>('/api/library/:id', async (req) => ensureItem(req.params.id));
   app.delete<{ Params: { id: string } }>('/api/library/:id', async (req) => {
@@ -825,6 +916,12 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     await ensureItem(req.params.id);
     return serveFile(reply, library.libraryDir(req.params.id), req.params['*'], req.headers.range);
   });
+
+  // 빌드된 웹을 같이 내보낸다. /api 경로가 먼저 등록돼 있어 그쪽이 우선이다. 화면 라우팅은 해시라 대체 경로는 필요 없다.
+  const webDist = deps.webDist ?? join(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  if (existsSync(join(webDist, 'index.html'))) {
+    app.register(fastifyStatic, { root: webDist, wildcard: false });
+  }
 
   return app;
 }

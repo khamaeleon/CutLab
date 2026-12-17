@@ -11,9 +11,11 @@
     "@cutlab/core": "*",
     "@cutlab/templates": "*",
     "@fastify/multipart": "^9.0.0",
+    "@fastify/static": "^11.0.0",
     "dotenv": "^16.4.5",
     "execa": "^9.3.0",
     "fastify": "^5.0.0",
+    "jose": "^6.3.1",
     "openai": "^5.0.0",
     "zod": "^4.6.7"
   },

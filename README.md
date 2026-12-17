@@ -57,6 +57,7 @@ npm run dev                    # 서버(5178) + 화면(5173)
 | `CLAUDE_MODEL` | `claude-sonnet-5` | Claude 추천 모델 |
 | `GEMINI_API_KEY` | | 선택. 새 프로젝트 2~5단계에서 Gemini 추천을 쓸 때 |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini 추천 모델 |
+| `GEMINI_VIDEO_MODEL` | `gemini-3.5-flash` | 단계별 만들기 2에서 참고 숏츠(유튜브 링크)를 보는 모델 |
 | `TMDB_API_READ_ACCESS_TOKEN` | | 3단계 작품 검색·자동 입력용. TMDB 계정 설정의 API 메뉴에서 발급 |
 | `STT_MODEL` | `whisper-1` | 대사 인식(문장별 타임스탬프 지원 모델) |
 | `TTS_MODEL` | `gpt-4o-mini-tts` | AI 음성. OpenAI 최신 TTS 모델로 바꿀 수 있어요 |
@@ -79,7 +80,7 @@ TMDB API를 사용할 때는 TMDB의 출처 표기를 유지해야 해요. TMDB�
 1. [Google Cloud 콘솔](https://console.cloud.google.com/)에서 새 프로젝트를 만들어요(이름 예: CutLab).
 2. **API 및 서비스 → 라이브러리**에서 **YouTube Data API v3**를 찾아 **사용**을 눌러요.
 3. **OAuth 동의 화면**: 사용자 유형 **외부**, 앱 이름·이메일만 적고 저장. **테스트 사용자**에 내 유튜브 채널의 구글 계정을 추가해요. (게시 상태가 “테스트”면 7일마다 다시 연결해야 할 수 있어요. 불편하면 **앱 게시**를 눌러 “프로덕션”으로 바꾸세요. 나만 쓰는 앱이라 심사 없이 경고 화면만 한 번 나와요.)
-4. **사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**, 애플리케이션 유형 **웹 애플리케이션**, 승인된 리디렉션 URI에 정확히 `http://127.0.0.1:5178/api/youtube/callback` 을 넣고 만들기.
+4. **사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**, 애플리케이션 유형 **웹 애플리케이션**, 승인된 리디렉션 URI에 정확히 `http://127.0.0.1:5178/api/youtube/callback` 을 넣고 만들기. 원격 접속(Cloudflare Tunnel)도 쓰면 `https://<도메인>/api/youtube/callback` 도 함께 넣고(둘 다 등록), `.env`의 `PUBLIC_URL`을 그 도메인으로 맞춰요.
 5. 나온 **클라이언트 ID**와 **클라이언트 보안 비밀번호**를 `.env`의 `YT_CLIENT_ID`, `YT_CLIENT_SECRET`에 넣고 서버를 다시 켜요. (`.env`는 깃에 올라가지 않아요. `.env.example`에는 절대 넣지 마세요.)
 6. CutLab **설정 → YouTube 채널 연결** → 새 창에서 구글 계정을 고르고 허용하면 끝. 토큰은 `~/ShortsMaker/youtube-token.json`에 저장되고, 「연결 끊기」로 지울 수 있어요.
 

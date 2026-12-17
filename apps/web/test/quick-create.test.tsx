@@ -7,7 +7,7 @@ import { QuickCreate } from '../src/pages/QuickCreate';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('업로드 준비 후 바로 만들기를 요청한다', async () => {
   const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
-    url === '/api/library' ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
+    url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
   ), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchMock);
   render(<QuickCreate />);
@@ -21,7 +21,7 @@ it('업로드 준비 후 바로 만들기를 요청한다', async () => {
 
 it('오른쪽에 적용 규칙을 보여 주고, 배경음악을 고르면 함께 보낸다', async () => {
   const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
-    url === '/api/library' ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
+    url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
   ), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchMock);
   render(<QuickCreate />);

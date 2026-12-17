@@ -22,6 +22,11 @@ beforeEach(() => {
     return {};
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    // 조각 업로드: 시작·조각은 빈 응답, 마무리(complete)는 예전 업로드 응답으로 본다
+    if (url.startsWith('/api/uploads') && !url.endsWith('/complete')) {
+      return new Response(JSON.stringify({ uploadId: 'u1', received: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.endsWith('/complete')) { url = '/api/library'; init = { method: 'POST' }; }
     const c: Call = { url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body };
     calls.push(c);
     return new Response(JSON.stringify(handler(c)), { status: 200, headers: { 'content-type': 'application/json' } });

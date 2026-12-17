@@ -7,6 +7,8 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [item, setItem] = useState<LibraryItem | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [music, setMusic] = useState<File | null>(null);
@@ -39,10 +41,10 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const upload = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     if (!file) return;
-    setBusy(true); setError(''); setItem(null);
-    try { setItem(await api.uploadToLibrary(file)); }
+    setBusy(true); setError(''); setItem(null); setPct(0); setProcessing(false);
+    try { setItem(await api.uploadToLibrary(file, (r) => setPct(Math.round(r * 100)), (st) => setProcessing(st === 'processing'))); }
     catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); input.value = ''; }
+    finally { setBusy(false); setPct(null); input.value = ''; }
   };
   const start = async () => {
     if (!item || item.status !== 'ready') return;
@@ -64,6 +66,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
     finally { setBusy(false); }
   };
   const status = detail?.project.status;
+  const queued = status === 'rendering' && !!detail?.project.renderQueue;
   const working = !!status && BUSY.includes(status);
   return (
     <div className="quick-layout">
@@ -74,7 +77,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         <label className="drop source-drop quick-upload">
           <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" hidden disabled={busy} onChange={(e) => void upload(e.currentTarget)} />
           <span className="source-upload-icon" aria-hidden="true">↑</span>
-          <strong>{busy ? '업로드 중…' : '영상 파일 선택'}</strong>
+          <strong>{pct !== null ? (processing ? '처리 중…' : `올리는 중 · ${pct}%`) : busy ? '업로드 중…' : '영상 파일 선택'}</strong>
           <small>MP4, MOV, MKV, WEBM</small>
         </label>
         {item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.status === 'error' ? item.error ?? '영상 처리 실패' : '영상 준비 중…'}</p>}
@@ -91,8 +94,8 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         <p className="muted small">오른쪽 규칙대로 장면을 고르고 편집해요. AI 분석과 음성 생성에 API 비용이 발생할 수 있어요. 업로드한 원본을 기준으로 제작해 주세요.</p>
         <button className="primary" disabled={busy || item?.status !== 'ready'} onClick={() => void start()}>바로 만들기</button>
       </> : !detail ? <p role="status">프로젝트 불러오는 중…</p> : <>
-        <p role="status">{STATUS_LABEL[detail.project.status]}{status === 'rendering' ? ' · ' + (detail.project.renderProgress ?? 0) + '%' : ''}</p>
-        {working && <progress aria-label="제작 진행" {...(status === 'rendering' ? { value: detail.project.renderProgress ?? 0, max: 100 } : {})} />}
+        <p role="status">{STATUS_LABEL[detail.project.status]}{status === 'rendering' ? (queued ? ` · 대기 중 · ${detail.project.renderQueue}번째` : ' · ' + (detail.project.renderProgress ?? 0) + '%') : ''}</p>
+        {working && <progress aria-label="제작 진행" {...(status === 'rendering' && !queued ? { value: detail.project.renderProgress ?? 0, max: 100 } : {})} />}
         {status === 'done' && <video className="quick-result" controls src={fileUrl(id, 'output.mp4')} />}
         {!working && <div className="quick-actions">
           {status === 'done' && <a className="button primary" href={fileUrl(id, 'output.mp4')} download="cutlab-story.mp4">영상 저장</a>}

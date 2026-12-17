@@ -5,11 +5,12 @@ import { Projects } from './pages/Projects';
 import { Home } from './pages/Home';
 import { QuickCreate } from './pages/QuickCreate';
 import { NewProject } from './pages/NewProject';
+import { New2 } from './pages/New2';
 import { Settings } from './pages/Settings';
 import './styles.css';
 import './theme-c.css';
 
-type Route = { page: 'quick'; id?: string } | { page: 'home' } | { page: 'new'; draft?: string; editorFirst?: boolean } | { page: 'list' } | { page: 'settings' } | { page: 'review' | 'edit'; id: string };
+type Route = { page: 'quick'; id?: string } | { page: 'home' } | { page: 'new'; draft?: string; editorFirst?: boolean } | { page: 'new2' } | { page: 'list' } | { page: 'settings' } | { page: 'review' | 'edit'; id: string };
 
 function parse(hash: string): Route {
   const quick = /^#\/quick(?:\/([^/]+))?$/.exec(hash);
@@ -19,6 +20,7 @@ function parse(hash: string): Route {
   const studio = /^#\/studio\/(.+)$/.exec(hash);
   if (studio) return { page: 'edit', id: decodeURIComponent(studio[1]) };
   if (hash === '#/list') return { page: 'list' };
+  if (hash === '#/new2') return { page: 'new2' };
   const d = /^#\/new\/(.+)$/.exec(hash);
   if (d) return { page: 'new', draft: decodeURIComponent(d[1]) };
   if (hash.startsWith('#/new')) return { page: 'new', editorFirst: new URLSearchParams(hash.split('?')[1] ?? '').get('mode') === 'editor' };
@@ -47,6 +49,7 @@ const App: React.FC = () => {
           <a href="#/list" className={route.page === 'list' ? 'on' : ''}>만든 숏츠</a>
           <a href="#/settings" className={route.page === 'settings' ? 'on' : ''}>설정</a>
           <a href="#/new" className={route.page === 'new' && !route.editorFirst ? 'on' : ''}>단계별로 만들기</a>
+          <a href="#/new2" className={route.page === 'new2' ? 'on' : ''}>단계별 만들기 2</a>
           <a href="#/new?mode=editor" className={route.page === 'new' && route.editorFirst ? 'on' : ''}>편집실에서 만들기</a>
           <a href="#/quick" className={`button primary ${route.page === 'quick' ? 'on' : ''}`}>＋ 바로 만들기</a>
         </nav>
@@ -56,6 +59,7 @@ const App: React.FC = () => {
         {route.page === 'home' && <Home />}
         {route.page === 'quick' && <QuickCreate key={route.id ?? 'upload'} id={route.id} />}
         {route.page === 'new' && <NewProject key={`${route.draft ?? 'new'}-${route.editorFirst ? 'editor' : 'wizard'}`} draftId={route.draft} editorFirst={route.editorFirst} onCreated={openCreated} />}
+        {route.page === 'new2' && <New2 />}
         {route.page === 'list' && <Projects onOpen={open} />}
         {route.page === 'settings' && <Settings />}
         {route.page === 'review' && <Editor key={route.id} id={route.id} reviewMode />}

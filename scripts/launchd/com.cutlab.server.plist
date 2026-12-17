@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  CutLab을 로그인할 때 자동으로 실행하는 launchd 설정(템플릿).
+  이 파일은 먼저 ~/Library/LaunchAgents/ 로 복사하고, 복사본에서 아래 세 곳을 고쳐요.
+    1) ProgramArguments 안의 /경로/to/CutLab
+    2) WorkingDirectory 의 /경로/to/CutLab
+    3) 로그 경로 두 곳(StandardOutPath, StandardErrorPath)의 /Users/내이름 (launchd는 ~를 풀어 주지 않아요)
+  자세한 순서는 docs/remote-access.md 를 봐요.
+  launchd는 PATH가 짧아서, 로그인 셸(zsh -lc)로 실행해 npm을 찾게 해요.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.cutlab.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd /경로/to/CutLab &amp;&amp; npm run start</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/경로/to/CutLab</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/내이름/Library/Logs/cutlab.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/내이름/Library/Logs/cutlab.log</string>
+</dict>
+</plist>

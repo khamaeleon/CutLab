@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 vi.mock('@remotion/player', () => ({ Player: () => <div data-testid="player" /> }));
 import { Editor } from '../src/pages/Editor';
 import { Settings } from '../src/pages/Settings';
+import { resetMeForTests } from '../src/me';
 
 let responses: Array<(url: string, init?: RequestInit) => unknown> = [];
 let calls: Array<{ url: string; init?: RequestInit }> = [];
@@ -13,6 +14,7 @@ beforeEach(() => {
   responses = [];
   calls = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/me') return new Response(JSON.stringify({ email: 'o@x.com', owner: true, shared: false }), { status: 200 });
     calls.push({ url, init });
     const next = responses.shift();
     return new Response(JSON.stringify(next ? next(url, init) : {}), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -21,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetMeForTests();
 });
 
 describe('wizard extras', () => {

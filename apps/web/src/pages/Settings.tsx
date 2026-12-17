@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Settings as S } from '@cutlab/core';
+import { useMe, QUOTA_NOTE } from '../me';
 import { api, YT_CONNECT_URL, type YtStatus } from '../api';
 
 export const Settings: React.FC = () => {
@@ -7,6 +8,7 @@ export const Settings: React.FC = () => {
   const [yt, setYt] = useState<YtStatus | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const me = useMe();
   const poll = useRef<ReturnType<typeof setInterval>>();
   useEffect(() => {
     api.settings().then(setS).catch((e) => setError(e.message));
@@ -68,6 +70,7 @@ export const Settings: React.FC = () => {
           ) : null}
         </div>
       </section>
+      {me?.owner ? (
       <section className="card">
         <h3>영상 폴더</h3>
         <p className="muted small">새 숏츠 만들기 → “내 폴더”에 이 폴더들의 영상이 보여요. OBS 기본 저장 위치는 ~/Movies예요.</p>
@@ -90,6 +93,7 @@ export const Settings: React.FC = () => {
           ) : null}
         </div>
       </section>
+      ) : null}
       <section className="card">
         <h3>AI가 넣을 부가 요소 (새로 만드는 숏츠부터 적용)</h3>
         <label className="check">
@@ -109,6 +113,7 @@ export const Settings: React.FC = () => {
       </div>
       <section className="card">
         <h3>YouTube 연결</h3>
+        {me?.shared ? <p className="muted small">{QUOTA_NOTE}</p> : null}
         {!yt ? (
           <p className="muted small">상태를 확인하지 못했어요.</p>
         ) : !yt.configured ? (

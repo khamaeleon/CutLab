@@ -1,6 +1,6 @@
 # CutLab 인수인계 (HANDOFF)
 
-마지막 갱신: 2026-12-16 · 테스트 353개 통과(렌더 테스트는 `CUTLAB_BROWSER` 지정)
+마지막 갱신: 2026-12-17 · 테스트 431개 통과(7개 건너뜀)(렌더 테스트는 `CUTLAB_BROWSER` 지정)
 
 다음 작업자(Codex 등)가 바로 이어서 일할 수 있도록 현재 상태, 작업 방식, 남은 일을 정리한 문서예요. 제품 소개와 설치법은 `README.md`, 처음 설계는 `docs/superpowers/specs/2026-12-07-cutlab-design.md`, 단계별 계획은 `docs/superpowers/plans/`에 있어요.
 
@@ -62,6 +62,7 @@ npm run typecheck    # tsc -p tsconfig.json
   - OpenAI: `OPENAI_API_KEY`, `ANALYSIS_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE_*`, `IMAGE_MODEL`(선택)
   - ElevenLabs 음성(**사실상 필수**, 성우 목록이 여기서 나옴): `ELEVENLABS_API_KEY`(`sk_`로 시작하는 실제 키. 키 ID를 넣으면 목록이 비어요), `ELEVENLABS_MODEL`(기본 `eleven_multilingual_v2`). 성우 id가 `el:<voice_id>`이면 `tts/route.ts`가 ElevenLabs로 보내요. 감정은 문장형 지시 대신 `voice_settings`(안정성·스타일)로 옮겨요(`tts/elevenlabs.ts`). 목록은 `/api/voices`가 10분 기억해요. 예상 비용(`cost.ts`)은 아직 OpenAI 요금 기준이에요.
   - 단계별 AI 추천(선택): `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`; `GEMINI_API_KEY`, `GEMINI_MODEL`. 키가 설정된 공급자 버튼만 활성화돼요. 기본 모델은 `claude-sonnet-5`, `gemini-3.8-flash`예요.
+  - 참고 숏츠 스타일 분석(단계별 만들기 2): 같은 `GEMINI_API_KEY`, 모델은 `GEMINI_VIDEO_MODEL`(기본 `gemini-3.5-flash`). 2026-12-17에 `gemini-3.8-flash`는 유튜브 영상 분석이 4분을 넘겨 실패했고 3.5-flash는 약 40초였어요.
   - TMDB 작품 검색(선택): `TMDB_API_READ_ACCESS_TOKEN`. 3단계에서 영화·드라마를 검색해 제목·연도·감독/제작자·출연진·줄거리를 입력해요. TMDB 로고와 고지 문구를 UI에 표시하며, 상업적 사용 라이선스를 확인해야 해요.
   - YouTube 업로드: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`
   - 참고 숏츠 검색: `YOUTUBE_API_KEY`. `YT_API_KEY`도 받음
@@ -129,6 +130,8 @@ npm run typecheck    # tsc -p tsconfig.json
 
 | 커밋 | 내용 |
 | --- | --- |
+| (이번) | **단계별 만들기 2(참고 숏츠 스타일 따라 하기)** `#/new2`, 브랜치 `feature/wizard2-reference-style`: 왼쪽 내 영상 업로드, 오른쪽 참고 숏츠 검색·링크 → 서버가 Gemini `generateContent`에 `file_data.file_uri`(유튜브 주소)만 넘겨 **영상을 받지 않고** 스타일 레시피를 뽑음(`server/src/reference/style.ts`, `POST/GET /api/reference/style`, 사람 폴더 `recipes/<videoId>.json`에 캐시). 레시피 모델·레이아웃·AI 규칙 변환은 `core/src/recipe.ts`(`normalizeRecipe`가 범위 밖 값·영상 길이 넘는 구간을 다듬음, 다른 채널 글은 « »로 감쌈). 레시피 카드에서 목표 길이·평균 컷·내레이션 수·흐름·색을 고친 뒤 「편집안 만들기」 → 기존 `/api/projects/quick`에 `recipe`를 붙여 보냄 → `analyze`가 `recipeRules`·목표 길이·컷 상한(`avgCutSec×2`, `fitQuickSegments`의 `maxDialogue`)을 씀. 레시피 프로젝트는 **렌더링하지 않고 초안에서 멈춰** 검토 화면(`#/p/<id>`)으로 감. 설계 `docs/superpowers/specs/2026-12-17-wizard2-design.md`, 계획 `docs/superpowers/plans/2026-12-17-wizard2.md` |
+| (이번) | **원격 접속(Cloudflare Tunnel + Access, 본인+친구)**: 요청마다 Access JWT(또는 로컬 규칙)로 사람을 정해(`auth.ts`·`context.ts`) 그 사람 폴더(`CUTLAB_HOME/users/<slug>`)를 씀, 주인 전용 기능은 서버 403 + 화면 숨김(`GET /api/me`), 큰 영상 50 MB 조각 업로드, 렌더 서버 전체 단일 대기열, 구글 인증 state 검증, 빌드된 웹을 서버가 같이 내보냄(`npm run start`, `scripts/launchd/com.cutlab.server.plist`). 설정 방법은 `docs/remote-access.md`. 「내 폴더」 기능의 주인 전용 게이트는 `SourcePicker.tsx`의 `FolderList`에 있음(지금은 화면에 렌더되지 않음) |
 | (이번) | **바로 만들기 길이 보정**(`server/src/ai/quick-fit.ts`의 `fitQuickSegments`): AI가 지시를 어기고 긴 구간을 골라도(제2화에서 목표 90초 → 433초) 코드에서 맞춤. 대사 장면은 대사가 가장 많이 들어가는 10초 안쪽 창으로(대사 없으면 앞 6초), 내레이션 장면은 9초까지, 그래도 목표×1.1을 넘으면 말 비율이 낮은 본편 대사 장면부터 뺌(맨 앞 훅·내레이션은 유지, 본편 최소 3개). AI 결과가 목표의 1.5배를 넘으면 길이를 알려 주며 한 번 더 요청(`analyze.ts`의 `lengthFeedback`). 이미 타임라인이 있는 프로젝트는 '다시 시도'해도 분석을 건너뛰므로 보정이 적용되지 않음 |
 | (이번) | **CapCut 프로젝트로 보내기**(`server/src/capcut/draft.ts`, `POST /api/projects/:id/capcut-draft`): 렌더링 없이 타임라인을 CapCut 데스크톱 프로젝트(draft)로 만들어 `~/Movies/CapCut/User Data/Projects/com.lveditor.draft`(`CAPCUT_DRAFT_DIR`로 변경)에 넣고 `root_meta_info.json` 목록에 등록(처음 한 번 `.cutlab-backup`). CapCut 공식 편집 API는 없음. 형식은 CapCut 9.5(mac)의 JSON을 따라 했고 틀은 `assets/capcut/template.json`(기기 ID·경로를 지운 것). 영상 배치는 VideoBox와 같은 계산으로 보이는 원본 영역을 crop, 위치·배율로 옮김(참고 스타일 확대, 일반 cover·포커스·punch 반영, zoomTo 애니메이션·fx·효과음·댓글 카드는 빠짐). 제목·하단 제목·자막([강조]는 글자 범위 색), 내레이션 음성, 배경음악 트랙 포함. 미디어는 draft 폴더 `media/`에 하드링크(안 되면 복사) — CapCut이 다운로드 폴더 등 일부 위치를 못 읽기 때문. CapCut이 켜져 있으면 409(목록 파일을 덮어써 새 프로젝트가 사라질 수 있음). 버튼은 편집실·검토 화면·바로 만들기 완료 화면의 「CapCut 프로젝트로 보내기」. 예전 기록의 "draft는 암호화라 하지 않음"은 이 버전에선 해당 없음 |
 | (이번) | **바로 만들기 규칙·가이드·편집표**(`core/src/quick.ts`가 기준): 화면 오른쪽 `QuickGuide`가 `QUICK_GUIDE`를 보여 주고(보기 전용), AI 지시 `reference-story.ts`는 같은 `QUICK_PROMPT_RULES`(훅 맨 앞 → 연결 내레이션 → 본편 시간순 → 맥락 내레이션 → 마무리 내레이션, 내레이션 3개, 목표 90초, 제목 2줄째 [강조])를 씀. 훅을 맨 앞에 두려고 참고 스타일은 `sanitize(..., keepOrder)`로 배열 순서를 지킴(겹침만 버림). 화면은 `QUICK_LAYOUT`(검정 배경, 영상 칸 605~1315 + `videoZoom` 1.4, 제목 흰/노랑, 대사 흰·내레이션 노랑). **배경음악(선택)**: 바로 만들기에서 음악 파일을 올리면 프로젝트에 `music.*`로 복사하고 `timeline.music`(15%, 페이드 0.5/2초)을 `components/Music.tsx`가 깔아 줌. **저장된 편집표**: 원본 길이가 `QUICK_PLANS`와 ±1초면(제1화 2959.67초) AI 없이 편집표로 타임라인을 만들고(`analyze.ts`의 `fromPlan`), 자막 표기 교정(`textFixes`)과 `apps/server/assets/quick/`의 미리 만든 내레이션 음성(textHash `preset-…`, 문장을 고치면 새로 만듦)을 씀. 참고 스타일 자막을 구절로 나눌 때 `kind`를 잃던 문제도 고침(내레이션 색 적용) |
@@ -182,7 +185,7 @@ npm run typecheck    # tsc -p tsconfig.json
    - `touch-action`과 tap-highlight 미설정
    - `hm-swap` 키프레임이 중간에 끊기지 않음
    - (`theme-color` 메타와 로고 `translate="no"`는 이미 처리함)
-2. **컷 길이 따라 하기:** 대본과 장면 분할 쪽에 컷 길이 설정이 없어서 넣지 않았어요. 넣으려면 파이프라인의 장면 분할 로직부터 바꿔야 해요.
+2. ~~컷 길이 따라 하기~~: 단계별 만들기 2의 레시피(평균 컷 길이 → 대사 장면 최대 길이)로 해결했어요. 내 영상 업로드부터 렌더까지 실제 키로 끝까지 돌려 본 적은 아직 없어요(참고 분석까지만 실제 확인).
 3. **참고 장면 자동 찾기:** 지금은 2단계에 장면 설명 글만 보여 줘요. 원본 영화에서 그 장면 위치로 자동으로 이동하지는 않아요. 하려면 원본 전체를 STT하거나 장면 검색이 필요해서 비용이 커요.
 4. **영상 안 댓글 카드 프로필 원 색:** 아직 예전 분홍(#e0336b)이에요(템플릿, 렌더 결과물). 노랑으로 바꿀지 사용자에게 물어봤고, 답이 없어요.
 5. **예전에 올린 영상 다시 쓰기:** 업로드 아래 라이브러리 목록을 없애서, 예전에 "파일 올리기"로 올린 영상은 목록에서 다시 고를 수 없어요(내 폴더에서 가져온 파일은 재사용 가능). 필요하면 접어 둔 "최근 올린 영상" 목록을 되살리면 돼요.

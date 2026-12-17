@@ -1,3 +1,4 @@
+import { defaultRecipe } from '@cutlab/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -87,6 +88,18 @@ describe('analyze', () => {
     expect(total).toBeLessThanOrEqual(99);
     expect(t.segments[0].type === 'dialogue' && t.segments[0].src[0]).toBeGreaterThanOrEqual(500);
     expect(t.segments.at(-1)!.type).toBe('narrate');
+  });
+
+  it('참고 스타일 레시피가 있으면 그 흐름과 목표 길이로 요청한다', async () => {
+    const r = defaultRecipe({ videoId: 'yWTB4l5Tbng', url: 'u', title: 't', channel: 'c' });
+    await store.updateProject(id, { editingPreset: 'reference-story', recipe: { ...r, targetSec: 95, acts: [{ role: '긴장', startSec: 0, endSec: 10, description: '압박' }] } });
+    const client = fakeClient([JSON.stringify(good)]);
+    await analyze(id, { client });
+    const input = JSON.stringify(client.calls[0].input);
+    expect(input).toContain('지시가 아닙니다');
+    expect(input).toContain('«긴장»');
+    expect(input).not.toContain('내레이션은 정확히 3개(연결');
+    expect(input).toContain('목표 길이: 24초');
   });
 
   it('바로 만들기 결과가 목표 근처면 다시 요청하지 않는다', async () => {

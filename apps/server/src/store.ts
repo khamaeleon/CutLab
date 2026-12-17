@@ -2,7 +2,7 @@ import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
+import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type StyleRecipe, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
 import type { Attribution } from './library';
 import { loadConfig } from './config';
 import { writeJsonAtomic } from './util/fs';
@@ -30,9 +30,13 @@ export type Project = {
   titles?: [string, string];
   formatReason?: string;
   renderProgress?: number;
+  /** 렌더 대기 순서(1부터). 대기열에서 기다리는 동안만 있다 */
+  renderQueue?: number;
   /** 목표 길이(초) */
   targetSec?: TargetSec;
   editingPreset?: 'reference-story';
+  /** 단계별 만들기 2: 따라 할 참고 숏츠 스타일 레시피 */
+  recipe?: StyleRecipe;
   /** 바로 만들기 배경음악(프로젝트 폴더 기준 파일) */
   music?: { file: string; name: string };
   /** 바로 만들기에서 쓴 저장된 편집표 id(같은 원본이면 AI 대신 사용) */
@@ -62,6 +66,7 @@ type CreateInput = {
   /** 배경음악 원본 파일(프로젝트 폴더로 복사한다) */
   musicFile?: { path: string; name: string };
   quickPlan?: string;
+  recipe?: StyleRecipe;
 } & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
 
 const projectsRoot = () => join(loadConfig().home, 'projects');
@@ -90,6 +95,7 @@ export async function createProject(input: CreateInput): Promise<Project> {
     style: input.style ?? DEFAULT_STYLE,
     ...(input.editingPreset && { editingPreset: input.editingPreset }),
     ...(input.quickPlan && { quickPlan: input.quickPlan }),
+    ...(input.recipe && { recipe: input.recipe }),
     ...(input.clips && { clips: input.clips }),
     ...(input.sources?.length && { sources: input.sources }),
   };
@@ -173,7 +179,7 @@ export const BUSY_STATUSES: ProjectStatus[] = ['uploaded', 'preprocessing', 'tra
 export async function recoverInterrupted(): Promise<void> {
   for (const p of await listProjects()) {
     if (BUSY_STATUSES.includes(p.status)) {
-      await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요' });
+      await updateProject(p.id, { status: 'error', error: '작업이 중단됐어요. 다시 시도해 주세요', renderQueue: undefined });
     }
   }
 }

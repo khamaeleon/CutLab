@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { api, fileUrl } from '../api';
+import { useMe } from '../me';
 
 /** 완성 영상 옆에 두는 CapCut용 내려받기: 자막 없는 영상 + SRT 자막. 없으면 만들기 버튼. */
 export function CapcutExport({ id, title, ready, disabled, onExport }: {
@@ -29,6 +30,7 @@ export function CapcutExport({ id, title, ready, disabled, onExport }: {
  * 만들면 CapCut 프로젝트 목록에 새 프로젝트가 생긴다. CapCut이 켜져 있으면 서버가 거절한다.
  */
 export function CapcutDraftButton({ id, disabled, note }: { id: string; disabled?: boolean; note?: string }) {
+  const me = useMe();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
@@ -38,6 +40,8 @@ export function CapcutDraftButton({ id, disabled, note }: { id: string; disabled
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
+  // 주인 전용: 친구 화면, 그리고 불러오기 전에는 그리지 않는다.
+  if (!me?.owner) return null;
   return (
     <span className="capcut-draft">
       <button type="button" onClick={() => void send()} disabled={disabled || busy} title={note ?? '영상·자막·제목·내레이션·배경음악을 CapCut 프로젝트로 만들어요. CapCut을 종료한 상태에서 눌러 주세요.'}>

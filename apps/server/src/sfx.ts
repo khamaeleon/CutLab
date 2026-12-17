@@ -3,9 +3,9 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execa } from 'execa';
 import { SFX_NAMES, type SfxName } from '@cutlab/core';
-import { loadConfig } from './config';
+import { baseHome, loadConfig } from './config';
 
-export const sfxDir = () => join(loadConfig().home, 'sfx');
+export const sfxDir = () => join(baseHome(), 'sfx');
 
 /** ffmpeg로 직접 합성하는 효과음(외부 음원 없음 → 저작권 문제 없음). [입력 소스, 후처리 필터] */
 const RECIPES: Record<SfxName, [string, string]> = {

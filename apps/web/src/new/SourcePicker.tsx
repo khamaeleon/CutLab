@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { usable } from './autoUse';
+import { useMe } from '../me';
 import { api, libraryFileUrl, mmss, type Clip, type LibraryItem, type LocalFile, type PdResult } from '../api';
 
 const KIND = { upload: '내 파일', archive: '인터넷 아카이브', commons: '위키미디어' } as const;
@@ -36,14 +37,18 @@ const UploadBox: React.FC<{
   onChanged: () => void;
 }> = ({ items, clips, onRemove, onPicked, onChanged }) => {
   const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState(0);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const upload = async (input: HTMLInputElement) => {
     const f = input.files?.[0];
     if (!f) return;
     setBusy(true);
+    setPct(0);
+    setProcessing(false);
     setError('');
     try {
-      onPicked(await api.uploadToLibrary(f));
+      onPicked(await api.uploadToLibrary(f, (r) => setPct(Math.round(r * 100)), (st) => setProcessing(st === 'processing')));
       onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -63,7 +68,7 @@ const UploadBox: React.FC<{
       <label className={`drop source-drop ${clips.length ? 'small add' : ''}`}>
         <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" aria-label="클립 파일" hidden disabled={busy} onChange={(e) => upload(e.currentTarget)} />
         <span className="source-upload-icon" aria-hidden="true">↑</span>
-        <strong>{busy ? '올리는 중…' : clips.length ? '영상 하나 더 추가하기' : '영상을 여기에 끌어 놓거나'}</strong>
+        <strong>{busy ? (processing ? '처리 중…' : `올리는 중 · ${pct}%`) : clips.length ? '영상 하나 더 추가하기' : '영상을 여기에 끌어 놓거나'}</strong>
         <span className="source-upload-action">{busy ? '업로드 중' : '영상 파일 선택'}</span>
         <small>MP4, MOV, MKV, WEBM 지원</small>
       </label>
@@ -201,14 +206,18 @@ const PdSearch: React.FC<{ onImported: (it: LibraryItem) => void }> = ({ onImpor
 const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.round(n / 1e6)}MB`);
 
 /** 설정한 영상 폴더(기본 ~/Movies)의 파일을 골라 라이브러리로 가져온다. */
-const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem) => void }> = ({ items, onImported }) => {
+export const FolderList: React.FC<{ items: LibraryItem[]; onImported: (it: LibraryItem) => void }> = ({ items, onImported }) => {
+  const me = useMe();
+  const owner = !!me?.owner;
   const [data, setData] = useState<{ files: LocalFile[]; missing: string[] } | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const load = () => api.localFiles().then(setData).catch((e) => setMsg(e.message));
   React.useEffect(() => {
-    void load();
-  }, []);
+    if (owner) void load();
+  }, [owner]);
+  // 주인 전용: 친구 화면, 그리고 불러오기 전에는 그리지 않는다.
+  if (!owner) return null;
   return (
     <div>
       <p className="muted small">
