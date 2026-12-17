@@ -18,6 +18,14 @@ describe('바로 만들기 길이 보정', () => {
     expect(b).toBeGreaterThanOrEqual(138.8);
   });
 
+  it('참고 스타일이 정한 대사 장면 최대 길이를 따른다', () => {
+    const lines = [u(101, 103), u(104, 106), u(107, 110)];
+    const [seg] = fitQuickSegments([d('s1', 100, 112)], lines, 90, { maxDialogue: 5 });
+    expect(segmentDuration(seg)).toBeLessThanOrEqual(5 + 1e-9);
+    const [plain] = fitQuickSegments([d('s1', 100, 112)], lines, 90);
+    expect(segmentDuration(plain)).toBeGreaterThan(5);
+  });
+
   it('짧은 대사 구간은 앞뒤 공백만 다듬는다', () => {
     const [seg] = fitQuickSegments([d('s1', 10, 18)], [u(12, 15)], 90);
     expect((seg as Extract<Segment, { type: 'dialogue' }>).src).toEqual([11.7, 15.4]);

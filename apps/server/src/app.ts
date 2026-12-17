@@ -55,7 +55,7 @@ import { currentUser, enterAs } from './context';
 import { requireOwner } from './users';
 import { HttpError } from './http-error';
 import { analyzeStyle, startStyle, styleState } from './reference/style';
-import { youtubeId } from '@cutlab/core';
+import { StyleRecipeSchema, recipeLayout, youtubeId } from '@cutlab/core';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
 import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
@@ -262,7 +262,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     try {
       await runPipeline(id);
       const p = await store.getProject(id);
-      if (p.status === 'error') return;
+      // 단계별 만들기 2(참고 스타일 레시피)는 검토 화면에서 장면표를 확인한 뒤 사용자가 렌더링한다.
+      if (p.status === 'error' || p.recipe) return;
       const d = await detail(id);
       if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
       const confirmed = { ...d.timeline, confirmed: true };
@@ -285,6 +286,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     try {
       let id: string | undefined;
       let music: { path: string; name: string } | undefined;
+      let recipeRaw: unknown;
       if (req.isMultipart()) {
         for await (const part of req.parts()) {
           if (part.type === 'file') {
@@ -295,11 +297,18 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
             music = { path, name: part.filename };
           } else if (part.fieldname === 'libraryId') {
             id = String(part.value);
+          } else if (part.fieldname === 'recipe') {
+            try { recipeRaw = JSON.parse(String(part.value)); } catch { recipeRaw = null; }
           }
         }
       } else {
-        id = (req.body as { libraryId?: string } | undefined)?.libraryId;
+        const body = req.body as { libraryId?: string; recipe?: unknown } | undefined;
+        id = body?.libraryId;
+        recipeRaw = body?.recipe;
       }
+      const parsedRecipe = recipeRaw === undefined ? undefined : StyleRecipeSchema.safeParse(recipeRaw);
+      if (parsedRecipe && !parsedRecipe.success) throw new HttpError(400, '참고 스타일 정보를 읽지 못했어요');
+      const recipe = parsedRecipe?.data;
       const item = (await library.listLibrary()).find((it) => it.id === id);
       if (!item?.file || item.status !== 'ready') throw new HttpError(400, '업로드가 끝난 영상을 선택해 주세요');
       if (item.duration < 10) throw new HttpError(400, '10초 이상 영상을 올려 주세요');
@@ -312,7 +321,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       const project = await store.createProject({
         file: join(library.libraryDir(item.id), item.file),
         work: { title }, prompt: '', targetSec: item.duration <= 90 ? 60 : 120, editingPreset: 'reference-story',
-        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: QUICK_LAYOUT },
+        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: recipe ? recipeLayout(recipe) : QUICK_LAYOUT },
+        ...(recipe && { recipe }),
         sources: item.attribution ? [item.attribution] : [],
         ...(music && { musicFile: music }),
         ...(plan && { quickPlan: plan.id }),
