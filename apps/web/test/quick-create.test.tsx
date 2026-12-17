@@ -41,3 +41,22 @@ it('오른쪽에 적용 규칙을 보여 주고, 배경음악을 고르면 함�
   expect(body.get('libraryId')).toBe('lib');
   expect((body.get('music') as File).name).toBe('bgm.mp3');
 });
+
+it('영상을 올리는 동안 상태바를 보여 준다', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>((r) => { finish = r; });
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === '/api/uploads') return new Response(JSON.stringify({ uploadId: 'u1' }), { status: 200 });
+    if (!url.endsWith('/complete')) { await gate; return new Response(JSON.stringify({ received: 1 }), { status: 200 }); }
+    return new Response(JSON.stringify({ id: 'lib', title: '원본', status: 'ready', duration: 60 }), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<QuickCreate />);
+  fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'test.mp4', { type: 'video/mp4' })] } });
+  const bar = await screen.findByRole('progressbar', { name: '업로드 진행' });
+  expect(bar.getAttribute('value')).toBe('0');
+  expect(screen.getByText(/올리는 중 · 0%/)).toBeTruthy();
+  finish();
+  await waitFor(() => expect(screen.queryByRole('progressbar', { name: '업로드 진행' })).toBeNull());
+  expect(screen.getByText('원본 · 준비 완료')).toBeTruthy();
+});

@@ -1,7 +1,7 @@
 import type { LibraryItem } from './api';
 
-/** Cloudflare 무료 요청당 100 MB 제한 아래로 맞춘 조각 크기 */
-export const CHUNK_SIZE = 50 * 1024 * 1024;
+/** 조각 크기. Cloudflare 무료 요청당 100 MB 제한보다 훨씬 작게 잡아 상태바가 자주 움직이게 한다. */
+export const CHUNK_SIZE = 8 * 1024 * 1024;
 /** 조각이 실패했을 때 다시 보내기 전에 기다리는 시간(최대 3번 시도) */
 const RETRY_DELAYS_MS = [1000, 3000];
 

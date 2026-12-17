@@ -3,7 +3,7 @@ import { CHUNK_SIZE, uploadInChunks } from '../src/upload';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 
-it('조각 크기는 50 MB', () => { expect(CHUNK_SIZE).toBe(50 * 1024 * 1024); });
+it('조각 크기는 8 MB', () => { expect(CHUNK_SIZE).toBe(8 * 1024 * 1024); });
 it('3조각을 offset 순서로 올리고, 실패한 조각은 다시 보내고, 진행률이 1로 끝난다', async () => {
   const file = new File([new Uint8Array(25)], 'a.mp4');
   const puts: number[] = [];

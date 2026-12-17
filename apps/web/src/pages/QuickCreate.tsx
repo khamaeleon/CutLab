@@ -12,6 +12,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [music, setMusic] = useState<File | null>(null);
+  const [fileSize, setFileSize] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +42,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const upload = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     if (!file) return;
-    setBusy(true); setError(''); setItem(null); setPct(0); setProcessing(false);
+    setBusy(true); setError(''); setItem(null); setPct(0); setProcessing(false); setFileSize(file.size);
     try { setItem(await api.uploadToLibrary(file, (r) => setPct(Math.round(r * 100)), (st) => setProcessing(st === 'processing'))); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); setPct(null); input.value = ''; }
@@ -77,10 +78,12 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
         <label className="drop source-drop quick-upload">
           <input type="file" accept="video/*,.mov,.mp4,.mkv,.webm" hidden disabled={busy} onChange={(e) => void upload(e.currentTarget)} />
           <span className="source-upload-icon" aria-hidden="true">↑</span>
-          <strong>{pct !== null ? (processing ? '처리 중…' : `올리는 중 · ${pct}%`) : busy ? '업로드 중…' : '영상 파일 선택'}</strong>
+          <strong>{busy ? '업로드 중…' : '영상 파일 선택'}</strong>
           <small>MP4, MOV, MKV, WEBM</small>
         </label>
-        {item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.status === 'error' ? item.error ?? '영상 처리 실패' : '영상 준비 중…'}</p>}
+        {pct !== null ? <UploadProgress label={processing ? '올린 영상 확인 중…' : `올리는 중 · ${pct}% · ${mb(fileSize * pct / 100)} / ${mb(fileSize)}`} value={processing ? undefined : pct} />
+          : item && item.status !== 'ready' && item.status !== 'error' ? <UploadProgress label={`${item.title} · 영상 준비 중…`} />
+          : item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.error ?? '영상 처리 실패'}</p>}
         <div className="quick-music">
           <span className="quick-music-label">배경음악 <small className="muted">(선택)</small></span>
           {music ? <span className="quick-music-file">
@@ -112,6 +115,16 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   );
 };
 
+const mb = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.round(bytes / 1024 ** 2)}MB`;
+
+/** 업로드 상태바. value가 없으면 끝을 모르는 진행(처리 중)으로 보여 준다. */
+const UploadProgress: React.FC<{ label: string; value?: number }> = ({ label, value }) => (
+  <div className="upload-progress">
+    <p role="status">{label}</p>
+    <progress aria-label="업로드 진행" {...(value === undefined ? {} : { value, max: 100 })} />
+  </div>
+);
+
 /** 바로 만들기에 적용되는 규칙(보기 전용). 내용은 @cutlab/core의 QUICK_GUIDE로, AI 지시와 같은 기준이다. */
 const QuickGuide: React.FC = () => (
   <aside className="quick-guide" aria-labelledby="quick-guide-title">
@@ -123,6 +136,5 @@ const QuickGuide: React.FC = () => (
         <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>
       </section>
     ))}
-    <p className="quick-guide-note">「교권보호국」 제1화와 같은 원본(49분 20초)을 올리면 저장된 편집표 그대로 만들어요.</p>
   </aside>
 );
