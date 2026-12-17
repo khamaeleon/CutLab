@@ -85,7 +85,7 @@
 ## 7. 테스트
 
 - core: `recipeLayout`, `recipeRules`, 스키마 경계값.
-- server: 유튜브 주소 파싱, Gemini 호출을 가짜 fetch로(요청에 영상 다운로드 없음, « » 감싸기 확인), 캐시, `/api/new2` 프로젝트 생성값, analyze가 레시피 규칙·목표 길이·컷 상한을 쓰는지.
+- server: 유튜브 주소 파싱, Gemini 호출을 가짜 fetch로(요청에 영상 다운로드 없음, « » 감싸기 확인), 캐시, `/api/projects/quick`의 `recipe` 프로젝트 생성값, analyze가 레시피 규칙·목표 길이·컷 상한을 쓰는지.
 - web(jsdom): 메뉴 링크, 업로드 → 참고 고르기 → 레시피 카드 → 고치기 → 편집안 만들기 요청 본문.
 - UI는 dev 서버를 띄워 Playwright 스크린샷으로 확인(기존 관례).
 

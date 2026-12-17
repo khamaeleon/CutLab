@@ -10,14 +10,16 @@ import { QUICK_LAYOUT } from './quick';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const hex = z.string().regex(HEX);
+/** 다른 채널에서 온 글이라 길이를 제한한다(프롬프트·저장 크기) */
+const text = z.string().max(200);
 
 export const StyleRecipeSchema = z.object({
-  source: z.object({ videoId: z.string(), url: z.string(), title: z.string(), channel: z.string() }),
-  durationSec: z.number().min(0),
+  source: z.object({ videoId: z.string().max(20), url: text, title: text, channel: text }),
+  durationSec: z.number().min(0).max(3600),
   avgCutSec: z.number().min(1).max(10),
   targetSec: z.number().min(30).max(180),
-  acts: z.array(z.object({ role: z.string(), startSec: z.number().min(0), endSec: z.number().min(0), description: z.string() })).max(8),
-  hook: z.string(),
+  acts: z.array(z.object({ role: text, startSec: z.number().min(0), endSec: z.number().min(0), description: text }).refine((a) => a.endSec >= a.startSec)).max(8),
+  hook: text,
   title: z.object({ lines: z.union([z.literal(1), z.literal(2)]), accentLine: z.union([z.literal(1), z.literal(2), z.null()]) }),
   colors: z.object({ background: hex, title: hex, accent: hex, dialogue: hex, narration: hex }),
   narrationCount: z.number().int().min(0).max(5),
@@ -74,9 +76,10 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 
 /** 분석 결과(모양을 믿을 수 없음)를 경계값 안의 레시피로 만든다. */
 export function normalizeRecipe(raw: unknown, source: StyleRecipe['source'], meta: { analyzedBy: string; analyzedAt: string }): StyleRecipe {
+  source = { videoId: source.videoId.slice(0, 20), url: str(source.url), title: str(source.title), channel: str(source.channel) };
   const d = defaultRecipe(source);
   const r = obj(raw);
-  const durationSec = Math.max(0, num(r.durationSec) ?? 0);
+  const durationSec = clamp(num(r.durationSec) ?? 0, 0, 3600);
   const colorsIn = obj(r.colors);
   const color = (k: keyof StyleRecipe['colors']) => (typeof colorsIn[k] === 'string' && HEX.test(colorsIn[k] as string) ? colorsIn[k] as string : d.colors[k]);
   const titleIn = obj(r.title);
@@ -110,7 +113,7 @@ export function recipeLayout(r: StyleRecipe): Layout {
   return { ...QUICK_LAYOUT, background: r.colors.background, titleColor: r.colors.title, accentColor: r.colors.accent, dialogueColor: r.colors.dialogue, subtitleColor: r.colors.narration };
 }
 
-const fence = (s: string) => `«${s.replace(/[«»]/g, '')}»`;
+const fence = (s: string) => `«${s.replace(/[«»]/g, '').replace(/\s+/g, ' ').trim()}»`;
 const sec = (n: number) => `${Math.round(n)}초`;
 
 /** 레시피를 AI 편집 지시로 바꾼다(QUICK_PROMPT_RULES와 같은 형식). */

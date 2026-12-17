@@ -325,7 +325,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         ...(recipe && { recipe }),
         sources: item.attribution ? [item.attribution] : [],
         ...(music && { musicFile: music }),
-        ...(plan && { quickPlan: plan.id }),
+        ...(plan && !recipe && { quickPlan: plan.id }),
       });
       void finishReferenceStory(project.id);
       return reply.status(202).send(project);

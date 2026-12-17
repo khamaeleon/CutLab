@@ -34,4 +34,19 @@ describe('단계별 만들기 2: 참고 스타일 레시피로 만들기', () =>
       expect(rendered).toEqual([]);
     } finally { await app.close(); }
   });
+
+  it('저장된 편집표와 길이가 같은 원본이어도 레시피가 있으면 편집표를 쓰지 않는다', async () => {
+    const item = await library.createPending('archive', '원본', { title: '원본', license: 'Public Domain', sourceUrl: 'https://example.org', sourceName: '원본' });
+    await mkdir(library.libraryDir(item.id), { recursive: true });
+    await writeFile(join(library.libraryDir(item.id), 'source.mp4'), 'test');
+    await library.updateItem(item.id, { status: 'ready', file: 'source.mp4', duration: 2959.67 });
+    const app = buildApp({ runPipeline: async (id) => { await store.updateProject(id, { status: 'draft' }); }, render: async () => 'output.mp4' });
+    try {
+      const res = await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: item.id, recipe: defaultRecipe() } });
+      expect(res.statusCode).toBe(202);
+      expect((await store.getProject(res.json().id)).quickPlan).toBeUndefined();
+      const plain = await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: item.id } });
+      expect((await store.getProject(plain.json().id)).quickPlan).toBe('ep1-highlight');
+    } finally { await app.close(); }
+  });
 });
