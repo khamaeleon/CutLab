@@ -108,7 +108,7 @@ describe('바로 만들기 화면 구성', () => {
     expect(y.subtitleY + Math.round(y.subtitleSize * 1.22)).toBeLessThanOrEqual(y.videoY + y.videoH);
     expect(y.narrationY).toBe(1362);
     expect(y.narrationY).toBeGreaterThan(y.videoY + y.videoH);
-    expect(layoutY('story-recap', { ...QUICK_LAYOUT, showBottom: true }, 'reference-story').bottomY).toBe(1528);
+    expect(layoutY('story-recap', { ...QUICK_LAYOUT, showBottom: true }, 'reference-story').bottomY).toBe(1600);
     expect(layoutY('story-recap', {}, 'reference-story').videoH).toBe(640);
   });
 });

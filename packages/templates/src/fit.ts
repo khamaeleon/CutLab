@@ -68,6 +68,8 @@ export function buildSubtitles(t: Timeline, rawUtterances: Utterance[]): Cue[] {
     const [a, b] = seg.src;
     for (const u of utterances) {
       if (u.end <= a || u.start >= b) continue;
+      // 장면 끝에 살짝 걸친 조각(0.25초 미만)은 한두 프레임만 깜빡이므로 넣지 않는다
+      if (Math.min(u.end, b) - Math.max(u.start, a) < 0.25) continue;
       out.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text, kind: 'dialogue' });
     }
     return out;

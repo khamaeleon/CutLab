@@ -1,4 +1,4 @@
-import { segmentDuration, type Segment, type Utterance } from '@cutlab/core';
+import { BEAT_LABELS, segmentDuration, type Beat, type Segment, type Utterance } from '@cutlab/core';
 
 /**
  * 바로 만들기(참고 스타일) 길이 보정.
@@ -76,10 +76,33 @@ export function fitQuickSegments(segments: Segment[], lines: Utterance[], target
   while (total() > limit + 1e-9) {
     const body = out.filter((s, i) => i > 0 && s.type === 'dialogue');
     if (body.length <= L.minBody) break;
+    // 기승전결: 그 역할의 마지막 한 장면과 결말(마지막 본편 장면)은 빼지 않는다
+    const lastBody = body.at(-1);
+    const count = (b?: Beat) => body.filter((s) => s.type === 'dialogue' && s.beat === b).length;
+    const removable = body.filter((s) => s !== lastBody && !(s.type === 'dialogue' && s.beat && s.beat !== 'hook' && count(s.beat) <= 1));
+    if (!removable.length) break;
     const ratio = (s: Segment) => (s.type === 'dialogue' ? speech(s.src[0], s.src[1], lines) / segmentDuration(s) : 1);
     // 말 비율이 가장 낮은 장면, 같으면 뒤쪽 장면
-    const victim = body.reduce((worst, s) => (ratio(s) <= ratio(worst) ? s : worst));
+    const victim = removable.reduce((worst, s) => (ratio(s) <= ratio(worst) ? s : worst));
     out = out.filter((s) => s !== victim);
   }
+  return out;
+}
+
+const STORY: Beat[] = ['setup', 'rise', 'turn', 'resolve'];
+
+/**
+ * 바로 만들기 구성의 기승전결 점검. 문제가 있으면 AI에게 다시 요청할 때 쓸 설명 목록을 돌려준다(없으면 빈 배열).
+ * 본편 대사 장면에 기·승·전·결이 다 있는지, 이 순서인지, 마지막 대사 장면이 결인지 본다.
+ */
+export function beatProblems(segments: Segment[]): string[] {
+  const body = segments.filter((s, i) => i > 0 && s.type === 'dialogue') as Array<Segment & { beat?: Beat }>;
+  const beats = body.map((s) => s.beat).filter((b): b is Beat => !!b && b !== 'hook');
+  const out: string[] = [];
+  const missing = STORY.filter((b) => !beats.includes(b));
+  if (missing.length) out.push(`본편에 ${missing.map((b) => `${BEAT_LABELS[b]}(${b})`).join('·')} 장면이 없습니다`);
+  const order = beats.map((b) => STORY.indexOf(b));
+  if (order.some((v, i) => i > 0 && v < order[i - 1])) out.push('기→승→전→결 순서가 뒤섞였습니다');
+  if (body.length && body.at(-1)!.beat !== 'resolve') out.push('마지막 대사 장면이 결(resolve)이 아닙니다');
   return out;
 }

@@ -95,4 +95,31 @@ describe('바로 만들기 길이 보정', () => {
     const short = segs.slice(0, 16);
     expect(fitQuickSegments(short, lines, 90, { maxTotal: 180 })).toHaveLength(16);
   });
+
+  it('기승전결 점검: 빠진 역할·순서·결말을 알려 준다', async () => {
+    const { beatProblems } = await import('../src/ai/quick-fit');
+    const b = (id: string, beat: string): Segment => ({ id, type: 'dialogue', src: [0, 1], beat } as Segment);
+    expect(beatProblems([b('h', 'hook'), b('a', 'setup'), b('c', 'rise'), b('d', 'turn'), b('e', 'resolve')])).toEqual([]);
+    expect(beatProblems([b('h', 'hook'), b('a', 'setup'), b('d', 'turn'), b('c', 'rise')])).toEqual([
+      '본편에 결(resolve) 장면이 없습니다', '기→승→전→결 순서가 뒤섞였습니다', '마지막 대사 장면이 결(resolve)이 아닙니다',
+    ]);
+  });
+
+  it('장면을 뺄 때 기승전결의 마지막 한 장면과 결말은 남긴다', () => {
+    const beats = ['setup', 'rise', 'rise', 'rise', 'turn', 'rise', 'rise', 'resolve'];
+    const segs: Segment[] = [d('hook', 0, 8)];
+    const lines: Utterance[] = [u(0.5, 7.5)];
+    beats.forEach((beat, i) => {
+      const a = 100 + i * 20;
+      segs.push({ ...d(`b${i}`, a, a + 10), beat } as Segment);
+      // 기·전·결 장면은 대사가 드물어 먼저 빠질 후보지만, 하나뿐이라 남아야 한다
+      if (beat === 'rise') lines.push(u(a + 0.3, a + 9.6));
+      else lines.push(u(a + 1, a + 2));
+    });
+    const out = fitQuickSegments(segs, lines, 30);
+    const kept = out.map((s) => ('beat' in s ? s.beat : undefined));
+    for (const beat of ['setup', 'turn', 'resolve']) expect(kept).toContain(beat);
+    expect(out.at(-1)!.id).toBe('b7');
+    expect(out.length).toBeLessThan(segs.length);
+  });
 });

@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignTransitions, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { assignTransitions, snapToSpeech, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
 import { audioDurationMs } from '../media/probe';
 import { normalizeVoice, presetVoiceHash } from '../tts/narrate';
 import { getSettings } from '../settings';
@@ -10,10 +10,11 @@ import { textCost } from '../cost';
 import type { Preprocessed } from '../media/preprocess';
 import { openaiClient } from '../stt/transcribe';
 import { QUICK_ASSETS } from './quick-assets';
+import { refineClips } from '../stt/transcribe';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
 import { quickTargetSec, referenceSystemFor, referenceStoryUser } from './reference-story';
-import { fitQuickSegments, QUICK_LIMITS } from './quick-fit';
+import { beatProblems, fitQuickSegments, QUICK_LIMITS } from './quick-fit';
 import { sanitize } from './sanitize';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
@@ -58,7 +59,12 @@ function parse(text: string | undefined): Analysis | null {
 }
 
 /** 장면 분석 → 타임라인 초안 저장. 실패하면 프로젝트를 error로 표시하고 예외를 던진다. */
-export async function analyze(id: string, deps: { client?: ResponsesClient } = {}): Promise<Timeline> {
+type SttClient = Parameters<typeof refineClips>[2] extends infer D ? D extends { client?: infer C } ? C : never : never;
+
+/** 고른 장면을 다시 받아 적을 음성 인식 클라이언트: 넘겨받았으면 그것, 진짜 AI로 분석할 때만 기본값(테스트는 건너뜀) */
+const sttFor = (deps: { client?: unknown; sttClient?: SttClient }) => deps.sttClient ?? (deps.client ? undefined : 'default');
+
+export async function analyze(id: string, deps: { client?: ResponsesClient; sttClient?: SttClient } = {}): Promise<Timeline> {
   await store.updateProject(id, { status: 'analyzing', error: undefined });
   try {
     const client = deps.client ?? (openaiClient() as unknown as ResponsesClient);
@@ -67,7 +73,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
     const project = await store.getProject(id);
     const plan = project.quickPlan ? QUICK_PLANS.find((x) => x.id === project.quickPlan) : undefined;
-    if (plan) return await fromPlan(id, plan, pre, utterances);
+    if (plan) return await fromPlan(id, plan, pre, utterances, sttFor(deps));
     const settings = await getSettings();
     const extras = project.style?.extras ?? settings.extras;
     const input = await buildInput(id, pre, utterances, extras, settings.channelName);
@@ -93,15 +99,27 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const rawTotal = result.segments.reduce((t, x) => t + Math.max(0, x.end - x.start), 0);
     // 바로 만들기(레시피 없음)는 3분까지 괜찮으니 그보다 길 때만, 레시피는 목표의 1.5배를 넘을 때 다시 요청한다
     const retryOver = p.recipe ? target * QUICK_RETRY_RATIO : QUICK_LIMITS.quickMaxSec;
-    if (quick && rawTotal > retryOver) {
-      const retry = await ask([...input, { role: 'assistant', content: answer ?? '' }, { role: 'user', content: lengthFeedback(rawTotal, target) }]);
-      if (retry.result) result = retry.result;
+    // 바로 만들기(레시피 없음)는 기승전결도 점검한다. 길이·흐름 문제를 함께 알려 주고 한 번만 다시 요청한다.
+    const sanitizeOpts = { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick };
+    const story = quick && !p.recipe ? beatProblems(sanitize(result.segments, sanitizeOpts)) : [];
+    if (quick && (rawTotal > retryOver || story.length)) {
+      const feedback = [rawTotal > retryOver ? lengthFeedback(rawTotal, target) : '', story.length ? storyFeedback(story) : ''].filter(Boolean).join('\n');
+      const retry = await ask([...input, { role: 'assistant', content: answer ?? '' }, { role: 'user', content: feedback }]);
+      // 다시 받은 결과가 흐름을 더 잘 지키면(또는 길이 문제만 있었으면) 그것을 쓴다
+      if (retry.result && (!story.length || beatProblems(sanitize(retry.result.segments, sanitizeOpts)).length <= story.length)) result = retry.result;
     }
     const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
     // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
     const fitted = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : { maxTotal: QUICK_LIMITS.quickMaxSec }) : p.editingPreset ? planned : trimBreaths(planned, utterances);
     // 바로 만들기(레시피 제외)는 컷마다 상황에 맞는 전환 효과를 자동으로 고른다
-    const segments = quick && !p.recipe ? assignTransitions(fitted, { introBand: !!p.branding?.intro }) : fitted;
+    // 바로 만들기는 말하는 도중에 잘리는 컷이 없게, 대사가 걸친 구간 끝을 말이 끝날 때까지 늘린다
+    // 바로 만들기는 고른 장면만 다시 받아 적어 대사 시각·빠진 대사를 바로잡는다(모든 대사에 제때 자막)
+    // (먼저 말이 끊기지 않게 장면 끝을 맞추고, 그 최종 장면만 정확히 잘라 다시 받아 적는다)
+    const snapped = quick ? snapToSpeech(fitted, utterances, pre.duration) : fitted;
+    const stt = quick ? sttFor(deps) : undefined;
+    // 내레이션 장면은 대사가 없어 다시 받아 적으면 음악·울음을 엉뚱한 글자로 적으니, 대사 장면만
+    if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
+    const segments = quick && !p.recipe ? assignTransitions(snapped, { introBand: !!p.branding?.intro }) : snapped;
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
     const thumb = result.thumbnail && result.thumbnail.line1.trim()
@@ -138,7 +156,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
 
 
 /** 저장된 편집표로 타임라인을 만든다(AI 호출 없음). 자막 표기를 교정하고, 미리 만든 내레이션 음성을 넣는다. */
-async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utterances: Utterance[]): Promise<Timeline> {
+async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utterances: Utterance[], stt?: SttClient | 'default'): Promise<Timeline> {
   const p = await store.getProject(id);
   await store.saveJson(id, 'utterances.json', utterances.map((u) => ({ ...u, text: applyTextFixes(u.text, plan.textFixes) })));
   const dir = store.projectDir(id);
@@ -148,7 +166,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     const sid = `s${i + 1}`;
     const src: [number, number] = [Math.min(s.src[0], pre.duration), Math.min(s.src[1], pre.duration)];
     if (s.type === 'dialogue') {
-      segments.push({ id: sid, type: 'dialogue', src });
+      segments.push({ id: sid, type: 'dialogue', src, ...(s.beat && { beat: s.beat }) });
       continue;
     }
     let audio: { file: string; durationMs: number; textHash: string } | undefined;
@@ -158,8 +176,11 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
       await normalizeVoice(join(dir, file));
       audio = { file, durationMs: await audioDurationMs(join(dir, file)), textHash: presetVoiceHash(stripEmphasis(s.narration)) };
     }
-    segments.push({ id: sid, type: 'narrate', src, narration: s.narration, caption: 'auto', ...(audio && { audio }) });
+    segments.push({ id: sid, type: 'narrate', src, narration: s.narration, caption: 'auto', ...(s.beat && { beat: s.beat }), ...(audio && { audio }) });
   }
+  // 말이 끊기지 않게 장면 끝을 맞춘 뒤, 편집표 장면만 정확히 잘라 다시 받아 적는다(자막 표기 교정도 같이)
+  const snapped = snapToSpeech(segments, utterances, pre.duration);
+  if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, fix: (t) => applyTextFixes(t, plan.textFixes), ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
   const timeline: Timeline = {
     version: 2,
     editingPreset: 'reference-story',
@@ -167,7 +188,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     title: plan.title,
     workTitle: p.work.title,
     source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
-    segments: assignTransitions(segments, { introBand: !!p.branding?.intro }),
+    segments: assignTransitions(snapped, { introBand: !!p.branding?.intro }),
     targetSec: p.targetSec ?? 120,
     confirmed: false,
     overrides: [],
@@ -183,6 +204,10 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
 
 /** 바로 만들기에서 AI 결과가 목표의 이 배수를 넘으면 한 번 더 요청한다 */
 const QUICK_RETRY_RATIO = 1.5;
+
+const storyFeedback = (problems: string[]) =>
+  `방금 결과의 이야기 흐름에 문제가 있습니다: ${problems.join(', ')}. ` +
+  '본편 대사 장면에 기(setup)·승(rise)·전(turn)·결(resolve)이 각각 한 장면 이상 이 순서로 나오고, 마지막 대사 장면은 원본 후반부의 결말(resolve)이 되도록 beat를 적어 처음부터 다시 만드세요.';
 
 const lengthFeedback = (total: number, target: number) =>
   `방금 결과의 전체 길이가 ${Math.round(total)}초로 목표 ${target}초보다 훨씬 깁니다. 편집 규칙을 다시 지켜 주세요: ` +

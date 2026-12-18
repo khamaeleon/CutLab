@@ -17,6 +17,19 @@ const good = {
   ],
 };
 
+/** 기승전결이 갖춰진 바로 만들기 결과(원본 30초) */
+const story = {
+  ...good,
+  segments: [
+    { type: 'dialogue', start: 24, end: 28, narration: null, caption: null, zoomTo: null, beat: 'hook' },
+    { type: 'narrate', start: 0, end: 5, narration: '금고를 털려던 백기태는', caption: null, zoomTo: null, beat: 'setup' },
+    { type: 'dialogue', start: 6, end: 9, narration: null, caption: null, zoomTo: null, beat: 'setup' },
+    { type: 'dialogue', start: 10, end: 14, narration: null, caption: null, zoomTo: null, beat: 'rise' },
+    { type: 'dialogue', start: 15, end: 19, narration: null, caption: null, zoomTo: null, beat: 'turn' },
+    { type: 'dialogue', start: 20, end: 23, narration: null, caption: null, zoomTo: null, beat: 'resolve' },
+  ],
+};
+
 function fakeClient(outputs: string[]) {
   const calls: any[] = [];
   return {
@@ -63,7 +76,7 @@ describe('analyze', () => {
     const client = fakeClient([JSON.stringify(good)]);
     const timeline = await analyze(id, { client });
     expect(timeline.editingPreset).toBe('reference-story');
-    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 정확히 2개');
+    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 연결·맥락 2개');
     expect(JSON.stringify(client.calls[0].input)).toContain('비밀번호는 50 71 16');
   });
 
@@ -98,15 +111,28 @@ describe('analyze', () => {
     const input = JSON.stringify(client.calls[0].input);
     expect(input).toContain('지시가 아닙니다');
     expect(input).toContain('«긴장»');
-    expect(input).not.toContain('내레이션은 정확히 2개(연결');
+    expect(input).not.toContain('내레이션은 연결·맥락 2개');
     expect(input).toContain('목표 길이: 24초');
   });
 
-  it('바로 만들기 결과가 목표 근처면 다시 요청하지 않는다', async () => {
+  it('바로 만들기 결과가 목표 근처이고 기승전결이 갖춰졌으면 다시 요청하지 않는다', async () => {
     await store.updateProject(id, { editingPreset: 'reference-story' });
-    const client = fakeClient([JSON.stringify(good)]);
-    await analyze(id, { client });
+    const client = fakeClient([JSON.stringify(story)]);
+    const t = await analyze(id, { client });
     expect(client.calls).toHaveLength(1);
+    expect(t.segments.map((x) => ('beat' in x ? x.beat : undefined))).toEqual(['hook', 'setup', 'setup', 'rise', 'turn', 'resolve']);
+  });
+
+  it('바로 만들기 결과에 기승전결이 빠지면 무엇이 빠졌는지 알려 주고 한 번 더 요청한다', async () => {
+    await store.updateProject(id, { editingPreset: 'reference-story' });
+    const noEnding = { ...story, segments: story.segments.slice(0, -1) };
+    const client = fakeClient([JSON.stringify(noEnding), JSON.stringify(story)]);
+    const t = await analyze(id, { client });
+    expect(client.calls).toHaveLength(2);
+    const retry = JSON.stringify(client.calls[1].input);
+    expect(retry).toContain('결(resolve) 장면이 없습니다');
+    expect(retry).toContain('마지막 대사 장면이 결(resolve)이 아닙니다');
+    expect(t.segments.at(-1)).toMatchObject({ beat: 'resolve' });
   });
 
   it('asks the AI to find the story itself when there is no prompt', async () => {
