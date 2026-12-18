@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { continueRender, delayRender } from 'remotion';
-import { layoutY } from '@cutlab/core';
+import { OUTRO_LEAD_SEC, contentDuration, layoutY } from '@cutlab/core';
 import { loadFonts } from './fonts';
 import { MessageLayout } from './layouts/MessageLayout';
 import { RecapLayout } from './layouts/RecapLayout';
 import { CommentCard } from './components/CommentCard';
 import { Sfx } from './components/Sfx';
 import { Music } from './components/Music';
+import { Branding } from './components/Branding';
 import type { ShortProps } from './types';
 
 export const Short: React.FC<ShortProps> = (props) => {
@@ -19,9 +20,10 @@ export const Short: React.FC<ShortProps> = (props) => {
   return (
     <>
       {props.timeline.format === 'story-recap' ? <RecapLayout {...props} /> : <MessageLayout {...props} />}
+      <Branding t={props.timeline} logoSrc={props.channelLogoSrc} sfxSrcs={props.sfxSrcs} voiceSrc={props.endCardVoiceSrc} outroSrc={props.outroSrc} />
       <CommentCard card={props.timeline.commentCard} channel={props.channel} y={props.timeline.format === 'story-recap' ? 400 : 560} />
       <Sfx t={props.timeline} srcs={props.sfxSrcs} />
-      <Music t={props.timeline} src={props.musicSrc} />
+      <Music t={props.timeline} src={props.musicSrc} endAt={props.outroSrc && props.timeline.branding?.endCard ? Math.max(1, contentDuration(props.timeline) - OUTRO_LEAD_SEC + 1.5) : undefined} />
     </>
   );
 };

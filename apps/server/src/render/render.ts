@@ -1,4 +1,5 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { brandingSfx } from '@cutlab/templates/src/components/Branding';
 import { existsSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +24,7 @@ export async function shortProps(id: string): Promise<ShortProps> {
   const dir = store.projectDir(id);
   // 렌더러는 프로젝트 폴더만 볼 수 있으므로 쓰는 효과음·채널 아이콘을 복사해 둔다.
   const sfxSrcs: Partial<Record<SfxName, string>> = {};
-  const used = [...new Set(sfxCues(t).map((c) => c.name))];
+  const used = [...new Set([...sfxCues(t), ...brandingSfx(t)].map((c) => c.name))];
   if (used.length) {
     await ensureSfx();
     await mkdir(join(dir, 'sfx'), { recursive: true });
@@ -42,6 +43,9 @@ export async function shortProps(id: string): Promise<ShortProps> {
     audioSrcs,
     ...(t.music && existsSync(join(dir, t.music.file)) && { musicSrc: t.music.file }),
     ...(t.workLogo && existsSync(join(dir, t.workLogo.file)) && { workLogoSrc: t.workLogo.file }),
+    ...(t.branding?.logo && existsSync(join(dir, t.branding.logo)) && { channelLogoSrc: t.branding.logo }),
+    ...(t.branding?.voice && existsSync(join(dir, t.branding.voice.file)) && { endCardVoiceSrc: t.branding.voice.file }),
+    ...(t.branding?.outro && existsSync(join(dir, t.branding.outro)) && { outroSrc: t.branding.outro }),
     subtitles: buildSubtitles(t, utterances),
     frameImage: existsSync(join(store.projectDir(id), 'frame-message.png')) ? 'frame-message.png' : undefined,
   };

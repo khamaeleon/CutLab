@@ -42,7 +42,8 @@ export const QuickEditor: React.FC<{
     || JSON.stringify(overrides) !== JSON.stringify(original.subtitleOverrides ?? {})
     || JSON.stringify(layout ?? {}) !== JSON.stringify(original.layout ?? {})
     || draft.workTitle !== original.workTitle
-    || JSON.stringify(draft.workLogo ?? null) !== JSON.stringify(original.workLogo ?? null);
+    || JSON.stringify(draft.workLogo ?? null) !== JSON.stringify(original.workLogo ?? null)
+    || JSON.stringify(draft.branding ?? null) !== JSON.stringify(original.branding ?? null);
 
   const setCue = (cueId: string, text: string, baseText: string) => {
     const next = { ...overrides };
@@ -100,6 +101,13 @@ export const QuickEditor: React.FC<{
           <button type="button" className="ghost" disabled={busy} onClick={() => onChange({ ...draft, workLogo: original.workLogo })}>작품 로고로 되돌리기</button>
         ) : null}
       </section>
+      {draft.branding ? (
+        <section className="quick-text-group">
+          <h3>채널 오프닝·엔딩 <small className="muted">{draft.branding.name}</small></h3>
+          <label className="check"><input type="checkbox" checked={draft.branding.intro} disabled={busy} onChange={(e) => onChange({ ...draft, branding: { ...draft.branding!, intro: e.target.checked } })} /> 오프닝(훅 뒤 필름 띠 + 코너 배지)</label>
+          <label className="check"><input type="checkbox" checked={draft.branding.endCard} disabled={busy} onChange={(e) => onChange({ ...draft, branding: { ...draft.branding!, endCard: e.target.checked } })} /> 엔딩 카드(마지막 3초 좋아요·구독)</label>
+        </section>
+      ) : null}
       {([['dialogue', '대사 자막', eff.dialogueColor], ['narration', '내레이션 자막', eff.subtitleColor]] as const).map(([kind, label, color]) => {
         const cues = base.filter((c) => (c.kind ?? 'dialogue') === kind);
         return (

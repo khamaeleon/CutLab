@@ -10,7 +10,7 @@ const file = () => join(loadConfig().home, 'settings.json');
 export async function getSettings(): Promise<Settings> {
   if (!existsSync(file())) return structuredClone(DEFAULT_SETTINGS);
   const saved = JSON.parse(await readFile(file(), 'utf8')) as Partial<Settings>;
-  return { ...DEFAULT_SETTINGS, ...saved, extras: { ...DEFAULT_SETTINGS.extras, ...(saved.extras ?? {}) } };
+  return { ...DEFAULT_SETTINGS, ...saved, extras: { ...DEFAULT_SETTINGS.extras, ...(saved.extras ?? {}) }, branding: { ...DEFAULT_SETTINGS.branding, ...(saved.branding ?? {}) } };
 }
 
 /** 잘못된 값이면 이유를 담은 Error를 던진다. */
@@ -23,6 +23,12 @@ export function validateSettings(s: Settings): Settings {
   const icon = s.channelIcon?.trim();
   // 아이콘은 홈 폴더 안의 파일 이름만 허용한다(경로 탈출로 다른 파일을 읽어 가는 것을 막는다)
   if (icon && !/^[\w-]+\.(png|jpe?g|webp)$/i.test(icon)) throw new Error('채널 아이콘 파일 이름이 잘못됐어요');
+  const handle = s.channelHandle?.trim();
+  if (handle && !/^@[\w.-]{3,30}$/.test(handle)) throw new Error('채널 핸들은 @로 시작해 적어 주세요(예: @cokview)');
+  const tagline = s.channelTagline?.trim();
+  if (tagline && tagline.length > 40) throw new Error('채널 한 줄 소개는 40자 이내로 적어 주세요');
+  const b = s.branding ?? DEFAULT_SETTINGS.branding;
+  if (typeof b.intro !== 'boolean' || typeof b.endCard !== 'boolean') throw new Error('채널 오프닝·엔딩 설정이 잘못됐어요');
   const e = s.extras;
   if (![e.commentCard, e.sfx, e.fx].every((v) => typeof v === 'boolean')) throw new Error('부가 요소 설정이 잘못됐어요');
   const folders = [...new Set((s.watchFolders ?? []).map((f) => String(f).trim()).filter(Boolean))];
@@ -43,12 +49,12 @@ export function validateSettings(s: Settings): Settings {
         : undefined;
     return { id: t.id, name: tname, layout: layout.data, ...(source ? { source } : {}) };
   });
-  return { ...s, channelIcon: icon || undefined, channelName: name, uploadSlots: slots, watchFolders: folders, layoutTemplates };
+  return { ...s, channelIcon: icon || undefined, channelHandle: handle || undefined, channelTagline: tagline || undefined, branding: { intro: b.intro, endCard: b.endCard }, channelName: name, uploadSlots: slots, watchFolders: folders, layoutTemplates };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
   const cur = await getSettings();
-  const next = validateSettings({ ...cur, ...patch, extras: { ...cur.extras, ...(patch.extras ?? {}) } });
+  const next = validateSettings({ ...cur, ...patch, extras: { ...cur.extras, ...(patch.extras ?? {}) }, branding: { ...cur.branding, ...(patch.branding ?? {}) } });
   await mkdir(loadConfig().home, { recursive: true });
   await writeJsonAtomic(file(), next);
   return next;

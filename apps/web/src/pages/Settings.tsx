@@ -7,6 +7,9 @@ export const Settings: React.FC = () => {
   const [s, setS] = useState<S | null>(null);
   const [yt, setYt] = useState<YtStatus | null>(null);
   const [msg, setMsg] = useState('');
+  const [channelUrl, setChannelUrl] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [iconVer, setIconVer] = useState(0);
   const [error, setError] = useState('');
   const me = useMe();
   const poll = useRef<ReturnType<typeof setInterval>>();
@@ -29,6 +32,19 @@ export const Settings: React.FC = () => {
       setError((e as Error).message);
     }
   };
+  const importChannel = async () => {
+    setError(''); setMsg(''); setImporting(true);
+    try {
+      setS(await api.importChannel(channelUrl));
+      setIconVer((v) => v + 1);
+      setMsg('채널 정보를 가져와 저장했어요');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  };
+  const branding = s.branding ?? { intro: false, endCard: false };
   const connect = () => {
     window.open(YT_CONNECT_URL, 'cutlab-youtube', 'width=520,height=680');
     clearInterval(poll.current);
@@ -47,6 +63,23 @@ export const Settings: React.FC = () => {
           <span>채널 이름 (댓글 카드·썸네일에 표시)</span>
           <input aria-label="채널 이름" value={s.channelName} maxLength={40} onChange={(e) => set({ channelName: e.target.value })} />
         </label>
+      </section>
+      <section className="card channel-branding">
+        <h3>채널 오프닝·엔딩 카드 (바로 만들기)</h3>
+        <p className="muted small">훅 뒤에 채널 필름 띠가 지나가고 왼쪽 위에 채널 배지가 남아요. 마지막 3초에는 좋아요·구독 엔딩 카드가 붙어요.</p>
+        <div className="channel-import">
+          <input aria-label="채널 주소" value={channelUrl} placeholder="https://www.youtube.com/channel/UC… 또는 @핸들" onChange={(e) => setChannelUrl(e.target.value)} />
+          <button type="button" disabled={importing || !channelUrl.trim()} onClick={() => void importChannel()}>{importing ? '가져오는 중…' : '유튜브에서 가져오기'}</button>
+        </div>
+        <div className="channel-card">
+          {s.channelIcon ? <img src={`/api/settings/channel-icon?v=${iconVer}`} alt="채널 로고" /> : <span className="channel-card-empty" aria-hidden="true" />}
+          <div className="channel-card-fields">
+            <label className="field"><span>채널 핸들</span><input aria-label="채널 핸들" value={s.channelHandle ?? ''} maxLength={31} placeholder="@cokview" onChange={(e) => set({ channelHandle: e.target.value })} /></label>
+            <label className="field"><span>한 줄 소개</span><input aria-label="한 줄 소개" value={s.channelTagline ?? ''} maxLength={40} placeholder="명장면만 콕! 찾았습니다." onChange={(e) => set({ channelTagline: e.target.value })} /></label>
+          </div>
+        </div>
+        <label className="check"><input type="checkbox" checked={branding.intro} onChange={(e) => set({ branding: { ...branding, intro: e.target.checked } })} /> 오프닝(훅 뒤 필름 띠 + 코너 배지)</label>
+        <label className="check"><input type="checkbox" checked={branding.endCard} onChange={(e) => set({ branding: { ...branding, endCard: e.target.checked } })} /> 엔딩 카드(마지막 3초 좋아요·구독)</label>
       </section>
       <section className="card">
         <h3>업로드 시간 (한국 시간)</h3>

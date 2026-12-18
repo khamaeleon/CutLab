@@ -12,6 +12,11 @@ export type ShortProps = {
   frameImage?: string;
   /** 효과음 이름 → 파일(프로젝트 폴더 기준) */
   sfxSrcs?: Partial<Record<SfxName, string>>;
+  /** 채널 로고 파일(timeline.branding.logo가 있을 때) */
+  channelLogoSrc?: string;
+  /** 엔딩 카드 내레이션·채널 엔딩 음악 파일(timeline.branding.voice·outro가 있을 때) */
+  endCardVoiceSrc?: string;
+  outroSrc?: string;
   /** 최하단 작품 로고 파일(timeline.workLogo가 있을 때) */
   workLogoSrc?: string;
   /** 배경음악 파일(timeline.music이 있을 때) */

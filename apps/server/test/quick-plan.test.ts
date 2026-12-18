@@ -151,7 +151,7 @@ describe('바로 만들기 규칙·편집표', () => {
     expect(t.segments.map((s) => s.type === 'freeze' ? s.src : s.src[0])).toEqual(EP1.segments.map((s) => s.src[0]));
     expect(t.segments[0]).toMatchObject({ type: 'dialogue', src: [807.8, 815] });
     const narr = t.segments.filter((s) => s.type === 'narrate');
-    expect(narr).toHaveLength(3);
+    expect(narr).toHaveLength(2);
     for (const s of narr) {
       expect(s.audio?.textHash).toMatch(/^preset-/);
       expect(existsSync(join(store.projectDir(pid), s.audio!.file))).toBe(true);

@@ -4,8 +4,31 @@ export function segmentDuration(seg: Segment): number {
   return seg.type === 'freeze' ? seg.dur : seg.src[1] - seg.src[0];
 }
 
-export function totalDuration(t: Timeline): number {
+/** 채널 엔딩 카드 길이(초). 구간들이 끝난 뒤에 붙는다 */
+export const END_CARD_SEC = 3;
+
+/** 구간들(원본 영상)만의 길이. 엔딩 카드는 빼고 */
+export function contentDuration(t: Timeline): number {
   return t.segments.reduce((s, seg) => s + segmentDuration(seg), 0);
+}
+
+/** 엔딩 카드에서 읽는 내레이션 */
+export const END_CARD_NARRATION = '재밌게 보셨다면, 좋아요와 구독 부탁드려요!';
+/** 엔딩 카드 내레이션이 시작되는 때(엔딩 카드 시작부터 초) */
+export const END_CARD_VOICE_AT = 0.3;
+/** 채널 엔딩 음악이 엔딩 카드보다 먼저 시작하는 시간(초) — 마지막 장면부터 깔린다 */
+export const OUTRO_LEAD_SEC = 4;
+
+/** 엔딩 카드 길이: 기본 3초, 내레이션이 길면 끝까지 들리게 늘린다 */
+export function endCardSec(t: Timeline): number {
+  const b = t.branding;
+  if (!b?.endCard) return 0;
+  return Math.max(END_CARD_SEC, b.voice ? END_CARD_VOICE_AT + b.voice.durationMs / 1000 + 0.6 : 0);
+}
+
+/** 완성 영상 길이 = 구간들 + 엔딩 카드 */
+export function totalDuration(t: Timeline): number {
+  return contentDuration(t) + endCardSec(t);
 }
 
 /** 실제로 들리는 내레이션 시간(구간 길이를 넘는 부분은 제외). */

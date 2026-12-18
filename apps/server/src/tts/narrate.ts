@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
+import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, END_CARD_NARRATION, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
@@ -69,7 +69,25 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     }
   }
 
-  const { timeline } = fitToNarration({ ...t, segments });
+  // 엔딩 카드 내레이션(좋아요·구독 부탁): 같은 목소리로, 실패해도 영상은 그대로 만든다
+  let branding = t.branding;
+  if (branding?.endCard && !only) {
+    const textHash = hash8(`${voice}|${instructions}|${END_CARD_NARRATION}`);
+    if (branding.voice?.textHash !== textHash) {
+      const file = `audio/endcard-${textHash}.mp3`;
+      try {
+        const { durationMs } = await provider.synthesize(END_CARD_NARRATION, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
+        spentMs += durationMs;
+        await normalizeVoice(join(dir, file));
+        branding = { ...branding, voice: { file, durationMs, textHash } };
+      } catch {
+        const { voice: _v, ...rest } = branding;
+        branding = rest;
+      }
+    }
+  }
+
+  const { timeline } = fitToNarration({ ...t, segments, ...(branding && { branding }) });
   await store.saveTimeline(id, timeline);
   if (spentMs) await store.addCost(id, (spentMs / 60000) * PER_MINUTE.tts);
   if (failed.length) {

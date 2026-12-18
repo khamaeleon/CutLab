@@ -6,7 +6,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
 import {
-  AUDIO_LEVELS, coverRect, dbToGain, displayTitle, layoutY, segmentDuration, totalDuration,
+  AUDIO_LEVELS, coverRect, contentDuration, dbToGain, displayTitle, layoutY, segmentDuration,
   type Segment, type Timeline, type Utterance,
 } from '@cutlab/core';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
@@ -225,7 +225,8 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     }
     cursor += dur;
   }
-  const total = totalDuration(t);
+  // 채널 오프닝·엔딩 카드는 CapCut으로 옮기지 않는다(구간들 길이만)
+  const total = contentDuration(t);
   draft.duration = us(total);
 
   // ---------- 글자 ----------
