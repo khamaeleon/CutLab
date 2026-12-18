@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { layoutY, stripEmphasis, type Layout, type Timeline } from '@cutlab/core';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
-import { api, type Detail } from '../api';
+import { api, fileUrl, type Detail } from '../api';
 import { ScreenSettings } from '../new/ScreenSettings';
 
 /**
@@ -24,6 +24,13 @@ export const QuickEditor: React.FC<{
   const setTitle = (v: [string, string]) => onChange({ ...draft, title: v });
   const setOverrides = (v: Record<string, string>) => onChange({ ...draft, subtitleOverrides: v });
   const setLayout = (v: Layout | undefined) => onChange({ ...draft, layout: v });
+  // 최하단 작품 제목: 글이 있으면 보이고(showBottom), 비우면 숨긴다
+  const bottomTitle = layout?.showBottom ? draft.workTitle : '';
+  const setBottomTitle = (v: string) => {
+    const { showBottom: _, ...rest } = layout ?? {};
+    const next = v.trim() ? { ...rest, showBottom: true } : rest;
+    onChange({ ...draft, workTitle: v, layout: Object.keys(next).length ? next : undefined });
+  };
   const [tab, setTab] = useState<'text' | 'style'>('text');
   // 지금 적용되는 색(제목·강조, 대사·내레이션 구별 표시용)
   const eff = layoutY(draft.format, layout, draft.editingPreset);
@@ -33,7 +40,9 @@ export const QuickEditor: React.FC<{
   const base = useMemo(() => buildSubtitles({ ...original, subtitleOverrides: {} }, detail.utterances ?? []).filter((c) => c.id), [original, detail.utterances]);
   const changed = title[0] !== original.title[0] || title[1] !== original.title[1]
     || JSON.stringify(overrides) !== JSON.stringify(original.subtitleOverrides ?? {})
-    || JSON.stringify(layout ?? {}) !== JSON.stringify(original.layout ?? {});
+    || JSON.stringify(layout ?? {}) !== JSON.stringify(original.layout ?? {})
+    || draft.workTitle !== original.workTitle
+    || JSON.stringify(draft.workLogo ?? null) !== JSON.stringify(original.workLogo ?? null);
 
   const setCue = (cueId: string, text: string, baseText: string) => {
     const next = { ...overrides };
@@ -77,6 +86,19 @@ export const QuickEditor: React.FC<{
       <section className="quick-text-group">
         <h3><span className="quick-swatch" style={{ background: eff.accentColor }} />강조 제목 <small className="muted">제목 아래 줄, 강조 색으로 보여요</small></h3>
         <input aria-label="강조 제목" value={stripEmphasis(title[1])} disabled={busy} onChange={(e) => setTitle([title[0], e.target.value.trim() ? `[${e.target.value.replace(/[[\]]/g, '')}]` : ''])} />
+      </section>
+      <section className="quick-text-group">
+        <h3><span className="quick-swatch" style={{ background: eff.bottomColor }} />작품 제목 <small className="muted">영상 최하단 · 비우면 숨겨요</small></h3>
+        {draft.workLogo && layout?.showBottom ? (
+          <div className="work-title-pick">
+            <span className="work-title-logo"><img src={fileUrl(id, draft.workLogo.file)} alt="작품 로고" /></span>
+            <button type="button" className="ghost" disabled={busy} onClick={() => onChange({ ...draft, workLogo: undefined })}>로고 대신 글자로</button>
+          </div>
+        ) : null}
+        <input aria-label="작품 제목" value={bottomTitle} maxLength={40} placeholder="드라마·영화 제목" disabled={busy} onChange={(e) => setBottomTitle(e.target.value)} />
+        {!draft.workLogo && original.workLogo && layout?.showBottom ? (
+          <button type="button" className="ghost" disabled={busy} onClick={() => onChange({ ...draft, workLogo: original.workLogo })}>작품 로고로 되돌리기</button>
+        ) : null}
       </section>
       {([['dialogue', '대사 자막', eff.dialogueColor], ['narration', '내레이션 자막', eff.subtitleColor]] as const).map(([kind, label, color]) => {
         const cues = base.filter((c) => (c.kind ?? 'dialogue') === kind);

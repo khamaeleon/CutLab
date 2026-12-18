@@ -89,3 +89,30 @@ export async function getTmdbDetails(mediaType: TmdbMediaType, id: number, fetch
     cast: (Array.isArray(data.credits?.cast) ? data.credits.cast : []).slice(0, 8).map((person: any) => String(person.name)).filter(Boolean),
   };
 }
+
+export type TmdbLogo = { url: string; aspect: number; lang?: string };
+
+/**
+ * 작품 로고(투명 PNG). 한국어 → 영어 → 언어 없음 순, 같은 언어면 평점·크기 순으로 하나 고른다.
+ * SVG는 렌더러·CapCut에서 다루기 어려워 PNG만 쓴다. 없으면 undefined.
+ */
+export async function getTmdbLogo(mediaType: TmdbMediaType, id: number, fetchImpl: typeof fetch = fetch): Promise<TmdbLogo | undefined> {
+  const params = new URLSearchParams({ include_image_language: 'ko,en,null' });
+  const data = await tmdbGet(`/${mediaType}/${id}/images?${params}`, fetchImpl);
+  const rank = (lang: unknown) => (lang === 'ko' ? 0 : lang === 'en' ? 1 : 2);
+  const logos = (Array.isArray(data.logos) ? data.logos : [])
+    .filter((l: any) => typeof l.file_path === 'string' && /^\/[\w.-]+\.png$/i.test(l.file_path) && Number(l.aspect_ratio) > 0)
+    .sort((a: any, b: any) => rank(a.iso_639_1) - rank(b.iso_639_1) || (Number(b.vote_average) || 0) - (Number(a.vote_average) || 0) || (Number(b.width) || 0) - (Number(a.width) || 0));
+  const best = logos[0];
+  if (!best) return undefined;
+  return { url: `https://image.tmdb.org/t/p/w500${best.file_path}`, aspect: Number(best.aspect_ratio), ...(best.iso_639_1 && { lang: String(best.iso_639_1) }) };
+}
+
+/** 로고 PNG를 받아 저장한다(TMDB 이미지 서버 주소만). */
+export async function downloadTmdbImage(url: string, outFile: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!/^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[\w.-]+\.png$/i.test(url)) throw new Error('TMDB 이미지 주소가 아니에요');
+  const res = await fetchImpl(url);
+  if (!res.ok) throw new Error(`TMDB 로고를 받지 못했어요 (${res.status})`);
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(outFile, Buffer.from(await res.arrayBuffer()));
+}

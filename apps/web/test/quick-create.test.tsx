@@ -26,6 +26,19 @@ it('업로드 준비 후 바로 만들기를 요청한다', async () => {
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/quick', expect.objectContaining({ method: 'POST', body: JSON.stringify({ libraryId: 'lib' }) })));
 });
 
+it('작품 제목을 적으면 바로 만들기 요청에 함께 보낸다', async () => {
+  const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+    url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
+  ), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<QuickCreate />);
+  fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'test.mp4', { type: 'video/mp4' })] } });
+  fireEvent.change(screen.getByLabelText('작품 제목'), { target: { value: '교권보호국' } });
+  await waitFor(() => expect((screen.getByRole('button', { name: '바로 만들기' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '바로 만들기' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/quick', expect.objectContaining({ body: JSON.stringify({ libraryId: 'lib', workTitle: '교권보호국' }) })));
+});
+
 it('오른쪽에 적용 규칙을 보여 주고, 배경음악을 고르면 함께 보낸다', async () => {
   const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
     url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
@@ -119,6 +132,8 @@ it('완료 화면: 완료 문구·새 영상 버튼 없이, 영상 옆 편집기
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: '새 제목' } });
   expect((screen.getByLabelText('강조 제목') as HTMLInputElement).value).toBe('둘째 줄');
   expect(screen.getByText('없어요.')).toBeTruthy(); // 대사 자막 없음
+  fireEvent.change(screen.getByLabelText('작품 제목'), { target: { value: '교권보호국' } });
+  expect(JSON.parse(screen.getByTestId('player').dataset.layout!)).toMatchObject({ showBottom: true });
   // 편집 중에는 완성 영상 대신 미리보기가 보이고, 고친 제목이 바로 반영된다
   expect(document.querySelector('video.quick-result')).toBeNull();
   expect(screen.getByTestId('player').dataset.title).toBe('새 제목|[둘째 줄]');
@@ -128,6 +143,8 @@ it('완료 화면: 완료 문구·새 영상 버튼 없이, 영상 옆 편집기
   const saved = calls.find(([u, m]) => u.endsWith('/timeline') && m === 'PUT')![2] as { title: string[]; subtitleOverrides: Record<string, string> };
   expect(saved.title).toEqual(['새 제목', '[둘째 줄]']);
   expect(Object.values(saved.subtitleOverrides)).toEqual(['고친 자막']);
+  expect((saved as unknown as { workTitle: string; layout: { showBottom?: boolean } }).workTitle).toBe('교권보호국');
+  expect((saved as unknown as { layout: { showBottom?: boolean } }).layout.showBottom).toBe(true);
   expect(calls.map(([u]) => u).filter((u) => /timeline|confirm|render/.test(u))).toEqual(['/api/projects/p1/timeline', '/api/projects/p1/confirm', '/api/projects/p1/render']);
   expect(await screen.findByRole('progressbar', { name: '제작 진행' })).toBeTruthy();
 });
@@ -158,4 +175,26 @@ it('편집기의 색상·폰트·위치 탭에서 바꾼 모양을 타임라인 
   await waitFor(() => expect(calls.some(([u, m]) => u.endsWith('/timeline') && m === 'PUT')).toBe(true));
   const saved = calls.find(([u, m]) => u.endsWith('/timeline') && m === 'PUT')![2] as { layout: Record<string, unknown> };
   expect(saved.layout).toEqual({ titleColor: '#ff0000', subtitleFont: 'Jua', titleSize: 150, subtitleDy: -50 });
+});
+
+it('작품 제목을 TMDB에서 찾아 고르면 로고를 보여 주고 고른 작품을 함께 보낸다', async () => {
+  const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+    url === '/api/tmdb/status' ? { configured: true }
+      : url.startsWith('/api/tmdb/search') ? { results: [{ id: 7, mediaType: 'tv', title: '교권보호국', year: '2026', overview: '' }] }
+      : url === '/api/tmdb/tv/7/logo' ? { logo: { url: 'https://image.tmdb.org/t/p/w500/ko.png', aspect: 2.5 } }
+      : url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
+  ), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<QuickCreate />);
+  fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'test.mp4', { type: 'video/mp4' })] } });
+  fireEvent.change(screen.getByLabelText('작품 제목'), { target: { value: '교권' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'TMDB 검색' }));
+  fireEvent.click(await screen.findByRole('button', { name: /교권보호국/ }));
+  expect(await screen.findByAltText('교권보호국 로고')).toBeTruthy();
+  expect((screen.getByLabelText('작품 제목') as HTMLInputElement).value).toBe('교권보호국');
+  await waitFor(() => expect((screen.getByRole('button', { name: '바로 만들기' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '바로 만들기' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/quick', expect.objectContaining({
+    body: JSON.stringify({ libraryId: 'lib', workTitle: '교권보호국', tmdb: { mediaType: 'tv', id: 7 } }),
+  })));
 });

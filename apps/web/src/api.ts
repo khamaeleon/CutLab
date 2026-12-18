@@ -168,11 +168,15 @@ export const api = {
   list: () => call<Project[]>('/api/projects'),
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
-  quick: (libraryId: string, music?: File, recipe?: StyleRecipe) => {
-    if (!music) return call<Project>('/api/projects/quick', json('POST', recipe ? { libraryId, recipe } : { libraryId }));
+  /** workTitle: 영상 최하단에 넣을 드라마·영화 제목(선택) */
+  quick: (libraryId: string, music?: File, recipe?: StyleRecipe, workTitle?: string, tmdb?: { mediaType: 'movie' | 'tv'; id: number }) => {
+    const title = workTitle?.trim();
+    if (!music) return call<Project>('/api/projects/quick', json('POST', { libraryId, ...(recipe && { recipe }), ...(title && { workTitle: title }), ...(tmdb && { tmdb }) }));
     const form = new FormData();
     form.append('libraryId', libraryId);
     if (recipe) form.append('recipe', JSON.stringify(recipe));
+    if (title) form.append('workTitle', title);
+    if (tmdb) form.append('tmdb', JSON.stringify(tmdb));
     form.append('music', music);
     return call<Project>('/api/projects/quick', { method: 'POST', body: form });
   },
@@ -206,6 +210,8 @@ export const api = {
   workCheck: (title: string) => call<WorkCheckResult>(`/api/work-check?title=${encodeURIComponent(title)}`),
   tmdbStatus: () => call<{ configured: boolean }>('/api/tmdb/status'),
   tmdbSearch: (query: string) => call<{ results: TmdbSearchResult[] }>(`/api/tmdb/search?q=${encodeURIComponent(query)}`),
+  tmdbLogo: (mediaType: TmdbSearchResult['mediaType'], id: number) =>
+    call<{ logo?: { url: string; aspect: number } }>(`/api/tmdb/${mediaType}/${id}/logo`),
   tmdbDetails: (mediaType: TmdbSearchResult['mediaType'], id: number) =>
     call<TmdbWorkDetails>(`/api/tmdb/${mediaType}/${id}`),
   suggest: (id: string, provider: AIProvider) => call<Suggestion>(`/api/projects/${id}/suggest`, json('POST', { provider })),

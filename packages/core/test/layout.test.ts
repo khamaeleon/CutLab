@@ -119,3 +119,9 @@ it('강조 제목·내레이션 자막 위치는 제목·대사 자막을 따라
   expect(moved.accentDy).toBe(30);
   expect(moved.narrationY).toBe(1140 + 200);
 });
+
+it('참고 스타일은 showBottom일 때만 최하단 작품 제목 자리가 있다', () => {
+  expect(layoutY('story-recap', {}, 'reference-story').bottomY).toBeNull();
+  expect(layoutY('story-recap', { showBottom: true }, 'reference-story').bottomY).toBe(1770);
+  expect(layoutY('story-recap', { showBottom: true, bottomDy: -100 }, 'reference-story').bottomY).toBe(1670);
+});

@@ -118,6 +118,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       ...(card && { commentCard: card }),
       ...(p.style?.layout && { layout: p.style.layout }),
       ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
+      ...(p.workLogo && { workLogo: p.workLogo }),
       ...(thumb && { thumbnail: thumb }),
     });
     await store.saveTimeline(id, timeline);
@@ -167,6 +168,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     overrides: [],
     ...(p.style?.layout && { layout: p.style.layout }),
     ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
+    ...(p.workLogo && { workLogo: p.workLogo }),
   };
   await store.saveTimeline(id, timeline);
   await store.updateProject(id, { formatReason: `저장된 편집표(${plan.label})로 만들었어요` });

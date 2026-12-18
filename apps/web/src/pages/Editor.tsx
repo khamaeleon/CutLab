@@ -94,7 +94,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
     const sfxSrcs: ShortProps['sfxSrcs'] = {};
     for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
     return {
-      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), subtitles: buildSubtitles(t, detail?.utterances ?? []),
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), ...(t.workLogo && { workLogoSrc: fileUrl(id, t.workLogo.file) }), subtitles: buildSubtitles(t, detail?.utterances ?? []),
       sfxSrcs, channel: detail?.channel,
     };
   }, [fitted, id, detail?.utterances, detail?.channel]);
@@ -386,6 +386,7 @@ export const Editor: React.FC<{ id: string; reviewMode?: boolean }> = ({ id, rev
                       <label className="field"><span>제목 1줄</span><input aria-label="제목 1줄" value={draft.title[0]} onChange={(event) => edit({ title: [event.target.value, draft.title[1]] })} /></label>
                       <label className="field"><span>제목 2줄 ([강조])</span><input aria-label="제목 2줄" value={draft.title[1]} onChange={(event) => edit({ title: [draft.title[0], event.target.value] })} /></label>
                       {!draft.editingPreset && <label className="field"><span>하단 제목</span><input aria-label="하단 제목" value={draft.workTitle} onChange={(event) => edit({ workTitle: event.target.value })} /></label>}
+                      {draft.editingPreset && <label className="field"><span>작품 제목(최하단, 비우면 숨김)</span><input aria-label="작품 제목" value={draft.layout?.showBottom ? draft.workTitle : ''} onChange={(event) => { const v = event.target.value; const { showBottom: _, ...rest } = draft.layout ?? {}; const next = v.trim() ? { ...rest, showBottom: true } : rest; edit({ workTitle: v, layout: Object.keys(next).length ? next : undefined }); }} /></label>}
                     </InspectorCard>
                     <InspectorCard title="화면 형식">
                       <label className="field"><span>형식</span><select aria-label="포맷" value={draft.format} onChange={(event) => edit({ format: event.target.value as FormatId })}>{Object.entries(FORMATS).map(([key, format]) => <option key={key} value={key}>{format.label}</option>)}</select></label>

@@ -16,7 +16,7 @@ export const QuickPreview: React.FC<{ id: string; detail: Detail; draft: Timelin
     const sfxSrcs: ShortProps['sfxSrcs'] = {};
     for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
     return {
-      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }),
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), ...(t.workLogo && { workLogoSrc: fileUrl(id, t.workLogo.file) }),
       subtitles: buildSubtitles(t, detail.utterances ?? []), sfxSrcs, channel: detail.channel,
     };
   }, [draft, id, detail.utterances, detail.channel]);
