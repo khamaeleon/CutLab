@@ -16,7 +16,8 @@ const YELLOW = '#ffd900';
 /**
  * 화면 구성(1080×1920 기준).
  * - 영상 칸 y=605~1315(높이 710), 영상은 칸 너비에 맞춘 뒤 1.4배(좌우가 조금 잘림)
- * - 제목 두 줄 중심 y≈326·438, 자막 중심 y≈1555
+ * - 제목 두 줄 중심 y≈326·438
+ * - 대사 자막은 영상 위 하단(한 줄 1230~1308), 내레이션 자막은 영상 밖 아래(중심 y≈1401), 그 아래 작품 로고·제목(중심 y≈1569)
  * - 내레이션 자막은 노랑(subtitleColor), 대사 자막은 흰색(dialogueColor), 제목 [강조]는 노랑
  */
 export const QUICK_LAYOUT: Layout = {
@@ -26,12 +27,14 @@ export const QUICK_LAYOUT: Layout = {
   subtitleColor: YELLOW,
   dialogueColor: '#ffffff',
   titleDy: 110,
-  subtitleDy: 276,
+  subtitleDy: -10,
+  narrationDy: 132,
+  bottomDy: -242,
   videoDy: -15,
   videoHeight: 710,
   videoZoom: 1.4,
-  /** 최하단 작품 제목(입력했을 때만 보임)은 자막보다 작게 */
-  bottomSize: 56,
+  /** 작품 제목·로고(입력했을 때만 보임). 로고 높이는 이 값×1.3 */
+  bottomSize: 64,
 };
 
 export type QuickGuideSection = { heading: string; items: string[] };
@@ -62,7 +65,7 @@ export const QUICK_GUIDE: QuickGuideSection[] = [
   },
   {
     heading: '자막',
-    items: ['대사는 흰색, 내레이션은 노란색', '짧은 구절로 나눠 아래쪽 검은 영역에 보여 줘요'],
+    items: ['대사는 흰색, 내레이션은 노란색', '대사는 영상 위 아래쪽, 내레이션은 영상 밖 아래 검은 영역에', '그 아래에 작품 로고(없으면 작품 제목)'],
   },
   {
     heading: '내레이션',

@@ -62,6 +62,20 @@ const toCapcutSize = (px: number) => Math.round((px / PX_PER_CAPCUT_SIZE) * 10) 
 const posX = (cx: number) => (cx - CANVAS_W / 2) / (CANVAS_W / 2);
 const posY = (cy: number) => (CANVAS_H / 2 - cy) / (CANVAS_H / 2);
 
+/** PNG 머리말(IHDR)에서 너비·높이를 읽는다. PNG가 아니면 undefined */
+async function pngSize(file: string): Promise<{ w: number; h: number } | undefined> {
+  const { open } = await import('node:fs/promises');
+  const fh = await open(file, 'r');
+  try {
+    const buf = Buffer.alloc(24);
+    await fh.read(buf, 0, 24, 0);
+    if (buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('ascii', 12, 16) !== 'IHDR') return undefined;
+    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  } finally {
+    await fh.close();
+  }
+}
+
 /** 참고 스타일 자막의 [강조] 색(Subtitle.tsx와 같은 규칙) */
 const referenceAccent = (text: string) => {
   if (/위험|배신|죽|싸움|갈등|분노|화가/.test(text)) return '#ff4d6d';
@@ -258,6 +272,43 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
   };
 
   const tracks: Json[] = [videoTrack];
+
+  // ---------- 작품 로고(최하단) ----------
+  // 렌더(WorkLogo)와 같은 크기: 높이 bottomSize×1.3, 폭 760을 넘으면 줄임. 사진 자료로 위 트랙에 얹는다.
+  const logoFile = t.workLogo && y.bottomY !== null && existsSync(join(dir, t.workLogo.file)) ? join(dir, t.workLogo.file) : undefined;
+  if (logoFile && t.workLogo && y.bottomY !== null) {
+    const size = await pngSize(logoFile);
+    if (size) {
+      const path = await place(logoFile, 'work-logo.png');
+      const boxH = Math.round(y.bottomSize * 1.3);
+      const h = Math.min(boxH, Math.round(760 / t.workLogo.aspect));
+      const w = h * t.workLogo.aspect;
+      const mat = clone(tpl.video.material);
+      Object.assign(mat, {
+        id: uid(), type: 'photo', path, material_name: 'work-logo.png', width: size.w, height: size.h,
+        duration: us(3 * 3600), has_audio: false, audio_fade: null,
+        crop: { upper_left_x: 0, upper_left_y: 0, upper_right_x: 1, upper_right_y: 0, lower_left_x: 0, lower_left_y: 1, lower_right_x: 1, lower_right_y: 1 },
+      });
+      M.videos.push(mat);
+      const refs: string[] = [];
+      for (const [key, aux] of Object.entries(tpl.video.aux)) {
+        if (key === 'canvases') continue; // 배경 캔버스는 메인 트랙에만
+        const a = { ...clone(aux), id: uid() };
+        M[key].push(a);
+        refs.push(a.id);
+      }
+      const fit = Math.min(CANVAS_W / size.w, CANVAS_H / size.h);
+      const scale = w / (size.w * fit);
+      const seg = clone(tpl.video.segment);
+      Object.assign(seg, {
+        id: uid(), material_id: mat.id, extra_material_refs: refs, volume: 0, last_nonzero_volume: 1,
+        source_timerange: { start: 0, duration: us(total) }, target_timerange: { start: 0, duration: us(total) },
+        render_index: 13000, track_render_index: 1, uniform_scale: { on: true, value: scale },
+      });
+      seg.clip = { ...seg.clip, scale: { x: scale, y: scale }, transform: { x: 0, y: posY(y.bottomY + (boxH - h) / 2 + h / 2) } };
+      tracks.push({ id: uid(), type: 'video', segments: [seg], flag: 0, attribute: 0, name: '', is_default_name: true });
+    }
+  }
   if (t.layout?.showSubtitles !== false) {
     const subs = textTrack();
     for (const cue of buildSubtitles(t, utterances)) {
@@ -280,7 +331,7 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     displayTitle(t).forEach((line, i) => addText(titles, line, 0, total, {
       cy: y.titleY + lineH * (i + 0.5) + (i === 1 ? y.accentDy : 0), px: y.titleSize, color: y.titleColor, accent: y.accentColor, renderIndex: 15000 + i,
     }));
-    if (y.bottomY !== null && t.workTitle.trim()) {
+    if (y.bottomY !== null && t.workTitle.trim() && !logoFile) {
       addText(titles, t.workTitle, 0, total, {
         cy: y.bottomY + (y.bottomSize * LINE_HEIGHT) / 2, px: y.bottomSize, color: y.bottomColor, accent: y.accentColor, renderIndex: 15010,
       });
