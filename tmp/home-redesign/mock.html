@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>CutLab 홈 시안</title>
+<link rel="stylesheet" href="../../node_modules/pretendard/dist/web/static/pretendard.css">
+<style>
+/* ── 시안 A: 스튜디오 다크 (기본) ── */
+:root {
+  --bg: #0d0e11; --bg-2: #15171c; --panel: #1b1e24; --line: #2a2e36;
+  --ink: #f3f2ee; --muted: #9aa1ab; --dim: #6b727c;
+  --accent: #ffd600; --accent-ink: #111; --accent-soft: rgba(255,214,0,.12);
+  --narrate: #2f8fb0; --dialogue: #4a515b; --freeze: #9a64b2;
+  --ok: #3ccf7a; --warn: #ffb020;
+  --r: 14px;
+}
+/* ── 시안 B: 라이트 (같은 구성, 종이색 + 잉크 + 노랑) ── */
+body.light {
+  --bg: #f4f3ef; --bg-2: #ebe9e3; --panel: #ffffff; --line: #dcd9d1;
+  --ink: #15171c; --muted: #5d636c; --dim: #8a9099;
+  --accent: #ffd600; --accent-ink: #111; --accent-soft: #fff4b8;
+  --dialogue: #c9cdd2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 1440px; background: var(--bg); color: var(--ink); font: 15px/1.6 Pretendard, system-ui, sans-serif; -webkit-font-smoothing: antialiased; word-break: keep-all; }
+.wrap { width: 1240px; margin: 0 auto; }
+a { color: inherit; text-decoration: none; }
+
+/* 상단 바: 만들기 버튼 하나로 */
+header { height: 64px; border-bottom: 1px solid var(--line); background: var(--bg); }
+header .wrap { height: 100%; display: flex; align-items: center; gap: 36px; }
+.logo { font-size: 22px; font-weight: 900; letter-spacing: -.5px; }
+.logo b { color: var(--accent); }
+body.light .logo b { background: var(--accent); color: var(--accent-ink); padding: 0 4px; border-radius: 4px; margin-left: 1px; }
+header nav { display: flex; gap: 26px; color: var(--muted); font-weight: 600; }
+header nav .on { color: var(--ink); }
+header .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); font-weight: 700; background: var(--panel); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.sm { height: 38px; padding: 0 16px; font-size: 14px; }
+.kbd { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+
+/* 히어로: 왼쪽 문구 + 오른쪽 9:16 완성본 */
+.hero { padding: 72px 0 40px; }
+.hero .wrap { display: grid; grid-template-columns: 1fr 380px; gap: 64px; align-items: center; }
+.eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+.eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+h1 { font-size: 76px; line-height: 1.08; letter-spacing: -2.5px; font-weight: 850; margin: 22px 0 22px; }
+h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--accent) 62%, var(--accent) 92%, transparent 92%); color: var(--ink); }
+body:not(.light) h1 em { background: none; color: var(--accent); }
+.lead { font-size: 20px; color: var(--muted); max-width: 30em; margin: 0 0 32px; }
+.cta { display: flex; gap: 12px; align-items: center; }
+.cta .btn { height: 56px; padding: 0 28px; font-size: 17px; }
+.alt { margin-top: 18px; color: var(--muted); font-size: 14px; }
+.alt a { color: var(--ink); font-weight: 700; border-bottom: 1px solid var(--line); margin: 0 4px; }
+
+.phone { position: relative; width: 340px; height: 604px; border-radius: 40px; background: #000; padding: 10px; box-shadow: 0 30px 80px rgba(0,0,0,.45), 0 0 0 1px var(--line); justify-self: center; }
+body.light .phone { box-shadow: 0 30px 60px rgba(30,30,20,.18), 0 0 0 1px var(--line); }
+.phone img { width: 100%; height: 100%; object-fit: cover; border-radius: 31px; display: block; }
+.badge { position: absolute; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.25); white-space: nowrap; }
+.badge small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+.badge.b1 { left: -120px; top: 90px; }
+.badge.b2 { right: -70px; bottom: 120px; }
+.badge .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+
+/* 서명: 60% 타임라인 띠 */
+.band { padding: 8px 0 72px; }
+.tl { position: relative; padding-top: 30px; }
+.thr { position: absolute; left: 60%; top: 0; bottom: -8px; width: 2px; background: var(--accent); }
+.thr span { position: absolute; left: 8px; top: 0; font-size: 13px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+body.light .thr { background: var(--ink); } body.light .thr span { color: var(--ink); }
+.track { display: flex; gap: 4px; padding: 8px; border-radius: var(--r); background: var(--bg-2); border: 1px solid var(--line); }
+.seg { height: 64px; border-radius: 8px; padding: 8px 10px; display: flex; align-items: flex-end; font-size: 13px; font-weight: 700; color: #fff; overflow: hidden; white-space: nowrap; }
+.seg.n { background: var(--narrate); } .seg.d { background: var(--dialogue); } .seg.f { background: var(--freeze); }
+body.light .seg.d { color: #333; }
+.meter { margin-top: 10px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 75%; background: var(--accent); }
+.band-cap { display: flex; justify-content: space-between; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.legend { display: flex; gap: 18px; }
+.legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+
+/* 만드는 방식 3가지 */
+section.modes { padding: 72px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 40px; letter-spacing: -1px; font-weight: 800; margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 0 0 32px; font-size: 16px; }
+.cards { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 10px; min-height: 250px; }
+.card.hl { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card .tag { align-self: flex-start; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); }
+body:not(.light) .card .tag { color: var(--accent); }
+.card h3 { font-size: 24px; margin: 6px 0 0; letter-spacing: -.5px; }
+.card p { margin: 0; color: var(--muted); }
+.card .meta { margin-top: auto; display: flex; justify-content: space-between; align-items: center; color: var(--dim); font-size: 13px; font-weight: 600; }
+.steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.steps span { font-size: 12px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+
+/* 최근 만든 숏츠: 9:16 썸네일 */
+section.recent { padding: 72px 0; border-top: 1px solid var(--line); }
+.rhead { display: flex; justify-content: space-between; align-items: baseline; }
+.rhead a { color: var(--muted); font-weight: 700; }
+.grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin-top: 24px; }
+.short .th { aspect-ratio: 9/16; border-radius: 12px; position: relative; overflow: hidden; border: 1px solid var(--line); }
+.short .th::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0,0,0,.65)); }
+.short .st { position: absolute; top: 10px; left: 10px; z-index: 1; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px); }
+.short .st.done { background: var(--accent); color: #111; }
+.short .cap { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 1; color: #fff; font-weight: 800; font-size: 14px; line-height: 1.3; }
+.short .cap b { color: var(--accent); }
+.short .t { margin-top: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.short .d { color: var(--dim); font-size: 12px; }
+.g1 { background: linear-gradient(160deg, #3a4a63, #121722); } .g2 { background: linear-gradient(160deg, #6a4a2e, #1b120c); }
+.g3 { background: linear-gradient(160deg, #2e5a52, #0d1a17); } .g4 { background: linear-gradient(160deg, #5b3557, #170d16); }
+.g5 { background: linear-gradient(160deg, #4b4f57, #15171a); } .g6 { background: linear-gradient(160deg, #2c4870, #0c1320); }
+
+/* 규칙 */
+section.rules { padding: 64px 0; border-top: 1px solid var(--line); }
+.rules .wrap { display: grid; grid-template-columns: 320px 1fr; gap: 48px; }
+.rgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rule { border-top: 2px solid var(--accent); padding-top: 14px; }
+.rule strong { display: block; font-size: 16px; margin-bottom: 6px; }
+.rule span { color: var(--muted); font-size: 14px; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 36px; color: var(--dim); font-size: 13px; }
+footer .wrap { display: flex; justify-content: space-between; }
+
+.label { position: fixed; top: 76px; right: 16px; background: var(--accent); color: #111; font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 8px; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="label" id="lbl">시안 A · 스튜디오 다크</div>
+<header><div class="wrap">
+  <a class="logo">Cut<b>Lab</b></a>
+  <nav><a class="on">홈</a><a>만든 숏츠</a><a>설정</a></nav>
+  <div class="right"><span class="kbd">⌘ N</span><a class="btn primary sm">＋ 새 숏츠</a></div>
+</div></header>
+
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow"><i></i>내 맥에서 돌아가는 숏츠 편집실</span>
+    <h1>영화 한 장면을<br><em>해설 숏츠</em>로</h1>
+    <p class="lead">AI가 대사를 듣고 대본·목소리·자막을 입혀요. 당신은 다듬고 확정만 하면 1080×1920 영상이 나와요.</p>
+    <div class="cta">
+      <a class="btn primary">영상 올리고 바로 만들기 →</a>
+      <a class="btn">만든 숏츠 보기</a>
+    </div>
+    <p class="alt">직접 조정하고 싶다면 <a>단계별로 만들기</a> · <a>편집실에서 만들기</a></p>
+  </div>
+  <div class="phone">
+    <img src="../../apps/web/public/home/6-short.webp" alt="">
+    <div class="badge b1"><span class="dot"></span>내레이션 75%<small>수익 창출 기준 통과</small></div>
+    <div class="badge b2">AI 성우 · 자막 입힘<small>1:02 · 1080×1920</small></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="tl">
+    <div class="thr"><span>내레이션 60% 기준</span></div>
+    <div class="track">
+      <div class="seg n" style="flex:18">한참 모험 놀이 중인데</div>
+      <div class="seg d" style="flex:7">원본 대사</div>
+      <div class="seg n" style="flex:16">사실 배리는 극작가였죠</div>
+      <div class="seg f" style="flex:8">정지 확대</div>
+      <div class="seg n" style="flex:15">피터만은 달랐죠</div>
+      <div class="seg d" style="flex:6">원본 대사</div>
+      <div class="seg n" style="flex:18">상상은 상처를 낫게 하죠</div>
+      <div class="seg d" style="flex:12">원본 대사</div>
+    </div>
+    <div class="meter"><i></i></div>
+  </div>
+  <div class="band-cap">
+    <div class="legend"><span style="--c:var(--narrate)">내레이션</span><span style="--c:var(--dialogue)">원본 대사</span><span style="--c:var(--freeze)">정지 확대</span></div>
+    <div>원본 대사는 짧게 끊고, 장면을 멈춰 설명해요.</div>
+  </div>
+</div></section>
+
+<section class="modes"><div class="wrap">
+  <h2>어떻게 만들까요?</h2>
+  <p class="sub">같은 결과물, 손이 가는 정도만 달라요.</p>
+  <div class="cards">
+    <div class="card hl">
+      <span class="tag">추천 · 가장 빠름</span>
+      <h3>원터치</h3>
+      <p>영상만 올리면 구간·작품 정보·대본·목소리를 AI가 정해요. 마지막에 확인만 해요.</p>
+      <div class="meta"><span>약 3분</span><a class="btn primary sm">시작하기</a></div>
+    </div>
+    <div class="card">
+      <span class="tag">직접 고르기</span>
+      <h3>단계별</h3>
+      <p>6단계를 따라가며 구간, 길이, 스타일, 화면 구성을 하나씩 정해요.</p>
+      <div class="steps"><span>소스</span><span>구간</span><span>작품</span><span>스타일</span><span>화면</span><span>확인</span></div>
+      <div class="meta"><span>약 10분</span><a class="btn sm">시작하기</a></div>
+    </div>
+    <div class="card">
+      <span class="tag">전문가</span>
+      <h3>편집실</h3>
+      <p>타임라인에서 문장·구간·효과를 바로 다뤄요. 익숙한 편집기 방식이에요.</p>
+      <div class="meta"><span>자유롭게</span><a class="btn sm">열기</a></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="recent"><div class="wrap">
+  <div class="rhead"><h2>최근 만든 숏츠</h2><a>전체 보기 →</a></div>
+  <div class="grid">
+    <div class="short"><div class="th g1"><span class="st">초안</span><div class="cap">퍼펙트 위기<br><b>충돌의 시작</b></div></div><div class="t">퍼펙트 위기 충돌의 시작</div><div class="d">12월 15일</div></div>
+    <div class="short"><div class="th g2"><span class="st">초안</span><div class="cap">몽골의 재침<br><b>고려의 저항</b></div></div><div class="t">몽골의 재침 고려의 저항</div><div class="d">12월 15일</div></div>
+    <div class="short"><div class="th g3"><span class="st done">완성</span><div class="cap">관음보주를<br><b>지켜야 하는 밤</b></div></div><div class="t">관음보주를 지켜야 하는 밤</div><div class="d">신의 구슬 · 12월 15일</div></div>
+    <div class="short"><div class="th g4"><span class="st">초안</span><div class="cap">28년 전쟁의 끝<br><b>버틴 이유</b></div></div><div class="t">28년 전쟁의 끝 고려가 버틴 이유</div><div class="d">신의 구슬 · 12월 15일</div></div>
+    <div class="short"><div class="th g5"><span class="st">설정 중</span><div class="cap">제목을<br><b>정해 주세요</b></div></div><div class="t">제목 없는 숏츠</div><div class="d">작품 미정 · 12월 14일</div></div>
+    <div class="short"><div class="th g6"><span class="st">설정 중</span><div class="cap">제목을<br><b>정해 주세요</b></div></div><div class="t">제목 없는 숏츠</div><div class="d">작품 미정 · 12월 14일</div></div>
+  </div>
+</div></section>
+
+<section class="rules"><div class="wrap">
+  <div><h2 style="font-size:32px">수익 창출을<br>지키는 규칙</h2><p class="sub">렌더링 전에 자동으로 검사해요.</p></div>
+  <div class="rgrid">
+    <div class="rule"><strong>내레이션 60% 이상</strong><span>해설이 중심이 되도록 전체 길이의 60% 넘게 덮어야 해요.</span></div>
+    <div class="rule"><strong>원본 대사 5초까지</strong><span>원본 소리만 길게 이어지는 구간을 막아요.</span></div>
+    <div class="rule"><strong>확정해야 렌더링</strong><span>AI 대본을 직접 확인하고 확정해야 영상이 나와요.</span></div>
+    <div class="rule"><strong>출처·AI 고지</strong><span>출처와 AI 사용 문구가 설명란에 자동으로 붙어요.</span></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><span><b style="color:var(--ink)">CutLab</b> · 내 맥에서 돌아가는 숏츠 편집실</span><span>새 숏츠 · 만든 숏츠 · 설정</span></div></footer>
+<script>
+if (location.hash === '#light') { document.body.classList.add('light'); document.getElementById('lbl').textContent = '시안 B · 라이트 페이퍼'; }
+</script>
+</body>
+</html>
