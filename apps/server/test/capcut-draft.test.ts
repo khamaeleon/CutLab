@@ -40,6 +40,35 @@ async function makeProject(): Promise<string> {
 describe('CapCut 프로젝트로 보내기', () => {
   beforeEach(() => { useTempHome(); });
 
+  it('작품 로고가 있으면 최하단에 사진 트랙으로 넣고 제목 글자는 넣지 않는다', async () => {
+    const id = await makeProject();
+    const dir = store.projectDir(id);
+    // 500×125(가로세로비 4) 투명 PNG
+    await ffmpeg('-f', 'lavfi', '-i', 'color=c=white@0.0:s=500x125,format=rgba', '-frames:v', '1', join(dir, 'work-logo.png'));
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, { ...t, workLogo: { file: 'work-logo.png', aspect: 4 }, layout: { ...t.layout, showBottom: true } });
+    const root = mkdtempSync(join(tmpdir(), 'capcut-root-'));
+    await writeFile(join(root, 'root_meta_info.json'), JSON.stringify({ all_draft_store: [], draft_ids: 0, root_path: root }));
+    const app = buildApp({ capcut: { root, isRunning: async () => false } });
+    try {
+      const { folder } = (await app.inject({ method: 'POST', url: `/api/projects/${id}/capcut-draft` })).json();
+      const draft = JSON.parse(await readFile(join(folder, 'draft_info.json'), 'utf8'));
+      const photo = draft.materials.videos.find((m: any) => m.type === 'photo');
+      expect(photo).toMatchObject({ width: 500, height: 125, material_name: 'work-logo.png' });
+      expect(photo.path.startsWith(folder)).toBe(true);
+      const track = draft.tracks.filter((tr: any) => tr.type === 'video')[1];
+      const seg = track.segments[0];
+      expect(seg.material_id).toBe(photo.id);
+      expect(seg.target_timerange).toEqual({ start: 0, duration: 6e6 });
+      // 높이 64×1.3=83px → 폭 332px. 사진은 캔버스 폭(1080)에 맞는 게 배율 1이라 332/1080
+      expect(seg.clip.scale.x).toBeCloseTo(83 * 4 / 1080, 3);
+      // 중심 y = 1528 + 83/2 → CapCut 좌표 (960 - y) / 960
+      expect(seg.clip.transform.y).toBeCloseTo((960 - (1528 + 41.5)) / 960, 3);
+      const texts = draft.materials.texts.map((m: any) => JSON.parse(m.content).text);
+      expect(texts).not.toContain('테스트 작품');
+    } finally { await app.close(); }
+  });
+
   it('[강조] 표기를 글자 범위로 바꾼다', () => {
     expect(parseAccent('[세상은 망한다]')).toEqual({ plain: '세상은 망한다', accents: [[0, 7]] });
     expect(parseAccent('가 [나] 다')).toEqual({ plain: '가 나 다', accents: [[2, 3]] });

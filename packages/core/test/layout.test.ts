@@ -103,8 +103,12 @@ describe('바로 만들기 화면 구성', () => {
     expect(y.videoH).toBe(710);
     expect(y.videoZoom).toBe(1.4);
     expect(y.titleY).toBe(270);
-    expect(y.subtitleY).toBe(1516);
-    expect(y.subtitleY).toBeGreaterThan(y.videoY + y.videoH);
+    // 대사 자막은 영상 위 하단, 내레이션은 영상 밖 아래, 그 아래 작품 제목
+    expect(y.subtitleY).toBe(1230);
+    expect(y.subtitleY + Math.round(y.subtitleSize * 1.22)).toBeLessThanOrEqual(y.videoY + y.videoH);
+    expect(y.narrationY).toBe(1362);
+    expect(y.narrationY).toBeGreaterThan(y.videoY + y.videoH);
+    expect(layoutY('story-recap', { ...QUICK_LAYOUT, showBottom: true }, 'reference-story').bottomY).toBe(1528);
     expect(layoutY('story-recap', {}, 'reference-story').videoH).toBe(640);
   });
 });
