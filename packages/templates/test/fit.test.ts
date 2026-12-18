@@ -104,3 +104,25 @@ describe('subtitle kinds', () => {
     expect(cues.map((c) => c.kind)).toEqual(['narration', 'dialogue']);
   });
 });
+
+it('바로 만들기는 내레이션 구간 밑의 원본 대사도 대사 자막으로 넣고, 지어낸 인식 결과는 뺀다', () => {
+  const t = {
+    version: 2, editingPreset: 'reference-story', format: 'story-recap', title: ['a', 'b'], workTitle: '',
+    source: { width: 1920, height: 1080, duration: 100, crop: [0, 0, 1920, 1080] },
+    segments: [
+      { id: 's1', type: 'dialogue', src: [10, 14] },
+      { id: 's2', type: 'narrate', src: [20, 26], narration: '그곳에 교권보호국이 나타났습니다.', caption: 'auto' },
+    ],
+    targetSec: 60, confirmed: false, overrides: [],
+  } as never as import('@cutlab/core').Timeline;
+  const utter = [
+    { start: 11, end: 13, text: '당신 뭐야?' },
+    { start: 12, end: 14, text: '⠁무언의 모습을 갈라 비추기⠁' },
+    { start: 21, end: 23, text: '선생님이야?' },
+  ];
+  const cues = buildSubtitles(t, utter);
+  expect(cues.map((c) => `${c.kind}:${c.text}`)).toEqual(['dialogue:당신 뭐야?', 'narration:그곳에 교권보호국이 나타났습니다.', 'dialogue:선생님이야?']);
+  // 내레이션 자막 번호는 그대로(대사 자막은 뒤에 붙는다)
+  expect(cues.find((c) => c.text === '선생님이야?')?.id).toBe('s2:1');
+  expect(cues.find((c) => c.text === '선생님이야?')?.start).toBe(5);
+});
