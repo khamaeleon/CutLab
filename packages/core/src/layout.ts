@@ -30,6 +30,8 @@ export const fontWeight = (id: string) => FONTS.find((f) => f.id === id)?.weight
 export const LayoutSchema = z.object({
   showTitle: z.boolean().optional(),
   showSubtitles: z.boolean().optional(),
+  /** 참고 스타일(바로 만들기)에서 최하단 작품 제목(workTitle)을 보여 줄지. 다른 포맷은 늘 보인다 */
+  showBottom: z.boolean().optional(),
   titleFont: z.enum(FONT_IDS).optional(),
   titleSize: z.number().int().min(24).max(180).optional(),
   /** 제목·하단 제목의 [강조] 단어 글꼴(없으면 제목 글꼴)과 크기(둘레 글자 대비 %, 없으면 100) */
@@ -85,6 +87,8 @@ export const BACKGROUNDS = [
   { id: '#f3ead8', label: '크림' },
 ] as const;
 /** 화면 밖으로 나가지 않게 하는 범위 */
+/** 참고 스타일 최하단 작품 제목의 기본 위쪽 y(자막 아래 검은 띠) */
+export const REFERENCE_BOTTOM_Y = 1770;
 export const LAYOUT_LIMITS = { title: [40, 900], subtitle: [700, 1780], bottom: [1200, 1820] } as const;
 
 const clamp = (n: number, [a, b]: readonly [number, number]) => Math.min(b, Math.max(a, Math.round(n)));
@@ -106,7 +110,7 @@ export const TEXT_SWATCHES = [
 
 export function layoutY(format: FormatId, l: Layout = {}, preset?: 'reference-story') {
   const b = preset === 'reference-story'
-    ? { titleY: 160, subtitleY: 1240, bottomY: null, videoY: 620, videoH: 640, background: '#000000' }
+    ? { titleY: 160, subtitleY: 1240, bottomY: l.showBottom ? REFERENCE_BOTTOM_Y : null, videoY: 620, videoH: 640, background: '#000000' }
     : LAYOUT_BASE[format];
   const c = TEXT_COLORS[format];
   return {

@@ -3,6 +3,7 @@ import { QUICK_GUIDE } from '@cutlab/core';
 import { CapcutDraftButton } from '../editor/CapcutExport';
 import { QuickEditor } from '../editor/QuickEditor';
 import { QuickPreview } from '../editor/QuickPreview';
+import { WorkTitlePicker, type WorkPick } from '../new/WorkTitlePicker';
 import type { Timeline } from '@cutlab/core';
 import { api, BUSY, fileUrl, libraryFileUrl, STATUS_LABEL, type Detail, type LibraryItem, type Project, type ProjectStatus } from '../api';
 
@@ -16,6 +17,8 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [refresh, setRefresh] = useState(0);
   const [music, setMusic] = useState<File | null>(null);
   const [fileSize, setFileSize] = useState(0);
+  const [workTitle, setWorkTitle] = useState('');
+  const [workPick, setWorkPick] = useState<WorkPick | null>(null);
   const [editing, setEditing] = useState(false);
   /** 편집기에서 고치는 중인 타임라인(미리보기에 바로 반영) */
   const [draft, setDraft] = useState<Timeline | null>(null);
@@ -59,7 +62,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
     if (!item || item.status !== 'ready') return;
     setBusy(true); setError('');
     try {
-      const project = await api.quick(item.id, music ?? undefined);
+      const project = await api.quick(item.id, music ?? undefined, undefined, workTitle, workPick ? { mediaType: workPick.mediaType, id: workPick.id } : undefined);
       location.hash = '#/quick/' + encodeURIComponent(project.id);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -104,6 +107,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
           : item && item.status !== 'ready' && item.status !== 'error' ? <UploadProgress label={`${item.title} · 영상 준비 중…`} />
           : item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.error ?? '영상 처리 실패'}</p>}
         {pct === null && item?.status === 'ready' && <video className="quick-uploaded" src={libraryFileUrl(item.id, 'preview.mp4')} controls muted playsInline preload="metadata" aria-label={`${item.title} 미리보기`} />}
+        <WorkTitlePicker value={workTitle} onChange={setWorkTitle} pick={workPick} onPick={setWorkPick} disabled={busy} />
         <div className="quick-music">
           <span className="quick-music-label">배경음악 <small className="muted">(선택 · 안 올리면 어울리는 곡을 자동으로 만들어요)</small></span>
           {music ? <span className="quick-music-file">

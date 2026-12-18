@@ -59,7 +59,7 @@ import { analyzeStyle, startStyle, styleState } from './reference/style';
 import { StyleRecipeSchema, recipeLayout, youtubeId } from '@cutlab/core';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
-import { getTmdbDetails, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
+import { downloadTmdbImage, getTmdbDetails, getTmdbLogo, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
   /** 빌드된 웹(dist) 경로(테스트에서 대체). 기본은 apps/web/dist */
@@ -190,6 +190,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     if (!/^\d+$/.test(id) || Number(id) <= 0) throw new HttpError(400, '작품 정보 요청이 올바르지 않아요');
     return getTmdbDetails(mediaType as TmdbMediaType, Number(id), fetchImpl);
   });
+  /** 작품 로고 미리보기(바로 만들기에서 고를 때). 없으면 logo 없이 */
+  app.get<{ Params: { mediaType: string; id: string } }>('/api/tmdb/:mediaType/:id/logo', async (req) => {
+    const { mediaType, id } = req.params;
+    if (mediaType !== 'movie' && mediaType !== 'tv') throw new HttpError(400, '영화 또는 드라마를 선택해 주세요');
+    if (!/^\d+$/.test(id) || Number(id) <= 0) throw new HttpError(400, '작품 정보 요청이 올바르지 않아요');
+    const logo = await getTmdbLogo(mediaType as TmdbMediaType, Number(id), fetchImpl);
+    return logo ? { logo } : {};
+  });
 
   async function detail(id: string) {
     const project = await store.getProject(id);
@@ -289,6 +297,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       let id: string | undefined;
       let music: { path: string; name: string } | undefined;
       let recipeRaw: unknown;
+      let workTitle = '';
+      let tmdbRaw: unknown;
       if (req.isMultipart()) {
         for await (const part of req.parts()) {
           if (part.type === 'file') {
@@ -299,13 +309,19 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
             music = { path, name: part.filename };
           } else if (part.fieldname === 'libraryId') {
             id = String(part.value);
+          } else if (part.fieldname === 'workTitle') {
+            workTitle = String(part.value);
+          } else if (part.fieldname === 'tmdb') {
+            try { tmdbRaw = JSON.parse(String(part.value)); } catch { tmdbRaw = null; }
           } else if (part.fieldname === 'recipe') {
             try { recipeRaw = JSON.parse(String(part.value)); } catch { recipeRaw = null; }
           }
         }
       } else {
-        const body = req.body as { libraryId?: string; recipe?: unknown } | undefined;
+        const body = req.body as { libraryId?: string; recipe?: unknown; workTitle?: unknown; tmdb?: unknown } | undefined;
         id = body?.libraryId;
+        tmdbRaw = body?.tmdb;
+        workTitle = typeof body?.workTitle === 'string' ? body.workTitle : '';
         recipeRaw = body?.recipe;
       }
       const parsedRecipe = recipeRaw === undefined ? undefined : StyleRecipeSchema.safeParse(recipeRaw);
@@ -319,17 +335,35 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         if (!(ms > 0)) throw new HttpError(400, '배경음악 파일을 읽을 수 없어요');
       }
       const plan = findQuickPlan(item.duration);
-      const title = basename(item.title, extname(item.title)).trim() || '스토리 영상';
+      // TMDB에서 작품을 골랐으면 한국어 제목을 쓰고 로고가 있으면 받아 둔다(실패하면 적은 제목 글자로).
+      const tmdb = tmdbRaw && typeof tmdbRaw === 'object' ? tmdbRaw as { mediaType?: unknown; id?: unknown } : undefined;
+      let logo: { url: string; aspect: number } | undefined;
+      if (tmdb && (tmdb.mediaType === 'movie' || tmdb.mediaType === 'tv') && Number.isInteger(tmdb.id) && Number(tmdb.id) > 0 && tmdbConfigured()) {
+        try {
+          const work = await getTmdbDetails(tmdb.mediaType, Number(tmdb.id), fetchImpl);
+          if (work.title.trim()) workTitle = work.title;
+          logo = await getTmdbLogo(tmdb.mediaType, Number(tmdb.id), fetchImpl);
+        } catch { /* TMDB가 안 되면 적은 제목 글자로 넣는다 */ }
+      }
+      // 드라마·영화 제목을 적으면 작품 제목으로 쓰고 영상 최하단에 보여 준다(없으면 파일 이름, 최하단 제목 없음).
+      workTitle = workTitle.replace(/\s+/g, ' ').trim().slice(0, 40);
+      const title = workTitle || basename(item.title, extname(item.title)).trim() || '스토리 영상';
       const project = await store.createProject({
         file: join(library.libraryDir(item.id), item.file),
         work: { title }, prompt: '', targetSec: item.duration <= 90 ? 60 : 120, editingPreset: 'reference-story',
-        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: recipe ? recipeLayout(recipe) : QUICK_LAYOUT },
+        style: { ...DEFAULT_STYLE, narrationShare: 0.3, layout: { ...(recipe ? recipeLayout(recipe) : QUICK_LAYOUT), ...(workTitle && { showBottom: true }) } },
         ...(recipe && { recipe }),
         sources: item.attribution ? [item.attribution] : [],
         ...(music && { musicFile: music }),
         ...(!music && !recipe && loadConfig().elevenlabsKey && { autoMusic: true }),
         ...(plan && !recipe && { quickPlan: plan.id }),
       });
+      if (logo) {
+        try {
+          await downloadTmdbImage(logo.url, join(store.projectDir(project.id), 'work-logo.png'), fetchImpl);
+          await store.updateProject(project.id, { workLogo: { file: 'work-logo.png', aspect: logo.aspect } });
+        } catch { /* 로고를 못 받으면 제목 글자로 */ }
+      }
       void finishReferenceStory(project.id);
       return reply.status(202).send(project);
     } finally {

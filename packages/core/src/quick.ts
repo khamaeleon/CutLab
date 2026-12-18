@@ -30,6 +30,8 @@ export const QUICK_LAYOUT: Layout = {
   videoDy: -15,
   videoHeight: 710,
   videoZoom: 1.4,
+  /** 최하단 작품 제목(입력했을 때만 보임)은 자막보다 작게 */
+  bottomSize: 56,
 };
 
 export type QuickGuideSection = { heading: string; items: string[] };
@@ -56,7 +58,7 @@ export const QUICK_GUIDE: QuickGuideSection[] = [
   },
   {
     heading: '제목',
-    items: ['두 줄, 처음부터 끝까지 고정', '1줄은 흰색, 2줄(부제목)은 노란색', '훅 대사의 핵심 문장을 제목으로 써요'],
+    items: ['두 줄, 처음부터 끝까지 고정', '1줄은 흰색, 2줄(부제목)은 노란색', '훅 대사의 핵심 문장을 제목으로 써요', '작품 제목을 적으면 영상 최하단에 넣어요'],
   },
   {
     heading: '자막',

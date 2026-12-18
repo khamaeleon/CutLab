@@ -111,6 +111,8 @@ export const TimelineSchema = z.object({
   language: z.enum(LANG_IDS).optional(),
   /** 제목·자막·하단 제목 위치 조정 */
   layout: LayoutSchema.optional(),
+  /** 최하단 작품 제목 대신 그릴 작품 로고(프로젝트 폴더 기준 PNG, aspect = 너비/높이). 없으면 workTitle 글자 */
+  workLogo: z.object({ file: z.string(), aspect: z.number().positive() }).optional(),
   /** 배경음악(프로젝트 폴더 기준 파일). volume은 0~1 배율, 페이드는 초 */
   music: z.object({
     file: z.string(),

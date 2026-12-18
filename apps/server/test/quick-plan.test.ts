@@ -71,6 +71,54 @@ describe('바로 만들기 규칙·편집표', () => {
     } finally { await app.close(); }
   });
 
+  it('TMDB에서 고른 작품은 한국어 제목과 로고(한국어 PNG 우선)를 받아 둔다', async () => {
+    const id = await readyItem(600);
+    process.env.TMDB_API_READ_ACCESS_TOKEN = 'test-token';
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes('/images?')) return new Response(JSON.stringify({ logos: [
+        { file_path: '/en.png', iso_639_1: 'en', aspect_ratio: 3, vote_average: 9 },
+        { file_path: '/ko.svg', iso_639_1: 'ko', aspect_ratio: 2, vote_average: 9 },
+        { file_path: '/ko.png', iso_639_1: 'ko', aspect_ratio: 2.5, vote_average: 5 },
+      ] }), { status: 200 });
+      if (url.includes('image.tmdb.org')) return new Response(Buffer.from('png-bytes'), { status: 200 });
+      return new Response(JSON.stringify({ id: 7, name: '교권보호국', first_air_date: '2026-01-01', overview: '', credits: { cast: [], crew: [] } }), { status: 200 });
+    });
+    const app = buildApp({ runPipeline: async () => {}, render: async () => 'output.mp4', fetch: fetchMock as unknown as typeof fetch });
+    try {
+      const pid = (await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: id, workTitle: '교권', tmdb: { mediaType: 'tv', id: 7 } } })).json().id;
+      await settled(pid);
+      const p = await store.getProject(pid);
+      expect(p.work.title).toBe('교권보호국');
+      expect(p.workLogo).toEqual({ file: 'work-logo.png', aspect: 2.5 });
+      expect(calls).toContain('https://image.tmdb.org/t/p/w500/ko.png');
+      const { readFile } = await import('node:fs/promises');
+      expect(await readFile(join(store.projectDir(pid), 'work-logo.png'), 'utf8')).toBe('png-bytes');
+      expect(p.style?.layout?.showBottom).toBe(true);
+    } finally { delete process.env.TMDB_API_READ_ACCESS_TOKEN; await app.close(); }
+  });
+
+  it('TMDB 이미지 서버가 아닌 주소는 받지 않는다', async () => {
+    const { downloadTmdbImage } = await import('../src/tmdb');
+    await expect(downloadTmdbImage('https://evil.example.com/a.png', join(process.env.CUTLAB_HOME!, 'x.png'), vi.fn() as unknown as typeof fetch)).rejects.toThrow('TMDB 이미지 주소가 아니에요');
+  });
+
+  it('작품 제목을 적으면 작품 제목으로 쓰고 최하단에 보이게 한다', async () => {
+    const id = await readyItem(600);
+    const app = buildApp({ runPipeline: async () => {}, render: async () => 'output.mp4' });
+    try {
+      const withTitle = (await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: id, workTitle: '  교권보호국  ' } })).json().id;
+      await settled(withTitle);
+      const p = await store.getProject(withTitle);
+      expect(p.work.title).toBe('교권보호국');
+      expect(p.style?.layout).toEqual({ ...QUICK_LAYOUT, showBottom: true });
+      const none = (await app.inject({ method: 'POST', url: '/api/projects/quick', payload: { libraryId: id } })).json().id;
+      await settled(none);
+      expect((await store.getProject(none)).style?.layout).toEqual(QUICK_LAYOUT);
+    } finally { await app.close(); }
+  });
+
   it('음악을 올리지 않으면 ElevenLabs 키가 있을 때만 자동 배경음악으로 표시한다', async () => {
     const id = await readyItem(600);
     const app = buildApp({ runPipeline: async () => {}, render: async () => 'output.mp4' });

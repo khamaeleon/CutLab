@@ -41,6 +41,7 @@ export async function shortProps(id: string): Promise<ShortProps> {
     videoSrc: 'proxy.mp4',
     audioSrcs,
     ...(t.music && existsSync(join(dir, t.music.file)) && { musicSrc: t.music.file }),
+    ...(t.workLogo && existsSync(join(dir, t.workLogo.file)) && { workLogoSrc: t.workLogo.file }),
     subtitles: buildSubtitles(t, utterances),
     frameImage: existsSync(join(store.projectDir(id), 'frame-message.png')) ? 'frame-message.png' : undefined,
   };
