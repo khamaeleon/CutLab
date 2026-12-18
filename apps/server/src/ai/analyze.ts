@@ -13,7 +13,7 @@ import { QUICK_ASSETS } from './quick-assets';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
 import { quickTargetSec, referenceSystemFor, referenceStoryUser } from './reference-story';
-import { fitQuickSegments } from './quick-fit';
+import { fitQuickSegments, QUICK_LIMITS } from './quick-fit';
 import { sanitize } from './sanitize';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
@@ -91,13 +91,15 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     const target = quickTargetSec(pre.duration, p.recipe?.targetSec);
     // 바로 만들기: 목표 길이를 크게 벗어나면 이유를 알려 주고 한 번 더 요청한다(그래도 길면 아래 보정이 맞춘다).
     const rawTotal = result.segments.reduce((t, x) => t + Math.max(0, x.end - x.start), 0);
-    if (quick && rawTotal > target * QUICK_RETRY_RATIO) {
+    // 바로 만들기(레시피 없음)는 3분까지 괜찮으니 그보다 길 때만, 레시피는 목표의 1.5배를 넘을 때 다시 요청한다
+    const retryOver = p.recipe ? target * QUICK_RETRY_RATIO : QUICK_LIMITS.quickMaxSec;
+    if (quick && rawTotal > retryOver) {
       const retry = await ask([...input, { role: 'assistant', content: answer ?? '' }, { role: 'user', content: lengthFeedback(rawTotal, target) }]);
       if (retry.result) result = retry.result;
     }
     const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
     // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
-    const fitted = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : {}) : p.editingPreset ? planned : trimBreaths(planned, utterances);
+    const fitted = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : { maxTotal: QUICK_LIMITS.quickMaxSec }) : p.editingPreset ? planned : trimBreaths(planned, utterances);
     // 바로 만들기(레시피 제외)는 컷마다 상황에 맞는 전환 효과를 자동으로 고른다
     const segments = quick && !p.recipe ? assignTransitions(fitted, { introBand: !!p.branding?.intro }) : fitted;
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);

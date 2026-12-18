@@ -46,7 +46,7 @@ export type QuickGuideSection = { heading: string; items: string[] };
 export const QUICK_GUIDE: QuickGuideSection[] = [
   {
     heading: '출력',
-    items: ['9:16 세로 · 1080×1920 · 30fps', `목표 길이 약 ${QUICK_TARGET_SEC}초(원본이 짧으면 원본에 맞춰요)`, '기본은 컷, 상황에 맞춰 전환 효과를 자동으로(내레이션↔대사: 금빛 빛 번짐, 시간 점프: 화이트 플래시, 마지막 장면: 줌 블러 · 8초 간격, 최대 5번)'],
+    items: ['9:16 세로 · 1080×1920 · 30fps', `목표 길이 약 ${QUICK_TARGET_SEC}초(원본이 짧으면 원본에 맞춰요), 좋은 장면이 많으면 최대 3분까지`, '기본은 컷, 상황에 맞춰 전환 효과를 자동으로(내레이션↔대사: 금빛 빛 번짐, 시간 점프: 화이트 플래시, 마지막 장면: 줌 블러 · 8초 간격, 최대 5번)'],
   },
   {
     heading: '구성 순서',
@@ -135,6 +135,8 @@ export const QUICK_PLANS: QuickPlan[] = [
       { type: 'dialogue', src: [665.9, 673.3] },
       { type: 'dialogue', src: [712.6, 721.3] },
       { type: 'dialogue', src: [725.6, 732.3] },
+      // 선생님이 반 학생들을 혼내는 장면(「반성은 머리로 하는 거 아냐 몸으로 하는 거야 / 다 같이 엎드려 뻗쳐 볼까?」)
+      { type: 'dialogue', src: [941.4, 951.8] },
       { type: 'dialogue', src: [1007.9, 1011.5] },
       { type: 'dialogue', src: [1036.8, 1042.0] },
       { type: 'dialogue', src: [1316.6, 1322.9] },

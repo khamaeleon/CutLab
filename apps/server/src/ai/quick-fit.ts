@@ -11,8 +11,10 @@ export const QUICK_LIMITS = {
   silentDialogue: 6,
   /** 내레이션(대사 없는 장면) 최대 길이. 음성이 더 길면 음성 생성 뒤 fitToNarration이 늘린다 */
   maxNarrate: 9,
-  /** 목표 길이의 몇 배까지 허용할지 */
+  /** 따로 정하지 않으면 목표 길이의 몇 배까지 허용할지(단계별 만들기 2 레시피) */
   overshoot: 1.1,
+  /** 바로 만들기는 1~3분이면 괜찮아서, 이 길이(초)를 넘을 때만 장면을 뺀다 */
+  quickMaxSec: 180,
   /** 본편 대사 장면은 이만큼은 남긴다 */
   minBody: 3,
   padBefore: 0.3,
@@ -63,14 +65,14 @@ function fitOne(seg: Segment, lines: Utterance[], maxDialogue: number): Segment 
 }
 
 /**
- * 1) 구간마다 길이를 다듬고 2) 그래도 목표×overshoot를 넘으면 대사가 드문(말 비율이 낮은) 본편 대사 장면부터 뺀다.
+ * 1) 구간마다 길이를 다듬고 2) 그래도 maxTotal(기본 목표×overshoot)을 넘으면 대사가 드문(말 비율이 낮은) 본편 대사 장면부터 뺀다.
  * 맨 앞 훅과 내레이션 장면은 빼지 않고, 순서는 그대로 둔다.
  */
-export function fitQuickSegments(segments: Segment[], lines: Utterance[], targetSec: number, limits: { maxDialogue?: number } = {}): Segment[] {
+export function fitQuickSegments(segments: Segment[], lines: Utterance[], targetSec: number, limits: { maxDialogue?: number; maxTotal?: number } = {}): Segment[] {
   const maxDialogue = limits.maxDialogue ?? L.maxDialogue;
   let out = segments.map((s) => fitOne(s, lines, maxDialogue));
   const total = () => out.reduce((t, s) => t + segmentDuration(s), 0);
-  const limit = targetSec * L.overshoot;
+  const limit = limits.maxTotal ?? targetSec * L.overshoot;
   while (total() > limit + 1e-9) {
     const body = out.filter((s, i) => i > 0 && s.type === 'dialogue');
     if (body.length <= L.minBody) break;

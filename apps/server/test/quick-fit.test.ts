@@ -82,4 +82,17 @@ describe('바로 만들기 길이 보정', () => {
     expect(out[0].id).toBe('s1');
     expect(out.at(-1)!.id).toBe('s12');
   });
+
+  it('바로 만들기 상한(3분)을 주면 그 안의 장면은 빼지 않고, 넘을 때만 뺀다', () => {
+    const segs: Segment[] = [d('hook', 0, 8)];
+    const lines: Utterance[] = [u(0.5, 7.5)];
+    for (let i = 0; i < 20; i++) { const a = 100 + i * 20; segs.push(d(`b${i}`, a, a + 9)); lines.push(u(a + 0.5, a + 8.5)); }
+    // 8 + 20×9 = 188초 → 상한 180초를 넘으니 한 장면만 빠진다
+    const out = fitQuickSegments(segs, lines, 90, { maxTotal: QUICK_LIMITS.quickMaxSec });
+    expect(total(out)).toBeLessThanOrEqual(180 + 1e-9);
+    expect(out).toHaveLength(segs.length - 1);
+    // 150초짜리는 그대로
+    const short = segs.slice(0, 16);
+    expect(fitQuickSegments(short, lines, 90, { maxTotal: 180 })).toHaveLength(16);
+  });
 });

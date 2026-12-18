@@ -85,7 +85,7 @@ describe('analyze', () => {
     const retryInput = JSON.stringify(client.calls[1].input);
     expect(retryInput).toContain('목표 90초보다 훨씬 깁니다');
     const total = t.segments.reduce((n, s) => n + (s.type === 'freeze' ? s.dur : s.src[1] - s.src[0]), 0);
-    expect(total).toBeLessThanOrEqual(99);
+    expect(total).toBeLessThanOrEqual(180);
     expect(t.segments[0].type === 'dialogue' && t.segments[0].src[0]).toBeGreaterThanOrEqual(500);
     expect(t.segments.at(-1)!.type).toBe('narrate');
   });
