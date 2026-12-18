@@ -3,9 +3,13 @@ import type { Utterance } from './timeline';
 /** 음성 인식이 조용한 구간·음악에서 흔히 지어내는 문구(실제 대사가 아님) */
 const KNOWN = [/시청해\s*주셔서\s*감사합니다/, /구독과\s*좋아요/, /한글\s*자막\s*by/i, /자막\s*제공/, /MBC\s*뉴스/, /^\s*(아멘|♪+)\s*$/];
 
-/** 대사로 볼 수 없는 인식 결과인지(점자·기호로 둘러싸인 문구, 흔한 지어낸 문구) */
+/** 자막으로 보여 줄 뜻이 없는 한 음절 소리(신음·감탄) */
+const FILLER = /^(아+|으+|음+|어+|오+|우+|에+|흠+|허+|하+|흐+)[.!?~…\s]*$/;
+
+/** 대사로 볼 수 없는 인식 결과인지(점자·기호로 둘러싸인 문구, 흔한 지어낸 문구, 「아」·「으」 같은 소리만) */
 export function isHallucinatedText(text: string): boolean {
   if (/[\u2800-\u28ff]/.test(text)) return true; // 점자 문자: 대사에 나올 일이 없다
+  if (FILLER.test(text.trim())) return true;
   return KNOWN.some((re) => re.test(text));
 }
 
