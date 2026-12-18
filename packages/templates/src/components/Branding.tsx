@@ -28,7 +28,7 @@ export function brandingSfx(t: Timeline): Array<{ name: SfxName; at: number }> {
 }
 
 /** 채널 오프닝(훅 뒤 필름 띠 → 코너 배지)과 엔딩 카드(좋아요·구독). 시안 B */
-export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Partial<Record<SfxName, string>>; voiceSrc?: string; outroSrc?: string }> = ({ t, logoSrc, sfxSrcs, voiceSrc, outroSrc }) => {
+export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Partial<Record<SfxName, string>>; voiceSrc?: string; outroSrc?: string; introMusicSrc?: string }> = ({ t, logoSrc, sfxSrcs, voiceSrc, outroSrc, introMusicSrc }) => {
   const b = t.branding;
   if (!b) return null;
   const y = layoutY(t.format, t.layout, t.editingPreset);
@@ -52,6 +52,11 @@ export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Parti
           <EndCard name={b.name} tagline={b.tagline} logo={logo} />
         </Sequence>
       )}
+      {b.intro && introMusicSrc && b.introMusic && (
+        <Sequence from={Math.round((at - b.introMusic.hitSec) * FPS)} layout="none">
+          <IntroMusic src={introMusicSrc} hit={b.introMusic.hitSec} />
+        </Sequence>
+      )}
       {b.endCard && voiceSrc && b.voice && (
         <Sequence from={Math.round((end + END_CARD_VOICE_AT) * FPS)} layout="none">
           <Audio src={resolveSrc(voiceSrc)} />
@@ -70,6 +75,14 @@ export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Parti
     </>
   );
 };
+
+/** 채널 오프닝 음악: 훅 대사 밑에 낮게 깔리다가 한 방(hit, 필름 띠 시작)에 살짝 올라오고 2초에 걸쳐 빠진다 */
+const IntroMusic: React.FC<{ src: string; hit: number }> = ({ src, hit }) => (
+  <Audio src={resolveSrc(src)} volume={(f) => {
+    const s = f / FPS;
+    return interpolate(s, [0, 0.5, hit - 0.1, hit, hit + 0.4, hit + 2.2], [0, 0.35, 0.35, 0.5, 0.5, 0], clamp);
+  }} />
+);
 
 /** 채널 엔딩 음악: 1초에 걸쳐 들어오고, 내레이션이 나오는 동안은 작게 깔린다 */
 const Outro: React.FC<{ src: string; duck?: [number, number] }> = ({ src, duck }) => (

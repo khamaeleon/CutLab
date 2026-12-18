@@ -11,4 +11,5 @@ export * from './settings';
 export * from './layout';
 export * from './breaths';
 export * from './quick';
+export * from './transitions';
 export * from './recipe';

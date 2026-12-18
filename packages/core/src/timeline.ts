@@ -43,7 +43,10 @@ const Range = z.tuple([num.nonnegative(), num.nonnegative()]).refine(([a, b]) =>
 });
 
 const Audio = z.object({ file: z.string(), durationMs: num.nonnegative(), textHash: z.string() });
-const Effect = z.object({ zoomTo: RectSchema.optional(), /** 같은 장면에서 이어지는 대사를 살짝 확대하는 배율 */ punch: z.number().min(1).max(1.4).optional(), focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict();
+/** 이 구간으로 들어올 때의 전환 효과: 금빛 빛 번짐·화이트 플래시·줌 블러 */
+export const TRANSITIONS = ['leak', 'flash', 'zoom'] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+const Effect = z.object({ zoomTo: RectSchema.optional(), transition: z.enum(TRANSITIONS).optional(), /** 같은 장면에서 이어지는 대사를 살짝 확대하는 배율 */ punch: z.number().min(1).max(1.4).optional(), focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict();
 const FxList = z.array(z.object({ type: z.enum(FX_TYPES), at: num.nonnegative() })).optional();
 const SfxList = z.array(z.object({ name: z.enum(SFX_NAMES), at: num.nonnegative() })).optional();
 
@@ -123,6 +126,8 @@ export const TimelineSchema = z.object({
     voice: z.object({ file: z.string(), durationMs: z.number().nonnegative(), textHash: z.string() }).optional(),
     /** 채널 엔딩 음악(마지막 장면부터 엔딩 카드까지) */
     outro: z.string().optional(),
+    /** 채널 오프닝 음악(훅 동안 깔리고, hitSec의 큰 한 방이 필름 띠와 맞게) */
+    introMusic: z.object({ file: z.string(), hitSec: z.number().nonnegative() }).optional(),
   }).optional(),
   /** 최하단 작품 제목 대신 그릴 작품 로고(프로젝트 폴더 기준 PNG, aspect = 너비/높이). 없으면 workTitle 글자 */
   workLogo: z.object({ file: z.string(), aspect: z.number().positive() }).optional(),

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { brandingSfx } from '@cutlab/templates/src/components/Branding';
+import { transitionSfx } from '@cutlab/templates/src/components/Transitions';
 import { Player } from '@remotion/player';
 import { fitToNarration, totalDuration, type Layout, type Timeline } from '@cutlab/core';
 import { Short } from '@cutlab/templates/src/Short';
@@ -16,9 +17,9 @@ export const QuickPreview: React.FC<{ id: string; detail: Detail; draft: Timelin
     for (const s of t.segments) if (s.type !== 'dialogue' && s.audio) audioSrcs[s.id] = fileUrl(id, s.audio.file);
     const sfxSrcs: ShortProps['sfxSrcs'] = {};
     for (const s of t.segments) for (const x of s.sfx ?? []) sfxSrcs[x.name] = sfxUrl(x.name);
-    for (const x of brandingSfx(t)) sfxSrcs[x.name] = sfxUrl(x.name);
+    for (const x of [...brandingSfx(t), ...transitionSfx(t)]) sfxSrcs[x.name] = sfxUrl(x.name);
     return {
-      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), ...(t.workLogo && { workLogoSrc: fileUrl(id, t.workLogo.file) }), ...(t.branding?.logo && { channelLogoSrc: fileUrl(id, t.branding.logo) }), ...(t.branding?.voice && { endCardVoiceSrc: fileUrl(id, t.branding.voice.file) }), ...(t.branding?.outro && { outroSrc: fileUrl(id, t.branding.outro) }),
+      timeline: t, videoSrc: fileUrl(id, 'proxy.mp4'), audioSrcs, ...(t.music && { musicSrc: fileUrl(id, t.music.file) }), ...(t.workLogo && { workLogoSrc: fileUrl(id, t.workLogo.file) }), ...(t.branding?.logo && { channelLogoSrc: fileUrl(id, t.branding.logo) }), ...(t.branding?.voice && { endCardVoiceSrc: fileUrl(id, t.branding.voice.file) }), ...(t.branding?.outro && { outroSrc: fileUrl(id, t.branding.outro) }), ...(t.branding?.introMusic && { introMusicSrc: fileUrl(id, t.branding.introMusic.file) }),
       subtitles: buildSubtitles(t, detail.utterances ?? []), sfxSrcs, channel: detail.channel,
     };
   }, [draft, id, detail.utterances, detail.channel]);
