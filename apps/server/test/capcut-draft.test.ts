@@ -60,10 +60,10 @@ describe('CapCut 프로젝트로 보내기', () => {
       const seg = track.segments[0];
       expect(seg.material_id).toBe(photo.id);
       expect(seg.target_timerange).toEqual({ start: 0, duration: 6e6 });
-      // 높이 64×1.3=83px → 폭 332px. 사진은 캔버스 폭(1080)에 맞는 게 배율 1이라 332/1080
-      expect(seg.clip.scale.x).toBeCloseTo(83 * 4 / 1080, 3);
-      // 중심 y = 1528 + 83/2 → CapCut 좌표 (960 - y) / 960
-      expect(seg.clip.transform.y).toBeCloseTo((960 - (1528 + 41.5)) / 960, 3);
+      // 높이 80×1.3=104px → 폭 416px. 사진은 캔버스 폭(1080)에 맞는 게 배율 1이라 416/1080
+      expect(seg.clip.scale.x).toBeCloseTo(104 * 4 / 1080, 3);
+      // 중심 y = 1600 + 104/2 → CapCut 좌표 (960 - y) / 960
+      expect(seg.clip.transform.y).toBeCloseTo((960 - (1600 + 52)) / 960, 3);
       const texts = draft.materials.texts.map((m: any) => JSON.parse(m.content).text);
       expect(texts).not.toContain('테스트 작품');
     } finally { await app.close(); }

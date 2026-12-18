@@ -105,3 +105,58 @@ export async function transcribeLong(id: string): Promise<Utterance[]> {
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+const ms = (n: number) => Math.round(n * 1000) / 1000;
+
+/** 장면을 다시 받아 적을 때 앞뒤로 더 자르는 여유(초). 크게 잡으면 인식이 오히려 불안정해 아주 조금만 */
+const CLIP_MARGIN = 0.3;
+
+/**
+ * 고른 장면만 짧게 잘라 다시 받아 적고, 그 구간의 대사를 바꿔 넣는다.
+ * 긴 원본을 한 번에 받아 적으면 대사 시각이 몇 초씩 어긋나거나 빠지는데, 짧은 구간은 정확하다.
+ * 그래서 영상에 들어가는 모든 대사에 제때 자막이 붙는다. 바꾸는 건 그 장면 [a, b] 안뿐이라 옆 장면 대사는 건드리지 않고,
+ * 받아 적은 게 없으면(조용한 장면·지어낸 문구뿐) 그 장면은 예전 그대로 둔다.
+ */
+export async function refineClips(
+  id: string,
+  ranges: Array<[number, number]>,
+  deps: { client?: TranscriptionClient; duration?: number; fix?: (text: string) => string } = {},
+): Promise<Utterance[]> {
+  const client = deps.client ?? openaiClient();
+  let lines = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
+  const dir = await mkdtemp(join(tmpdir(), 'cutlab-stt-clip-'));
+  try {
+    for (const [i, [a, b]] of ranges.entries()) {
+      const from = Math.max(0, a - CLIP_MARGIN);
+      const to = deps.duration ? Math.min(deps.duration, b + CLIP_MARGIN) : b + CLIP_MARGIN;
+      if (to - from < 0.5) continue;
+      const file = join(dir, `clip-${i}.mp3`);
+      try {
+        await execa('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-i', join(store.projectDir(id), 'audio.mp3'), '-t', String(to - from), '-ac', '1', '-ar', '16000', '-b:a', '48k', file]);
+        const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment'], language: 'ko' });
+        await store.addCost(id, (Number(res.duration ?? to - from) / 60) * PER_MINUTE.stt);
+        const fresh = dropHallucinations(
+          (res.segments ?? [])
+            .map((sg: any) => ({ start: ms(Math.max(a, from + Number(sg.start))), end: ms(Math.min(b, from + Number(sg.end))), text: (deps.fix ?? ((x: string) => x))(String(sg.text).trim()), lang: res.language }))
+            .filter((u: Utterance) => u.text && u.end - u.start > 0.05),
+        );
+        if (!fresh.length) continue;
+        // 이 장면 안의 예전 대사는 빼고(장면 밖으로 걸친 부분은 남겨서) 새로 받아 적은 대사로 바꾼다
+        const outside = lines.flatMap((u) => {
+          if (u.end <= a || u.start >= b) return [u];
+          const parts: Utterance[] = [];
+          if (u.start < a - 0.05) parts.push({ ...u, end: a });
+          if (u.end > b + 0.05) parts.push({ ...u, start: b });
+          return parts;
+        });
+        lines = [...outside, ...fresh].sort((x, y) => x.start - y.start);
+      } catch {
+        /* 이 구간은 예전 대사 그대로 */
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  await store.saveJson(id, 'utterances.json', lines);
+  return lines;
+}

@@ -1,4 +1,4 @@
-import { FX_TYPES, SFX_NAMES, type Extras, type FxType, type Rect, type Segment, type SfxName } from '@cutlab/core';
+import { BEATS, FX_TYPES, SFX_NAMES, type Beat, type Extras, type FxType, type Rect, type Segment, type SfxName } from '@cutlab/core';
 
 /** AI가 돌려주는 구간(Structured Outputs용 평평한 형태). freeze의 길이는 end - start. */
 export type RawSegment = {
@@ -10,6 +10,7 @@ export type RawSegment = {
   zoomTo: [number, number, number, number] | null;
   fx?: Array<{ type: string; at: number }> | null;
   sfx?: Array<{ name: string; at: number }> | null;
+  beat?: string | null;
 };
 
 const ON: Extras = { commentCard: true, sfx: true, fx: true };
@@ -89,8 +90,9 @@ function sanitizeOrdered(items: RawSegment[], ctx: { cropW: number; cropH: numbe
     const ex = extrasOf(s, ctx.extras ?? ON);
     const src: [number, number] = [r3(s.start), r3(s.end)];
     taken.push(src);
-    if (s.type === 'narrate' && narration) out.push({ id, type: 'narrate', src, narration, caption: caption ?? 'auto', ...ex });
-    else out.push({ id, type: 'dialogue', src, ...(caption && { caption }), ...ex });
+    const beat = (BEATS as readonly string[]).includes(s.beat ?? '') ? { beat: s.beat as Beat } : {};
+    if (s.type === 'narrate' && narration) out.push({ id, type: 'narrate', src, narration, caption: caption ?? 'auto', ...beat, ...ex });
+    else out.push({ id, type: 'dialogue', src, ...(caption && { caption }), ...beat, ...ex });
   }
   return out;
 }

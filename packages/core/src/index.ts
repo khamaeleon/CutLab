@@ -13,4 +13,5 @@ export * from './breaths';
 export * from './quick';
 export * from './transitions';
 export * from './hallucination';
+export * from './speech-snap';
 export * from './recipe';

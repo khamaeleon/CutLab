@@ -55,4 +55,43 @@ describe('transcribe', () => {
     expect(calls).toHaveLength(2);
     expect((calls[1] as { language?: string }).language).toBe('ko');
   });
+
+  it('고른 장면만 정확히 잘라 다시 받아 적고, 그 장면 안만 바꾼다(옆 장면·장면 밖은 그대로)', async () => {
+    const { execa } = await import('execa');
+    const { refineClips } = await import('../src/stt/transcribe');
+    await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=duration=60', join(store.projectDir(id), 'audio.mp3')]);
+    // 긴 파일 인식: 「반성들 하는 표정이네?」가 6초 앞당겨져 있고, 장면 경계에 걸친 대사·장면 밖 대사도 있다
+    await store.saveJson(id, 'utterances.json', [
+      { start: 5, end: 7, text: '장면 밖 대사' },
+      { start: 18, end: 21, text: '경계에 걸친 대사' },
+      { start: 22, end: 24, text: '반성들 하는 표정이네?' },
+      { start: 33, end: 35, text: '옆 장면 대사' },
+    ]);
+    const calls: Array<{ language?: string }> = [];
+    const client = { audio: { transcriptions: { create: async (args: { language?: string }) => {
+      calls.push(args);
+      // 잘라 낸 구간(19.7~30.3초) 기준 시각
+      return { language: 'korean', duration: 10.6, segments: [
+        { start: 2.3, end: 3.8, text: '내 편안함까지, 진짜 훌륭하다.' },
+        { start: 7.1, end: 8.3, text: '반성들 하는 표정이네?' },
+        { start: 8.5, end: 10.5, text: '자막제작 by UpTitle http://www.uptitle.co.kr' },
+      ] };
+    } } } };
+    const lines = await refineClips(id, [[20, 30]], { client, duration: 60 });
+    expect(lines.map((u) => `${u.start}~${u.end}:${u.text}`)).toEqual([
+      '5~7:장면 밖 대사', '18~20:경계에 걸친 대사', '22~23.5:내 편안함까지, 진짜 훌륭하다.', '26.8~28:반성들 하는 표정이네?', '33~35:옆 장면 대사',
+    ]);
+    expect(calls[0].language).toBe('ko');
+    expect(await store.loadJson(id, 'utterances.json')).toEqual(lines);
+  });
+
+  it('다시 받아 적은 게 지어낸 문구뿐이면 그 장면은 예전 대사 그대로 둔다', async () => {
+    const { execa } = await import('execa');
+    const { refineClips } = await import('../src/stt/transcribe');
+    await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=duration=30', join(store.projectDir(id), 'audio.mp3')]);
+    await store.saveJson(id, 'utterances.json', [{ start: 11, end: 13, text: '원래 대사' }]);
+    const client = { audio: { transcriptions: { create: async () => ({ language: 'korean', duration: 5, segments: [{ start: 0, end: 5, text: '시청해 주셔서 감사합니다' }] }) } } };
+    const lines = await refineClips(id, [[10, 15]], { client, duration: 30 });
+    expect(lines.map((u) => u.text)).toEqual(['원래 대사']);
+  });
 });

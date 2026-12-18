@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FX_TYPES, SFX_NAMES } from '@cutlab/core';
+import { FX_TYPES, SFX_NAMES, BEATS } from '@cutlab/core';
 
 /** Structured Outputs(strict) JSON Schema: 모든 필드 필수, 없으면 null. */
 export const ANALYSIS_JSON_SCHEMA = {
@@ -27,13 +27,15 @@ export const ANALYSIS_JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'start', 'end', 'narration', 'caption', 'zoomTo', 'fx', 'sfx'],
+        required: ['type', 'start', 'end', 'narration', 'caption', 'zoomTo', 'fx', 'sfx', 'beat'],
         properties: {
           type: { type: 'string', enum: ['narrate', 'dialogue', 'freeze'] },
           start: { type: 'number' },
           end: { type: 'number' },
           narration: { type: ['string', 'null'] },
           caption: { type: ['string', 'null'] },
+          /** 바로 만들기: 이야기 흐름 역할(그 밖에는 null) */
+          beat: { type: ['string', 'null'], enum: [...BEATS, null] },
           zoomTo: { type: ['array', 'null'], items: { type: 'number' }, minItems: 4, maxItems: 4 },
           fx: {
             type: ['array', 'null'],
@@ -63,6 +65,7 @@ export const AnalysisSchema = z.object({
         end: z.number(),
         narration: z.string().nullable(),
         caption: z.string().nullable(),
+        beat: z.string().nullish(),
         zoomTo: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
         /** 알 수 없는 이름은 sanitize에서 버린다 */
         fx: z.array(z.object({ type: z.string(), at: z.number() })).nullish(),

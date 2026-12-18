@@ -50,6 +50,12 @@ const Effect = z.object({ zoomTo: RectSchema.optional(), transition: z.enum(TRAN
 const FxList = z.array(z.object({ type: z.enum(FX_TYPES), at: num.nonnegative() })).optional();
 const SfxList = z.array(z.object({ name: z.enum(SFX_NAMES), at: num.nonnegative() })).optional();
 
+/** 이야기 흐름에서 이 장면의 역할(바로 만들기): 훅 · 기(상황) · 승(전개) · 전(갈등 고조·반전) · 결(진실·해소) */
+export const BEATS = ['hook', 'setup', 'rise', 'turn', 'resolve'] as const;
+export type Beat = (typeof BEATS)[number];
+export const BEAT_LABELS: Record<Beat, string> = { hook: '훅', setup: '기', rise: '승', turn: '전', resolve: '결' };
+const BeatField = z.enum(BEATS).optional();
+
 const Narrate = z.object({
   id: z.string(),
   type: z.literal('narrate'),
@@ -57,6 +63,7 @@ const Narrate = z.object({
   narration: z.string().min(1),
   narrationMuted: z.boolean().optional(),
   caption: z.string().optional(),
+  beat: BeatField,
   effect: Effect.optional(),
   audio: Audio.optional(),
   fx: FxList,
@@ -68,6 +75,7 @@ const Dialogue = z
     type: z.literal('dialogue'),
     src: Range,
     caption: z.string().optional(),
+    beat: BeatField,
     effect: Effect.optional(),
     fx: FxList,
     sfx: SfxList,
