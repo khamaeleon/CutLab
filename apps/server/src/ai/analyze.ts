@@ -9,6 +9,7 @@ import { loadConfig } from '../config';
 import { textCost } from '../cost';
 import type { Preprocessed } from '../media/preprocess';
 import { openaiClient } from '../stt/transcribe';
+import { QUICK_ASSETS } from './quick-assets';
 import * as store from '../store';
 import { systemPrompt, userPrompt } from './prompt';
 import { quickTargetSec, referenceSystemFor, referenceStoryUser } from './reference-story';
@@ -133,7 +134,6 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
   }
 }
 
-const QUICK_ASSETS = join(dirname(fileURLToPath(import.meta.url)), '../../assets/quick');
 
 /** 저장된 편집표로 타임라인을 만든다(AI 호출 없음). 자막 표기를 교정하고, 미리 만든 내레이션 음성을 넣는다. */
 async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utterances: Utterance[]): Promise<Timeline> {

@@ -1,19 +1,33 @@
 import { createHash } from 'node:crypto';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { copyFile, mkdir, rename, rm } from 'node:fs/promises';
+import { QUICK_ASSETS } from '../ai/quick-assets';
+import { audioDurationMs } from '../media/probe';
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, END_CARD_NARRATION, FORMATS, LANGS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
+import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, END_CARD_NARRATION, FORMATS, LANGS, QUICK_PLANS, fitToNarration, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
 import type { VoiceProvider } from './types';
 import { lastStoryVoices } from './elevenlabs';
 
-/** 내레이션 음량을 원본 대사와 같은 라우드니스로 맞춘다. 실패하면 원래 파일을 그대로 쓴다. */
+/** 내레이션 속도(AUDIO_LEVELS.narrationSpeed)와 음량(원본 대사와 같은 라우드니스)을 맞춘다. 실패하면 원래 파일을 그대로 쓴다. */
 export async function normalizeVoice(file: string): Promise<void> {
   const tmp = file.replace(/\.mp3$/, '.norm.mp3');
+  const speed: number = AUDIO_LEVELS.narrationSpeed;
   try {
-    await execa('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', `loudnorm=I=${AUDIO_LEVELS.targetLufs}:TP=-1.5:LRA=11`, '-ar', '48000', tmp]);
+    await execa('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', `${speed !== 1 ? `atempo=${speed},` : ''}loudnorm=I=${AUDIO_LEVELS.targetLufs}:TP=-1.5:LRA=11`, '-ar', '48000', tmp]);
+    await rename(tmp, file);
+  } catch {
+    await rm(tmp, { force: true });
+  }
+}
+
+/** 음성 끝의 무음을 잘라낸다(엔딩 카드가 말이 끝난 뒤 조용히 늘어지지 않게). 실패하면 그대로 둔다 */
+export async function trimTrailingSilence(file: string): Promise<void> {
+  const tmp = file.replace(/\.mp3$/, '.trim.mp3');
+  try {
+    await execa('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', 'areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse', tmp]);
     await rename(tmp, file);
   } catch {
     await rm(tmp, { force: true });
@@ -51,7 +65,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
       continue;
     }
     const spoken = stripEmphasis(seg.narration);
-    const textHash = hash8(`${voice}|${instructions}|${spoken}`);
+    const textHash = hash8(`${voice}|${instructions}|${spoken}|${AUDIO_LEVELS.narrationSpeed}`);
     if (seg.audio?.textHash === textHash || seg.audio?.textHash === presetVoiceHash(spoken)) {
       segments.push(seg);
       continue;
@@ -61,7 +75,8 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
       const { durationMs } = await provider.synthesize(spoken, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
       spentMs += durationMs;
       await normalizeVoice(join(dir, file));
-      segments.push({ ...seg, audio: { file, durationMs, textHash } });
+      // 속도를 바꿨으니 길이는 다시 잰다
+      segments.push({ ...seg, audio: { file, durationMs: await audioDurationMs(join(dir, file)).catch(() => durationMs), textHash } });
     } catch (e) {
       failed.push(`${seg.id} (${(e as Error).message})`);
       const { audio: _drop, ...rest } = seg;
@@ -72,14 +87,29 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
   // 엔딩 카드 내레이션(좋아요·구독 부탁): 같은 목소리로, 실패해도 영상은 그대로 만든다
   let branding = t.branding;
   if (branding?.endCard && !only) {
-    const textHash = hash8(`${voice}|${instructions}|${END_CARD_NARRATION}`);
-    if (branding.voice?.textHash !== textHash) {
+    // 저장된 편집표는 내레이션이 미리 녹음된 목소리라, 엔딩 문장도 같은 목소리로 녹음해 둔 파일을 쓴다
+    const plan = (await store.getProject(id)).quickPlan;
+    const preset = plan ? QUICK_PLANS.find((x) => x.id === plan)?.endCardVoiceFile : undefined;
+    const textHash = preset ? presetVoiceHash(END_CARD_NARRATION) : hash8(`${voice}|${instructions}|${END_CARD_NARRATION}|${AUDIO_LEVELS.narrationSpeed}`);
+    if (preset && branding.voice?.textHash !== textHash) {
+      const file = 'audio/endcard-preset.mp3';
+      try {
+        await copyFile(join(QUICK_ASSETS, preset), join(dir, file));
+        await normalizeVoice(join(dir, file));
+        await trimTrailingSilence(join(dir, file));
+        branding = { ...branding, voice: { file, durationMs: await audioDurationMs(join(dir, file)), textHash } };
+      } catch {
+        const { voice: _v, ...rest } = branding;
+        branding = rest;
+      }
+    } else if (branding.voice?.textHash !== textHash) {
       const file = `audio/endcard-${textHash}.mp3`;
       try {
         const { durationMs } = await provider.synthesize(END_CARD_NARRATION, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
         spentMs += durationMs;
         await normalizeVoice(join(dir, file));
-        branding = { ...branding, voice: { file, durationMs, textHash } };
+        await trimTrailingSilence(join(dir, file));
+        branding = { ...branding, voice: { file, durationMs: await audioDurationMs(join(dir, file)).catch(() => durationMs), textHash } };
       } catch {
         const { voice: _v, ...rest } = branding;
         branding = rest;

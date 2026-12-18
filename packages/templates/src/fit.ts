@@ -1,4 +1,4 @@
-import { segmentDuration, type Timeline, type Utterance } from '@cutlab/core';
+import { segmentDuration, type Timeline, type Utterance, dropHallucinations } from '@cutlab/core';
 
 export type FitOptions = { maxWidth: number; base: number; min: number; maxLines: number };
 export type FitResult = { lines: string[]; fontSize: number; overflow: boolean };
@@ -59,8 +59,19 @@ const splitSentences = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** 타임라인 출력 시간 기준 자막 목록. 내레이션은 문장별(글자 수 비율), 대사는 STT 결과. */
-export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
+/** 타임라인 출력 시간 기준 자막 목록. 내레이션은 문장별(글자 수 비율), 대사는 STT 결과(지어낸 인식 결과는 뺀다).
+ * 바로 만들기(참고 스타일)는 내레이션 구간 밑에 깔리는 원본 대사도 대사 자막으로 함께 넣는다(내레이션 자막과 자리가 다르다). */
+export function buildSubtitles(t: Timeline, rawUtterances: Utterance[]): Cue[] {
+  const utterances = dropHallucinations(rawUtterances);
+  const dialogueIn = (seg: { src: [number, number] }, cursor: number) => {
+    const out: Cue[] = [];
+    const [a, b] = seg.src;
+    for (const u of utterances) {
+      if (u.end <= a || u.start >= b) continue;
+      out.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text, kind: 'dialogue' });
+    }
+    return out;
+  };
   const cues: Cue[] = [];
   let cursor = 0;
   for (const seg of t.segments) {
@@ -70,11 +81,7 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
       if (seg.caption) {
         cues.push({ start: cursor, end: cursor + dur, text: seg.caption, kind: 'dialogue' });
       } else {
-        const [a, b] = seg.src;
-        for (const u of utterances) {
-          if (u.end <= a || u.start >= b) continue;
-          cues.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text, kind: 'dialogue' });
-        }
+        cues.push(...dialogueIn(seg, cursor));
       }
     } else if (seg.narration && seg.caption !== '') {
       const spoken = t.narrationMode === 'caption' || seg.narrationMuted ? dur : Math.min(dur, seg.audio ? seg.audio.durationMs / 1000 : dur);
@@ -87,6 +94,8 @@ export function buildSubtitles(t: Timeline, utterances: Utterance[]): Cue[] {
         cues.push({ start: at, end: at + len, text: p, kind: 'narration' });
         at += len;
       }
+      // 내레이션 자막 뒤에 붙여 기존 자막 번호(수정 내용)가 그대로 맞게 한다
+      if (t.editingPreset === 'reference-story' && seg.type === 'narrate') cues.push(...dialogueIn(seg, cursor));
     }
     if (t.editingPreset) for (let i = firstCue; i < cues.length; i++) cues[i].id = `${seg.id}:${i - firstCue}`;
     cursor += dur;

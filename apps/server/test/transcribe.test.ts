@@ -38,4 +38,21 @@ describe('transcribe', () => {
     await transcribe(id, { client: fakeClient([]) });
     expect((await store.getProject(id)).costUsd).toBeCloseTo(0.006);
   });
+
+  it('지어낸 인식 결과는 빼고, 그 구간만 다시 받아 적어 실제 대사를 살린다', async () => {
+    const { execa } = await import('execa');
+    await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=duration=20', join(store.projectDir(id), 'audio.mp3')]);
+    const calls: unknown[] = [];
+    const client = { audio: { transcriptions: { create: async (args: unknown) => {
+      calls.push(args);
+      return calls.length === 1
+        ? { language: 'korean', duration: 20, segments: [{ start: 1, end: 3, text: '당신 뭐야?' }, { start: 10, end: 15, text: '⠁무언의 모습을 갈라 비추기⠁' }] }
+        : { language: 'korean', duration: 5, segments: [{ start: 0.5, end: 4, text: '때려서라도 가르칩니다' }] };
+    } } } };
+    const u = await transcribe(id, { client });
+    expect(u.map((x) => x.text)).toEqual(['당신 뭐야?', '때려서라도 가르칩니다']);
+    expect(u[1].start).toBeCloseTo(9.7 + 0.5, 5);
+    expect(calls).toHaveLength(2);
+    expect((calls[1] as { language?: string }).language).toBe('ko');
+  });
 });

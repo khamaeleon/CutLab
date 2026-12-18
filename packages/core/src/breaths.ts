@@ -76,6 +76,8 @@ export function trimBreaths(segments: Segment[], utterances: Utterance[], gap = 
 export const AUDIO_LEVELS = {
   /** 전처리·음성 생성 때 맞추는 라우드니스(LUFS). 대사와 내레이션이 같은 크기로 들리게 한다. */
   targetLufs: -16,
+  /** 내레이션 재생 속도 배율(음 높이는 그대로). 1.2 = 20% 빠르게 */
+  narrationSpeed: 1.2,
   speechDb: 0,
   sfxDb: -9,
   /** 내레이션이 나올 때 깔리는 원본 소리 */

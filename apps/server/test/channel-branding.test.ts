@@ -134,4 +134,21 @@ describe('채널 오프닝·엔딩 카드', () => {
     expect(im?.file).toBe(INTRO_FILE);
     expect(im?.hitSec).toBeCloseTo(hit, 2);
   });
+
+  it('저장된 편집표 프로젝트는 엔딩 문장도 내레이션과 같은 목소리로 미리 녹음한 파일을 쓴다', async () => {
+    const { narrateAll } = await import('../src/tts/narrate');
+    const p = await store.createProject({ file: undefined as never, clips: [], prompt: '', work: { title: 't' }, editingPreset: 'reference-story', quickPlan: 'ep1-highlight' });
+    await store.saveTimeline(p.id, {
+      version: 2, editingPreset: 'reference-story', format: 'story-recap', title: ['a', 'b'], workTitle: '', source: { width: 1920, height: 1080, duration: 60, crop: [0, 0, 1920, 1080] },
+      segments: [{ id: 's1', type: 'dialogue', src: [0, 6] }], targetSec: 60, confirmed: false, overrides: [],
+      branding: { name: '콕! View', intro: true, endCard: true },
+    });
+    const spoken: string[] = [];
+    const provider = { synthesize: async (text: string) => { spoken.push(text); return { durationMs: 1 }; } };
+    const t = await narrateAll(p.id, provider as never);
+    expect(spoken).toEqual([]);
+    expect(t.branding?.voice?.file).toBe('audio/endcard-preset.mp3');
+    expect(t.branding?.voice?.textHash).toMatch(/^preset-/);
+    expect(t.branding!.voice!.durationMs).toBeGreaterThan(3000);
+  });
 });

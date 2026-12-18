@@ -28,6 +28,9 @@ export const QUICK_LAYOUT: Layout = {
   dialogueColor: '#ffffff',
   titleDy: 110,
   subtitleDy: -10,
+  /** 대사 자막은 영상 위라 조금 작게, 내레이션 자막은 그대로 */
+  subtitleSize: 52,
+  narrationSize: 64,
   narrationDy: 132,
   bottomDy: -242,
   videoDy: -15,
@@ -108,6 +111,8 @@ export type QuickPlan = {
   title: [string, string];
   /** 음성 인식 결과의 표기 교정(앞 → 뒤) */
   textFixes: Array<[string, string]>;
+  /** 엔딩 카드 내레이션(END_CARD_NARRATION)을 내레이션과 같은 목소리로 미리 녹음한 파일(assets/quick/) */
+  endCardVoiceFile?: string;
   segments: QuickPlanSegment[];
 };
 
@@ -119,6 +124,7 @@ export const QUICK_PLANS: QuickPlan[] = [
     duration: 2959.67,
     tolerance: 1,
     title: ['어른이 애들을 무서워하면', '[세상은 망한다]'],
+    endCardVoiceFile: 'ep1-endcard.mp3',
     textFixes: [['대세 나한테', '대석이 나한테'], ['태석', '대석'], ['전타', '전따'], ['교권 보호국', '교권보호국'], ['교권보호구', '교권보호국'], ['목머로', '몸으로']],
     segments: [
       { type: 'dialogue', src: [807.8, 815.0] },
