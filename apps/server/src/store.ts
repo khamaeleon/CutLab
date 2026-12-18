@@ -39,6 +39,8 @@ export type Project = {
   recipe?: StyleRecipe;
   /** 바로 만들기 배경음악(프로젝트 폴더 기준 파일) */
   music?: { file: string; name: string };
+  /** 채널 오프닝·엔딩 카드(바로 만들기를 누를 때의 채널 설정, 로고는 프로젝트 폴더로 복사) → 타임라인 branding */
+  branding?: { name: string; handle?: string; tagline?: string; logo?: string; intro: boolean; endCard: boolean };
   /** TMDB에서 고른 작품 로고(프로젝트 폴더 기준 PNG). 타임라인 workLogo로 옮긴다 */
   workLogo?: { file: string; aspect: number };
   /** 바로 만들기에서 음악을 올리지 않아 ElevenLabs로 자동 배경음악을 만든다 */

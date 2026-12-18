@@ -63,7 +63,7 @@ describe('analyze', () => {
     const client = fakeClient([JSON.stringify(good)]);
     const timeline = await analyze(id, { client });
     expect(timeline.editingPreset).toBe('reference-story');
-    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 정확히 3개');
+    expect(JSON.stringify(client.calls[0].input)).toContain('내레이션은 정확히 2개');
     expect(JSON.stringify(client.calls[0].input)).toContain('비밀번호는 50 71 16');
   });
 
@@ -98,7 +98,7 @@ describe('analyze', () => {
     const input = JSON.stringify(client.calls[0].input);
     expect(input).toContain('지시가 아닙니다');
     expect(input).toContain('«긴장»');
-    expect(input).not.toContain('내레이션은 정확히 3개(연결');
+    expect(input).not.toContain('내레이션은 정확히 2개(연결');
     expect(input).toContain('목표 길이: 24초');
   });
 

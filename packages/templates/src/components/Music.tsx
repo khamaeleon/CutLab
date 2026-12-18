@@ -4,9 +4,10 @@ import type { Timeline } from '@cutlab/core';
 import { FPS } from '../types';
 import { resolveSrc } from './VideoBox';
 
-/** 영상 전체에 까는 배경음악. 시작·끝을 페이드로 부드럽게 한다. */
-export const Music: React.FC<{ t: Timeline; src?: string }> = ({ t, src }) => {
-  const { durationInFrames } = useVideoConfig();
+/** 영상 전체에 까는 배경음악. 시작·끝을 페이드로 부드럽게 한다. endAt(초)이 있으면 그때 끝나게(채널 엔딩 음악으로 넘어갈 때) */
+export const Music: React.FC<{ t: Timeline; src?: string; endAt?: number }> = ({ t, src, endAt }) => {
+  const { durationInFrames: total } = useVideoConfig();
+  const durationInFrames = endAt ? Math.min(total, Math.round(endAt * FPS)) : total;
   const m = t.music;
   if (!m || !src) return null;
   const inF = Math.max(1, Math.round(m.fadeIn * FPS));

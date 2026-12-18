@@ -1,4 +1,5 @@
-import { writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { QUICK_MUSIC, stripEmphasis, totalDuration, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
@@ -32,6 +33,10 @@ export async function composeMusic(opts: { apiKey: string; prompt: string; lengt
     body: JSON.stringify({ prompt: opts.prompt, music_length_ms: opts.lengthMs, force_instrumental: true }),
   });
   if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: { status?: string; message?: string } };
+    if (body.detail?.status === 'missing_permissions') {
+      throw new Error('ElevenLabs 키에 음악 생성 권한이 없어요 · ElevenLabs 설정 › API 키에서 「Music Generation」 권한을 켜 주세요');
+    }
     const hint = res.status === 401 ? ' · ELEVENLABS_API_KEY를 확인해 주세요' : res.status === 402 || res.status === 403 ? ' · 음악 생성이 되는 요금제인지 확인해 주세요' : res.status === 429 ? ' · 사용량 한도를 넘었어요' : '';
     throw new Error(`ElevenLabs 배경음악 생성 실패 (${res.status})${hint}`);
   }
@@ -60,5 +65,38 @@ export async function addAutoMusic(id: string, deps: { fetch?: typeof fetch } = 
     await store.updateProject(id, { musicError: (e as Error).message });
   } finally {
     await store.updateProject(id, { status: p.status });
+  }
+}
+
+/** 채널 엔딩 음악: 설정 폴더에 한 번 만들어 두고 모든 영상에 쓴다 */
+export const OUTRO_FILE = 'channel-outro.mp3';
+export const OUTRO_MS = 10_000;
+export const OUTRO_PROMPT = [
+  'Short instrumental outro sting for the end of a movie-scene recap shorts channel (10 seconds).',
+  'Warm, cinematic and uplifting: gently builds for about 4 seconds, then resolves to a satisfying final chord around 6 seconds and rings out to silence.',
+  'No vocals, no speech, nothing harsh; it should sit under a short spoken call to like and subscribe.',
+].join('\n');
+
+/**
+ * 엔딩 카드가 켜진 프로젝트에 채널 엔딩 음악을 넣는다. 설정 폴더에 없으면 ElevenLabs로 한 번 만든다.
+ * 키가 없거나 실패하면 엔딩 음악 없이(배경음악만 끝에서 페이드) 계속한다.
+ */
+export async function addOutro(id: string, deps: { fetch?: typeof fetch; settingsDir?: string } = {}): Promise<void> {
+  const t = await store.loadTimeline(id);
+  if (!t?.branding?.endCard || t.branding.outro) return;
+  const home = deps.settingsDir ?? loadConfig().home;
+  const shared = join(home, OUTRO_FILE);
+  try {
+    if (!existsSync(shared)) {
+      const apiKey = loadConfig().elevenlabsKey;
+      if (!apiKey) return;
+      await mkdir(home, { recursive: true });
+      await composeMusic({ apiKey, prompt: OUTRO_PROMPT, lengthMs: OUTRO_MS, outFile: shared, fetch: deps.fetch });
+      await store.addCost(id, (OUTRO_MS / 60_000) * MUSIC_USD_PER_MIN);
+    }
+    await copyFile(shared, join(store.projectDir(id), OUTRO_FILE));
+    await store.saveTimeline(id, { ...t, branding: { ...t.branding, outro: OUTRO_FILE } });
+  } catch (e) {
+    await store.updateProject(id, { musicError: `엔딩 음악: ${(e as Error).message}` });
   }
 }

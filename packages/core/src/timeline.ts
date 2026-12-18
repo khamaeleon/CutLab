@@ -111,6 +111,19 @@ export const TimelineSchema = z.object({
   language: z.enum(LANG_IDS).optional(),
   /** 제목·자막·하단 제목 위치 조정 */
   layout: LayoutSchema.optional(),
+  /** 채널 브랜딩: 훅 뒤 오프닝(필름 띠 + 코너 배지), 끝에 엔딩 카드(END_CARD_SEC초, 좋아요·구독). logo는 프로젝트 폴더 기준 파일 */
+  branding: z.object({
+    name: z.string().max(40),
+    handle: z.string().max(40).optional(),
+    tagline: z.string().max(40).optional(),
+    logo: z.string().optional(),
+    intro: z.boolean(),
+    endCard: z.boolean(),
+    /** 엔딩 카드 내레이션(좋아요·구독 부탁) 음성 */
+    voice: z.object({ file: z.string(), durationMs: z.number().nonnegative(), textHash: z.string() }).optional(),
+    /** 채널 엔딩 음악(마지막 장면부터 엔딩 카드까지) */
+    outro: z.string().optional(),
+  }).optional(),
   /** 최하단 작품 제목 대신 그릴 작품 로고(프로젝트 폴더 기준 PNG, aspect = 너비/높이). 없으면 workTitle 글자 */
   workLogo: z.object({ file: z.string(), aspect: z.number().positive() }).optional(),
   /** 배경음악(프로젝트 폴더 기준 파일). volume은 0~1 배율, 페이드는 초 */

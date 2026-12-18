@@ -69,4 +69,11 @@ describe('자동 배경음악', () => {
     expect(p.status).toBe('draft');
     expect((await store.loadTimeline(id))!.music).toBeUndefined();
   });
+
+  it('키에 음악 생성 권한이 없으면 그렇게 알려 준다', async () => {
+    const id = await project(true);
+    const denied = async () => new Response(JSON.stringify({ detail: { status: 'missing_permissions', message: 'missing music_generation' } }), { status: 401 });
+    await addAutoMusic(id, { fetch: denied as unknown as typeof fetch });
+    expect((await store.getProject(id)).musicError).toContain('음악 생성 권한');
+  });
 });

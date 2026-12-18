@@ -1287,3 +1287,14 @@ main.wide:has(.wizard-layout) { height: calc(100dvh - 60px); min-height: 0; padd
 .n2-reset { margin-top: 14px; }
 .n2 button:focus-visible, .n2 input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 960px) { .n2-body { grid-template-columns: 1fr; } }
+
+/* 설정: 채널 오프닝·엔딩 카드 */
+.channel-branding { display: grid; gap: 12px; }
+.channel-import { display: flex; gap: 8px; flex-wrap: wrap; }
+.channel-import input { flex: 1; min-width: 240px; }
+.channel-card { display: flex; gap: 16px; align-items: center; }
+.channel-card img, .channel-card-empty { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; background: var(--paper); }
+.channel-card-fields { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.channel-branding .check { display: flex; align-items: center; gap: 8px; }
+.quick-text-group .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.quick-text-group .check input { width: auto; }

@@ -221,6 +221,8 @@ export const api = {
   importLocal: (path: string) => call<LibraryItem>('/api/library/local', json('POST', { path })),
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('/api/settings', json('PUT', s)),
+  /** 채널 주소로 이름·핸들·소개·프로필을 가져와 오프닝·엔딩 카드를 켠다 */
+  importChannel: (url: string) => call<Settings>('/api/settings/channel', json('POST', { url })),
   identifyReference: (r: Reference) =>
     call<{ work: IdentifiedWork; results: PdResult[] }>('/api/reference/identify', json('POST', { title: r.title, channel: r.channel, description: r.description })),
   ytStatus: () => call<YtStatus>('/api/youtube/status'),

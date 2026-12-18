@@ -119,6 +119,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
       ...(p.style?.layout && { layout: p.style.layout }),
       ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
       ...(p.workLogo && { workLogo: p.workLogo }),
+      ...(p.branding && { branding: p.branding }),
       ...(thumb && { thumbnail: thumb }),
     });
     await store.saveTimeline(id, timeline);
@@ -169,6 +170,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     ...(p.style?.layout && { layout: p.style.layout }),
     ...(p.music && { music: { file: p.music.file, ...QUICK_MUSIC } }),
     ...(p.workLogo && { workLogo: p.workLogo }),
+    ...(p.branding && { branding: p.branding }),
   };
   await store.saveTimeline(id, timeline);
   await store.updateProject(id, { formatReason: `저장된 편집표(${plan.label})로 만들었어요` });
@@ -180,4 +182,4 @@ const QUICK_RETRY_RATIO = 1.5;
 
 const lengthFeedback = (total: number, target: number) =>
   `방금 결과의 전체 길이가 ${Math.round(total)}초로 목표 ${target}초보다 훨씬 깁니다. 편집 규칙을 다시 지켜 주세요: ` +
-  `각 대사 장면은 대사가 끝나는 지점까지 3~10초, 내레이션 장면은 정확히 3개(각 5~9초), 전체 ${target}초 안팎. 같은 형식으로 처음부터 다시 만드세요.`;
+  `각 대사 장면은 대사가 끝나는 지점까지 3~10초, 내레이션 장면은 정확히 2개(각 5~9초), 전체 ${target}초 안팎. 같은 형식으로 처음부터 다시 만드세요.`;

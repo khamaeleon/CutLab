@@ -3,7 +3,7 @@ import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { fileURLToPath } from 'node:url';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
@@ -25,13 +25,14 @@ import { listLocalFiles, resolveLocal } from './folders';
 import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } from './youtube/search';
 import { checkWork } from './youtube/work-check';
 import { aiProviderStatus, suggest as realSuggest, usableSeconds, type AIProvider, type Suggestion } from './ai/suggest';
-import { render as realRender } from './render/render';
+import { render as realRender, resolveChannelIcon } from './render/render';
 import { createRenderQueue } from './render/queue';
 import { exportCapcutDraft, isCapcutRunning } from './capcut/draft';
 import * as store from './store';
 import * as library from './library';
 import { discardUpload, finishUpload, startUpload, writeChunk } from './uploads';
-import { getSettings, saveSettings } from './settings';
+import { getSettings, saveSettings, settingsDir } from './settings';
+import { downloadAvatar, fetchChannel } from './youtube/channel';
 import { sfxDir } from './sfx';
 import { makeThumbnail, type ThumbDeps } from './thumbnail';
 import { runQa, type QaDeps, type QaReport } from './qa';
@@ -48,7 +49,7 @@ import { identifyReference, type Identified, type RefInfo } from './pd/identify'
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
-import { addAutoMusic } from './music/auto';
+import { addAutoMusic, addOutro } from './music/auto';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
 import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type VerifyJwt } from './auth';
@@ -274,6 +275,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       // 단계별 만들기 2(참고 스타일 레시피)는 검토 화면에서 장면표를 확인한 뒤 사용자가 렌더링한다.
       if (p.status === 'error' || p.recipe) return;
       await addAutoMusic(id);
+      await addOutro(id);
       const d = await detail(id);
       if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
       const confirmed = { ...d.timeline, confirmed: true };
@@ -358,6 +360,15 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         ...(!music && !recipe && loadConfig().elevenlabsKey && { autoMusic: true }),
         ...(plan && !recipe && { quickPlan: plan.id }),
       });
+      // 채널 오프닝·엔딩 카드: 설정에서 켰으면 지금 채널 정보와 로고를 프로젝트에 담아 둔다(참고 스타일 레시피는 제외).
+      const settings = await getSettings();
+      if (!recipe && (settings.branding.intro || settings.branding.endCard)) {
+        const logoFile = await resolveChannelIcon(store.projectDir(project.id), settings).catch(() => undefined);
+        await store.updateProject(project.id, { branding: {
+          name: settings.channelName, ...(settings.channelHandle && { handle: settings.channelHandle }), ...(settings.channelTagline && { tagline: settings.channelTagline }),
+          ...(logoFile && { logo: logoFile }), intro: settings.branding.intro, endCard: settings.branding.endCard,
+        } });
+      }
       if (logo) {
         try {
           await downloadTmdbImage(logo.url, join(store.projectDir(project.id), 'work-logo.png'), fetchImpl);
@@ -840,6 +851,35 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
   app.put<{ Body: Partial<Settings> }>('/api/settings', async (req) => {
     try {
       return forUser(await saveSettings(forUser((req.body ?? {}) as Settings)));
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+  });
+
+  /** 설정의 채널 아이콘(설정 화면 미리보기용). 파일 이름은 저장할 때 검사했다 */
+  app.get('/api/settings/channel-icon', async (_req, reply) => {
+    const icon = (await getSettings()).channelIcon;
+    const file = icon ? join(settingsDir(), icon) : '';
+    if (!icon || !existsSync(file)) throw new HttpError(404, '채널 아이콘이 없어요');
+    return reply.type(icon.endsWith('.png') ? 'image/png' : icon.endsWith('.webp') ? 'image/webp' : 'image/jpeg').header('cache-control', 'no-store').send(await readFile(file));
+  });
+
+  /** 채널 주소로 이름·핸들·한 줄 소개·프로필 이미지를 가져와 설정에 넣고, 채널 오프닝·엔딩 카드를 켠다. */
+  app.post<{ Body: { url?: unknown } }>('/api/settings/channel', async (req) => {
+    if (!currentUser().owner) throw new HttpError(403, '채널 설정은 주인만 바꿀 수 있어요');
+    const url = typeof req.body?.url === 'string' ? req.body.url : '';
+    try {
+      const ch = await fetchChannel(url, fetchImpl);
+      let channelIcon: string | undefined;
+      if (ch.avatarUrl) {
+        await mkdir(settingsDir(), { recursive: true });
+        await downloadAvatar(ch.avatarUrl, join(settingsDir(), 'channel-icon.jpg'), fetchImpl);
+        channelIcon = 'channel-icon.jpg';
+      }
+      return forUser(await saveSettings({
+        channelName: ch.name || (await getSettings()).channelName, channelHandle: ch.handle, channelTagline: ch.tagline,
+        ...(channelIcon && { channelIcon }), branding: { intro: true, endCard: true },
+      }));
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }

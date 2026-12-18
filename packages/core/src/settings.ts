@@ -15,6 +15,11 @@ export type Settings = {
   channelName: string;
   /** 설정 폴더 안 아이콘 파일 이름(선택) */
   channelIcon?: string;
+  /** 채널 핸들(@cokview)과 한 줄 소개(오프닝 띠·엔딩 카드에 씀) */
+  channelHandle?: string;
+  channelTagline?: string;
+  /** 바로 만들기 영상에 채널 오프닝(훅 뒤 필름 띠 + 코너 배지)·엔딩 카드(좋아요·구독)를 넣을지 */
+  branding: { intro: boolean; endCard: boolean };
   /** 업로드 예약 시간(HH:mm, Asia/Seoul) */
   uploadSlots: string[];
   extras: Extras;
@@ -26,6 +31,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   channelName: '내 채널',
   uploadSlots: ['08:00', '19:00'],
+  branding: { intro: false, endCard: false },
   extras: { commentCard: true, sfx: true, fx: true },
   watchFolders: ['~/Movies'],
   layoutTemplates: [],
