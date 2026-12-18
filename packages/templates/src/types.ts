@@ -17,6 +17,8 @@ export type ShortProps = {
   /** 엔딩 카드 내레이션·채널 엔딩 음악 파일(timeline.branding.voice·outro가 있을 때) */
   endCardVoiceSrc?: string;
   outroSrc?: string;
+  /** 채널 오프닝 음악 파일(timeline.branding.introMusic이 있을 때) */
+  introMusicSrc?: string;
   /** 최하단 작품 로고 파일(timeline.workLogo가 있을 때) */
   workLogoSrc?: string;
   /** 배경음악 파일(timeline.music이 있을 때) */

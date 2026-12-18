@@ -2,6 +2,7 @@ import React from 'react';
 import { Audio, Freeze, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, Easing } from 'remotion';
 import { AUDIO_LEVELS, coverRect, dbToGain, segmentDuration, type Rect, type Segment, type Timeline } from '@cutlab/core';
 import { fxStyle } from '../fx';
+import { TransitionOverlays } from './Transitions';
 import { FPS } from '../types';
 
 export const resolveSrc = (s: string) => (/^(https?:|blob:|data:|\/)/.test(s) ? s : staticFile(s));
@@ -18,8 +19,8 @@ function coverTransform(cw: number, ch: number, W: number, H: number, rect?: Rec
   return { scale, tx, ty };
 }
 
-const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; videoSrc: string; audioSrc?: string }> = ({
-  seg, t, W, H, videoSrc, audioSrc,
+const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; videoSrc: string; audioSrc?: string; frames: number; zoomOut?: boolean }> = ({
+  seg, t, W, H, videoSrc, audioSrc, frames, zoomOut,
 }) => {
   const frame = useCurrentFrame();
   const cw = t.source.crop[2];
@@ -40,6 +41,11 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
   const k = { scale: from.scale + (to.scale - from.scale) * p, tx: from.tx + (to.tx - from.tx) * p, ty: from.ty + (to.ty - from.ty) * p };
   const startSec = seg.type === 'freeze' ? seg.src : seg.src[0];
   const fxs = fxStyle(seg.fx, frame / FPS);
+  // 줌 블러 전환: 나가는 구간은 끝 0.15초에 확 당겨지며 흐려지고, 들어오는 구간은 0.25초에 걸쳐 자리를 잡는다
+  const zin = seg.effect?.transition === 'zoom' ? interpolate(frame, [0, FPS * 0.25], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
+  const zout = zoomOut ? interpolate(frame, [frames - FPS * 0.15, frames], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
+  const zoomK = 1 + 0.3 * zout - 0.15 * zin;
+  const blur = 8 * Math.max(zin, zout);
   const video = (
     <OffthreadVideo
       src={resolveSrc(videoSrc)}
@@ -54,7 +60,8 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
       <div
         style={{
           position: 'absolute', left: 0, top: 0, width: cw, height: ch, transformOrigin: '0 0',
-          transform: `translate(${W / 2 + fxs.x}px, ${H / 2 + fxs.y}px) scale(${fxs.scale * punch}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
+          transform: `translate(${W / 2 + fxs.x}px, ${H / 2 + fxs.y}px) scale(${fxs.scale * punch * zoomK}) translate(${k.tx - W / 2}px, ${k.ty - H / 2}px) scale(${k.scale})`,
+          ...(blur > 0.05 && { filter: `blur(${blur}px)` }),
         }}
       >
         {seg.type === 'freeze' ? <Freeze frame={0}>{video}</Freeze> : video}
@@ -72,16 +79,17 @@ export const VideoBox: React.FC<{
   let cursor = 0;
   return (
     <div style={{ position: 'absolute', left: x, top: y, width: W, height: H, overflow: 'hidden', background: '#000' }}>
-      {t.segments.map((seg) => {
+      {t.segments.map((seg, i) => {
         const frames = Math.max(1, Math.round(segmentDuration(seg) * FPS));
         const from = cursor;
         cursor += frames;
         return (
           <Sequence key={seg.id} from={from} durationInFrames={frames} layout="none">
-            <SegmentView seg={seg} t={t} W={W} H={H} videoSrc={videoSrc} audioSrc={audioSrcs[seg.id]} />
+            <SegmentView seg={seg} t={t} W={W} H={H} videoSrc={videoSrc} audioSrc={audioSrcs[seg.id]} frames={frames} zoomOut={t.segments[i + 1]?.effect?.transition === 'zoom'} />
           </Sequence>
         );
       })}
+      <TransitionOverlays t={t} />
       {children}
     </div>
   );

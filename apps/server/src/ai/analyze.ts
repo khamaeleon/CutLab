@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { assignTransitions, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
 import { audioDurationMs } from '../media/probe';
 import { normalizeVoice, presetVoiceHash } from '../tts/narrate';
 import { getSettings } from '../settings';
@@ -96,7 +96,9 @@ export async function analyze(id: string, deps: { client?: ResponsesClient } = {
     }
     const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
     // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
-    const segments = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : {}) : p.editingPreset ? planned : trimBreaths(planned, utterances);
+    const fitted = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : {}) : p.editingPreset ? planned : trimBreaths(planned, utterances);
+    // 바로 만들기(레시피 제외)는 컷마다 상황에 맞는 전환 효과를 자동으로 고른다
+    const segments = quick && !p.recipe ? assignTransitions(fitted, { introBand: !!p.branding?.intro }) : fitted;
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
     const thumb = result.thumbnail && result.thumbnail.line1.trim()
@@ -163,7 +165,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     title: plan.title,
     workTitle: p.work.title,
     source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
-    segments,
+    segments: assignTransitions(segments, { introBand: !!p.branding?.intro }),
     targetSec: p.targetSec ?? 120,
     confirmed: false,
     overrides: [],

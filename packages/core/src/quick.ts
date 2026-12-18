@@ -43,7 +43,7 @@ export type QuickGuideSection = { heading: string; items: string[] };
 export const QUICK_GUIDE: QuickGuideSection[] = [
   {
     heading: '출력',
-    items: ['9:16 세로 · 1080×1920 · 30fps', `목표 길이 약 ${QUICK_TARGET_SEC}초(원본이 짧으면 원본에 맞춰요)`, '장면 전환 효과 없이 컷으로 이어 붙여요'],
+    items: ['9:16 세로 · 1080×1920 · 30fps', `목표 길이 약 ${QUICK_TARGET_SEC}초(원본이 짧으면 원본에 맞춰요)`, '기본은 컷, 상황에 맞춰 전환 효과를 자동으로(내레이션↔대사: 금빛 빛 번짐, 시간 점프: 화이트 플래시, 마지막 장면: 줌 블러 · 8초 간격, 최대 5번)'],
   },
   {
     heading: '구성 순서',

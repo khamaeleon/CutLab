@@ -7,7 +7,8 @@ import { RecapLayout } from './layouts/RecapLayout';
 import { CommentCard } from './components/CommentCard';
 import { Sfx } from './components/Sfx';
 import { Music } from './components/Music';
-import { Branding } from './components/Branding';
+import { Branding, introAt } from './components/Branding';
+import { TransitionSounds } from './components/Transitions';
 import type { ShortProps } from './types';
 
 export const Short: React.FC<ShortProps> = (props) => {
@@ -20,10 +21,11 @@ export const Short: React.FC<ShortProps> = (props) => {
   return (
     <>
       {props.timeline.format === 'story-recap' ? <RecapLayout {...props} /> : <MessageLayout {...props} />}
-      <Branding t={props.timeline} logoSrc={props.channelLogoSrc} sfxSrcs={props.sfxSrcs} voiceSrc={props.endCardVoiceSrc} outroSrc={props.outroSrc} />
+      <Branding t={props.timeline} logoSrc={props.channelLogoSrc} sfxSrcs={props.sfxSrcs} voiceSrc={props.endCardVoiceSrc} outroSrc={props.outroSrc} introMusicSrc={props.introMusicSrc} />
       <CommentCard card={props.timeline.commentCard} channel={props.channel} y={props.timeline.format === 'story-recap' ? 400 : 560} />
       <Sfx t={props.timeline} srcs={props.sfxSrcs} />
-      <Music t={props.timeline} src={props.musicSrc} endAt={props.outroSrc && props.timeline.branding?.endCard ? Math.max(1, contentDuration(props.timeline) - OUTRO_LEAD_SEC + 1.5) : undefined} />
+      <TransitionSounds t={props.timeline} srcs={props.sfxSrcs} />
+      <Music t={props.timeline} src={props.musicSrc} startAt={props.introMusicSrc && props.timeline.branding?.intro ? introAt(props.timeline) + 0.6 : undefined} endAt={props.outroSrc && props.timeline.branding?.endCard ? Math.max(1, contentDuration(props.timeline) - OUTRO_LEAD_SEC + 1.5) : undefined} />
     </>
   );
 };

@@ -109,4 +109,29 @@ describe('채널 오프닝·엔딩 카드', () => {
       }
     } finally { delete process.env.ELEVENLABS_API_KEY; }
   });
+
+  it('오프닝 음악의 큰 한 방 시각을 재고, 한 번 만든 곡을 프로젝트에 넣는다', async () => {
+    const { execa } = await import('execa');
+    const { addIntroMusic, measureHit, INTRO_FILE } = await import('../src/music/auto');
+    const home = process.env.CUTLAB_HOME!;
+    await mkdir(home, { recursive: true });
+    // 2초 조용한 소리 → 2초부터 큰 소리 1초 → 다시 조용히
+    const shared = join(home, INTRO_FILE);
+    await execa('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='if(between(t,2,3),0.9,0.02)*sin(2*PI*220*t)':d=5", shared]);
+    const hit = await measureHit(shared);
+    expect(hit).toBeGreaterThan(1.7);
+    expect(hit).toBeLessThan(2.4);
+    const p = await store.createProject({ file: undefined as never, clips: [], prompt: '', work: { title: 't' }, editingPreset: 'reference-story' });
+    await store.saveTimeline(p.id, {
+      version: 2, editingPreset: 'reference-story', format: 'story-recap', title: ['a', 'b'], workTitle: '', source: { width: 1920, height: 1080, duration: 60, crop: [0, 0, 1920, 1080] },
+      segments: [{ id: 's1', type: 'dialogue', src: [0, 6] }], targetSec: 60, confirmed: false, overrides: [],
+      branding: { name: '콕! View', intro: true, endCard: false },
+    });
+    const fetchMock = vi.fn();
+    await addIntroMusic(p.id, { fetch: fetchMock as unknown as typeof fetch });
+    expect(fetchMock).not.toHaveBeenCalled(); // 이미 있으면 새로 만들지 않는다
+    const im = (await store.loadTimeline(p.id))!.branding?.introMusic;
+    expect(im?.file).toBe(INTRO_FILE);
+    expect(im?.hitSec).toBeCloseTo(hit, 2);
+  });
 });

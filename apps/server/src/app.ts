@@ -49,7 +49,7 @@ import { identifyReference, type Identified, type RefInfo } from './pd/identify'
 import { narrateAll } from './tts/narrate';
 import { openaiVoice } from './tts/openai';
 import { elevenVoice, cachedStoryVoices } from './tts/elevenlabs';
-import { addAutoMusic, addOutro } from './music/auto';
+import { addAutoMusic, addIntroMusic, addOutro } from './music/auto';
 import { routedVoice } from './tts/route';
 import { loadConfig } from './config';
 import { accessVerifier, allowedFriends, isLocalRequest, resolveUser, type VerifyJwt } from './auth';
@@ -276,6 +276,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       if (p.status === 'error' || p.recipe) return;
       await addAutoMusic(id);
       await addOutro(id);
+      await addIntroMusic(id);
       const d = await detail(id);
       if (!d.timeline) throw new Error('영상 초안을 만들지 못했어요');
       const confirmed = { ...d.timeline, confirmed: true };
