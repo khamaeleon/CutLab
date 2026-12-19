@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { execa } from 'execa';
-import { QUICK_MUSIC, stripEmphasis, totalDuration, type Timeline } from '@cutlab/core';
+import { DEFAULT_MUSIC_MOOD, MUSIC_MOODS, QUICK_MUSIC, stripEmphasis, totalDuration, type MusicMood, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import * as store from '../store';
 
@@ -44,23 +44,54 @@ export async function composeMusic(opts: { apiKey: string; prompt: string; lengt
   await writeFile(opts.outFile, Buffer.from(await res.arrayBuffer()));
 }
 
+/** 장르별 배경음악 모음: 설정 폴더 아래 장르마다 한 곡(LIBRARY_SEC초)을 만들어 두고 영상마다 골라 쓴다 */
+export const MUSIC_LIBRARY_DIR = 'music-library';
+/** 모음 곡 길이(초): 바로 만들기 최대 3분 + 엔딩 카드 + 여유 */
+export const LIBRARY_SEC = 200;
+
+/** 장르 곡 지시문: 특정 영상이 아니라 그 장르의 어떤 영상에도 깔 수 있게 */
+export function moodPrompt(mood: MusicMood): string {
+  return [
+    'Instrumental background score for short vertical videos recapping Korean drama and movie scenes.',
+    MUSIC_MOODS[mood].prompt,
+    'Keep it subtle and steady so it sits under spoken narration and dialogue: no vocals, no sudden drops or loud hits, consistent energy to the end.',
+  ].join('\n');
+}
+
 /**
- * 바로 만들기에서 배경음악을 올리지 않았으면(project.autoMusic) 영상 길이만큼 곡을 만들어 깐다.
- * 이미 음악이 있으면(다시 시도 등) 새로 만들지 않는다. 실패해도 영상 제작은 음악 없이 계속한다.
+ * 바로 만들기에서 배경음악을 올리지 않았으면(project.autoMusic) 분석이 고른 장르(없으면 긴장)의 곡을 깐다.
+ * 장르 곡은 설정 폴더의 모음에 없을 때만 한 번 ElevenLabs로 만들고, 다음부터는 그대로 복사해 쓴다.
+ * 영상이 모음 곡보다 길면 예전처럼 그 영상 길이로 새로 만든다.
+ * 이미 음악이 있으면(다시 시도 등) 손대지 않는다. 실패해도 영상 제작은 음악 없이 계속한다.
  */
-export async function addAutoMusic(id: string, deps: { fetch?: typeof fetch } = {}): Promise<void> {
+export async function addAutoMusic(id: string, deps: { fetch?: typeof fetch; settingsDir?: string } = {}): Promise<void> {
   const p = await store.getProject(id);
   const apiKey = loadConfig().elevenlabsKey;
   const t = await store.loadTimeline(id);
-  if (!p.autoMusic || !apiKey || !t || t.music) return;
+  if (!p.autoMusic || !t || t.music) return;
+  const mood = t.musicMood ?? DEFAULT_MUSIC_MOOD;
   const sec = totalDuration(t);
-  const lengthMs = Math.min(600_000, Math.max(3_000, Math.ceil(sec * 1000) + 1000));
+  const outFile = join(store.projectDir(id), AUTO_MUSIC_FILE);
+  const libFile = join(deps.settingsDir ?? loadConfig().home, MUSIC_LIBRARY_DIR, `${mood}.mp3`);
+  const fromLibrary = sec + 1 <= LIBRARY_SEC;
+  if (!(fromLibrary && existsSync(libFile)) && !apiKey) return;
   // 만드는 동안(30초~1분) 화면이 계속 진행 중으로 보이게 한다.
   await store.updateProject(id, { status: 'composing' });
   try {
-    await composeMusic({ apiKey, prompt: musicPrompt(t), lengthMs, outFile: join(store.projectDir(id), AUTO_MUSIC_FILE), fetch: deps.fetch });
-    await store.addCost(id, (lengthMs / 60_000) * MUSIC_USD_PER_MIN);
-    await store.updateProject(id, { music: { file: AUTO_MUSIC_FILE, name: AUTO_MUSIC_NAME }, musicError: undefined });
+    if (fromLibrary) {
+      if (!existsSync(libFile)) {
+        await mkdir(dirname(libFile), { recursive: true });
+        await composeMusic({ apiKey: apiKey!, prompt: moodPrompt(mood), lengthMs: LIBRARY_SEC * 1000, outFile: libFile, fetch: deps.fetch });
+        await store.addCost(id, (LIBRARY_SEC / 60) * MUSIC_USD_PER_MIN);
+      }
+      await copyFile(libFile, outFile);
+    } else {
+      const lengthMs = Math.min(600_000, Math.ceil(sec * 1000) + 1000);
+      await composeMusic({ apiKey: apiKey!, prompt: musicPrompt(t), lengthMs, outFile, fetch: deps.fetch });
+      await store.addCost(id, (lengthMs / 60_000) * MUSIC_USD_PER_MIN);
+    }
+    const name = `${AUTO_MUSIC_NAME}(${MUSIC_MOODS[mood].label})`;
+    await store.updateProject(id, { music: { file: AUTO_MUSIC_FILE, name }, musicError: undefined });
     await store.saveTimeline(id, { ...t, music: { file: AUTO_MUSIC_FILE, ...QUICK_MUSIC } });
   } catch (e) {
     await store.updateProject(id, { musicError: (e as Error).message });

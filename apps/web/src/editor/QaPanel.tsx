@@ -1,7 +1,7 @@
 import React from 'react';
 import type { QaReport } from '../api';
 
-const KIND: Record<string, string> = { black: '화면', silence: '소리', loudness: '음량', visual: 'AI 화면', facts: 'AI 사실', 'ai-error': '검사' };
+const KIND: Record<string, string> = { black: '화면', silence: '소리', loudness: '음량', cut: '대사 잘림', visual: 'AI 화면', facts: 'AI 사실', 'ai-error': '검사' };
 
 /** 렌더링 뒤 자동 검수 결과. 경고일 뿐 업로드를 막지 않는다. */
 export const QaPanel: React.FC<{ qa?: QaReport | null; onRerun: () => void; disabled?: boolean; onSeek: (sec: number) => void }> = ({ qa, onRerun, disabled, onSeek }) => (

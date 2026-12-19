@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignTransitions, snapToShots, snapToSpeech, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { assignTransitions, isMusicMood, refineWindows, snapToShots, snapToSpeech, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
 import { audioDurationMs } from '../media/probe';
 import { normalizeVoice, presetVoiceHash } from '../tts/narrate';
 import { getSettings } from '../settings';
@@ -111,15 +111,13 @@ export async function analyze(id: string, deps: { client?: ResponsesClient; sttC
     const planned = sanitize(result.segments, { duration: pre.duration, cropW: pre.crop[2], cropH: pre.crop[3], extras, keepOrder: quick });
     // 바로 만들기는 구간·전체 길이를 목표에 맞추고, 그 밖에는 원본 대사 구간의 호흡(말 없는 틈)을 잘라 빠르게 만든다.
     const fitted = quick ? fitQuickSegments(planned, utterances, target, p.recipe ? { maxDialogue: Math.max(3, p.recipe.avgCutSec * 2) } : { maxTotal: QUICK_LIMITS.quickMaxSec }) : p.editingPreset ? planned : trimBreaths(planned, utterances);
-    // 바로 만들기(레시피 제외)는 컷마다 상황에 맞는 전환 효과를 자동으로 고른다
-    // 바로 만들기는 말하는 도중에 잘리는 컷이 없게, 대사가 걸친 구간 끝을 말이 끝날 때까지 늘린다
-    // 바로 만들기는 고른 장면만 다시 받아 적어 대사 시각·빠진 대사를 바로잡는다(모든 대사에 제때 자막)
-    // (먼저 말이 끊기지 않게 장면 끝을 맞추고, 그 최종 장면만 정확히 잘라 다시 받아 적는다)
-    // 장면 경계에 다른 화면이 번쩍 비치지 않게 원본 화면 전환 시각에도 맞춘다
-    const snapped = quick ? snapToShots(snapToSpeech(fitted, utterances, pre.duration), pre.cuts, utterances) : fitted;
+    // 바로 만들기는 고른 대사 장면과 그 앞뒤(늘릴 수 있는 만큼)를 다시 받아 적어 대사 시각·빠진 대사를 바로잡고(모든 대사에 제때 자막),
+    // 그 정확한 시각으로 말하는 도중에 잘리지 않게 장면 끝을 맞춘 뒤, 다른 화면이 번쩍 비치지 않게 원본 화면 전환 시각에도 맞춘다.
+    // 내레이션 장면은 대사가 없어 다시 받아 적으면 음악·울음을 엉뚱한 글자로 적으니 넣지 않는다.
     const stt = quick ? sttFor(deps) : undefined;
-    // 내레이션 장면은 대사가 없어 다시 받아 적으면 음악·울음을 엉뚱한 글자로 적으니, 대사 장면만
-    if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
+    const lines = stt ? await refineClips(id, refineWindows(fitted, pre.duration), { duration: pre.duration, ...(stt !== 'default' && { client: stt }) }).catch(() => utterances) : utterances;
+    const snapped = quick ? snapToShots(snapToSpeech(fitted, lines, pre.duration), pre.cuts, lines) : fitted;
+    // 바로 만들기(레시피 제외)는 컷마다 상황에 맞는 전환 효과를 자동으로 고른다
     const segments = quick && !p.recipe ? assignTransitions(snapped, { introBand: !!p.branding?.intro }) : snapped;
     if (!extras.fx) for (const s of segments) if ('narration' in s && s.narration) s.narration = stripEmphasis(s.narration);
     const card = extras.commentCard && result.commentCard?.text.trim() ? { text: result.commentCard.text.trim().slice(0, 60), at: Math.max(0, result.commentCard.at), dur: 3 } : undefined;
@@ -133,6 +131,7 @@ export async function analyze(id: string, deps: { client?: ResponsesClient; sttC
       format: p.editingPreset === 'reference-story' ? 'story-recap' : result.format,
       title: result.title as [string, string],
       workTitle: p.work.title,
+      ...(isMusicMood(result.musicMood) && { musicMood: result.musicMood }),
       source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
       segments,
       ...(p.style?.narrationMode && { narrationMode: p.style.narrationMode }),
@@ -179,15 +178,16 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     }
     segments.push({ id: sid, type: 'narrate', src, narration: s.narration, caption: 'auto', ...(s.beat && { beat: s.beat }), ...(audio && { audio }) });
   }
-  // 말이 끊기지 않게 장면 끝을 맞춘 뒤, 편집표 장면만 정확히 잘라 다시 받아 적는다(자막 표기 교정도 같이)
-  const snapped = snapToShots(snapToSpeech(segments, utterances, pre.duration), pre.cuts, utterances);
-  if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, fix: (t) => applyTextFixes(t, plan.textFixes), ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
+  // 편집표 대사 장면과 그 앞뒤를 정확히 다시 받아 적고(자막 표기 교정도 같이), 그 시각으로 말이 끊기지 않게·화면 전환에 맞게 장면 끝을 맞춘다
+  const lines = stt ? await refineClips(id, refineWindows(segments, pre.duration), { duration: pre.duration, fix: (t) => applyTextFixes(t, plan.textFixes), ...(stt !== 'default' && { client: stt }) }).catch(() => utterances) : utterances;
+  const snapped = snapToShots(snapToSpeech(segments, lines, pre.duration), pre.cuts, lines);
   const timeline: Timeline = {
     version: 2,
     editingPreset: 'reference-story',
     format: 'story-recap',
     title: plan.title,
     workTitle: p.work.title,
+    ...(plan.musicMood && { musicMood: plan.musicMood }),
     source: { width: pre.crop[2], height: pre.crop[3], duration: pre.duration, crop: pre.crop },
     segments: assignTransitions(snapped, { introBand: !!p.branding?.intro }),
     targetSec: p.targetSec ?? 120,

@@ -33,6 +33,14 @@ export async function renderStillFrame(o: { props: ShortProps; frame: number; ou
   await renderStill({ serveUrl, composition, inputProps, frame: o.frame, output: o.output, browserExecutable });
 }
 
+/** 채널 코너 배지만 투명 PNG(1080x1920 캔버스 그대로)로. channelLogoSrc는 publicDir 기준 경로. */
+export async function renderChannelBadge(o: { props: { timeline: ShortProps['timeline']; channelLogoSrc?: string }; output: string; publicDir: string }) {
+  const serveUrl = await getBundle(o.publicDir);
+  const inputProps = o.props as unknown as Record<string, unknown>;
+  const composition = await selectComposition({ serveUrl, id: 'ChannelBadge', inputProps, browserExecutable });
+  await renderStill({ serveUrl, composition, inputProps, frame: composition.durationInFrames - 1, output: o.output, imageFormat: 'png', browserExecutable });
+}
+
 /** 썸네일 한 장(PNG, 1080x1920). image는 publicDir 기준 경로. */
 export async function renderThumbnail(o: { props: ThumbProps; output: string; publicDir: string }) {
   const serveUrl = await getBundle(o.publicDir);

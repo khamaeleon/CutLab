@@ -1,5 +1,6 @@
 import type { Layout } from './layout';
 import type { Beat } from './timeline';
+import type { MusicMood } from './music-mood';
 
 /**
  * 바로 만들기(참고 스타일) 규칙.
@@ -96,7 +97,8 @@ export const QUICK_GUIDE: QuickGuideSection[] = [
   {
     heading: '배경음악(선택)',
     items: [
-      '안 올리면 어울리는 곡을 만들어요(1분 약 $0.15)',
+      '안 올리면 분위기(긴장·감동·통쾌·코믹·미스터리·액션)에 맞는 곡을 골라요',
+      '장르마다 처음 한 번만 만들고(약 $0.5) 다음부터는 그 곡을 써요',
       `볼륨 ${Math.round(QUICK_MUSIC.volume * 100)}%, 시작 ${QUICK_MUSIC.fadeIn}초 페이드인 · 끝 ${QUICK_MUSIC.fadeOut}초 페이드아웃`,
     ],
   },
@@ -142,6 +144,8 @@ export type QuickPlan = {
   textFixes: Array<[string, string]>;
   /** 엔딩 카드 내레이션(END_CARD_NARRATION)을 내레이션과 같은 목소리로 미리 녹음한 파일(assets/quick/) */
   endCardVoiceFile?: string;
+  /** 자동 배경음악 장르 */
+  musicMood?: MusicMood;
   segments: QuickPlanSegment[];
 };
 
@@ -154,6 +158,7 @@ export const QUICK_PLANS: QuickPlan[] = [
     tolerance: 1,
     title: ['어른이 애들을 무서워하면', '[세상은 망한다]'],
     endCardVoiceFile: 'ep1-endcard.mp3',
+    musicMood: 'tense',
     textFixes: [['대세 나한테', '대석이 나한테'], ['태석', '대석'], ['전타', '전따'], ['교육권 보호국', '교권보호국'], ['교육권보호국', '교권보호국'], ['감독권 나화진', '감독관 나화진'], ['교권 보호국', '교권보호국'], ['교권보호구', '교권보호국'], ['목머로', '몸으로']],
     segments: [
       { type: 'dialogue', src: [807.8, 815.0], beat: 'hook' },

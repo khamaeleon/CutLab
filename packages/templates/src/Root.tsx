@@ -3,7 +3,11 @@ import { Composition, registerRoot } from 'remotion';
 import { totalDuration } from '@cutlab/core';
 import { Short } from './Short';
 import { Thumbnail } from './Thumbnail';
+import { ChannelBadgeStill } from './components/BadgeStill';
 import { FPS, HEIGHT, WIDTH, type ShortProps, type ThumbProps } from './types';
+
+/** 코너 배지 등장(0.3초)이 끝난 뒤 한 장 */
+export const BADGE_FRAMES = 30;
 
 export const durationInFrames = (p: ShortProps) => Math.max(1, Math.ceil(totalDuration(p.timeline) * FPS));
 
@@ -35,6 +39,15 @@ const RemotionRoot: React.FC = () => (
     fps={FPS}
     durationInFrames={1}
     defaultProps={thumbDefaults as unknown as Record<string, unknown>}
+  />
+  <Composition
+    id="ChannelBadge"
+    component={ChannelBadgeStill as unknown as React.FC<Record<string, unknown>>}
+    width={WIDTH}
+    height={HEIGHT}
+    fps={FPS}
+    durationInFrames={BADGE_FRAMES}
+    defaultProps={{ timeline: defaultProps.timeline } as unknown as Record<string, unknown>}
   />
   <Composition
     id="Short"

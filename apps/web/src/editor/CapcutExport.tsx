@@ -33,10 +33,11 @@ export function CapcutDraftButton({ id, disabled, note }: { id: string; disabled
   const me = useMe();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
+  const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState('');
   const send = async () => {
-    setBusy(true); setError(''); setDone('');
-    try { setDone((await api.capcutDraft(id)).name); }
+    setBusy(true); setError(''); setDone(''); setNotes([]);
+    try { const r = await api.capcutDraft(id); setDone(r.name); setNotes(r.notes ?? []); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -44,10 +45,11 @@ export function CapcutDraftButton({ id, disabled, note }: { id: string; disabled
   if (!me?.owner) return null;
   return (
     <span className="capcut-draft">
-      <button type="button" onClick={() => void send()} disabled={disabled || busy} title={note ?? '영상·자막·제목·내레이션·배경음악을 CapCut 프로젝트로 만들어요. CapCut을 종료한 상태에서 눌러 주세요.'}>
+      <button type="button" onClick={() => void send()} disabled={disabled || busy} title={note ?? '영상·자막·제목·내레이션·배경음악과 채널 배지·오프닝 띠·전환 효과·엔딩 카드까지 CapCut 프로젝트로 만들어요. CapCut을 종료한 상태에서 눌러 주세요.'}>
         {busy ? 'CapCut 프로젝트 만드는 중…' : 'CapCut 프로젝트로 보내기'}
       </button>
       {done && <span className="capcut-draft-msg" role="status">CapCut을 열면 「{done}」 프로젝트가 있어요</span>}
+      {notes.map((n) => <span key={n} className="capcut-draft-msg" role="status">{n}</span>)}
       {error && <span className="capcut-draft-msg error" role="alert">{error}</span>}
     </span>
   );

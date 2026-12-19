@@ -123,6 +123,15 @@ describe('analyze', () => {
     expect(t.segments.map((x) => ('beat' in x ? x.beat : undefined))).toEqual(['hook', 'setup', 'setup', 'rise', 'turn', 'resolve']);
   });
 
+  it('AI가 고른 배경음악 장르를 타임라인에 남기고, 모르는 장르는 버린다', async () => {
+    await store.updateProject(id, { editingPreset: 'reference-story' });
+    const t = await analyze(id, { client: fakeClient([JSON.stringify({ ...story, musicMood: 'emotional' })]) });
+    expect(t.musicMood).toBe('emotional');
+    const client = fakeClient([JSON.stringify({ ...story, musicMood: 'polka' })]);
+    expect((await analyze(id, { client })).musicMood).toBeUndefined();
+    expect(client.calls[0].instructions ?? JSON.stringify(client.calls[0])).toContain('musicMood');
+  });
+
   it('바로 만들기 결과에 기승전결이 빠지면 무엇이 빠졌는지 알려 주고 한 번 더 요청한다', async () => {
     await store.updateProject(id, { editingPreset: 'reference-story' });
     const noEnding = { ...story, segments: story.segments.slice(0, -1) };

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { totalDuration, type Utterance } from '@cutlab/core';
+import { cutSpeech, totalDuration, type Utterance } from '@cutlab/core';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
 import { openaiClient } from '../stt/transcribe';
 import * as store from '../store';
@@ -10,7 +10,7 @@ import type { ResponsesClient } from './model';
 import { visualCheck } from './visual';
 
 export type QaIssue = {
-  kind: 'black' | 'silence' | 'loudness' | 'visual' | 'facts' | 'ai-error';
+  kind: 'black' | 'silence' | 'loudness' | 'cut' | 'visual' | 'facts' | 'ai-error';
   severity: 'warn' | 'info';
   at?: number;
   segment?: string;
@@ -33,6 +33,10 @@ export async function runQa(id: string, deps: QaDeps = {}): Promise<QaReport> {
   for (const [a, b] of m.black) issues.push({ kind: 'black', severity: 'warn', at: a, message: `${s1(a)}~${s1(b)}초 화면이 검게 나와요` });
   for (const [a, b] of m.silence) issues.push({ kind: 'silence', severity: 'warn', at: a, message: `${s1(a)}~${s1(b)}초 소리가 거의 없어요` });
   if (m.lufs !== null && m.lufs < -20) issues.push({ kind: 'loudness', severity: 'warn', message: `전체 음량이 작아요(${s1(m.lufs)} LUFS, 권장 -14 근처)` });
+  // 장면이 바뀌는 곳에서 대사가 잘리는지(다시 받아 적은 대사 시각 기준)
+  for (const c of cutSpeech(t.segments, utterances)) {
+    issues.push({ kind: 'cut', severity: 'warn', at: c.at, segment: c.segment, message: `${s1(c.at)}초 장면이 바뀌면서 대사 「${c.text.slice(0, 30)}」가 잘려요` });
+  }
   if (m.truePeak !== null && m.truePeak > -1) issues.push({ kind: 'loudness', severity: 'warn', message: `소리가 찢어질 수 있어요(피크 ${s1(m.truePeak)} dBTP)` });
 
   let client: ResponsesClient | null = deps.client ?? null;
