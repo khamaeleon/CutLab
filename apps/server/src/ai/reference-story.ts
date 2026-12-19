@@ -1,6 +1,6 @@
 import type { Project } from '../store';
 import type { Preprocessed } from '../media/preprocess';
-import { QUICK_PROMPT_RULES, QUICK_TARGET_SEC, recipeRules, type Utterance } from '@cutlab/core';
+import { MUSIC_MOODS, QUICK_PROMPT_RULES, QUICK_TARGET_SEC, recipeRules, type Utterance } from '@cutlab/core';
 
 /** 참고 영상에서 관찰한 편집 특성을 독립적인 제작 지시로 적용한다. */
 /** 편집 규칙(rules)을 넣은 참고 스타일 편집 지시 */
@@ -15,6 +15,7 @@ ${rules}
 
 thumbnail은 인물 표정이 보이는 원본 시각과 각 12자 이내 두 줄로 작성하세요.
 format은 story-recap, formatReason에는 편집 방향을 한 문장으로 적으세요.
+musicMood에는 이야기 전체 분위기에 가장 맞는 배경음악 장르 하나를 고르세요: ${Object.entries(MUSIC_MOODS).map(([id, m]) => `${id}(${m.label})`).join(', ')}.
 segments의 start와 end는 원본 영상 초 단위입니다. 전체 출력은 180초와 원본 길이를 넘기지 마세요.
 narrate에는 narration을 쓰고, dialogue에는 narration을 null로 두세요. 한국어 원본 대사의 caption은 null입니다. 외국어 대사는 caption에 한국어 번역을 넣으세요.
 freeze는 쓰지 마세요. zoomTo, fx, sfx는 null입니다. commentCard는 null입니다.`;

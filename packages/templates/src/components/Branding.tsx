@@ -122,11 +122,11 @@ const IntroBand: React.FC<{ name: string; sub?: string; logo?: string; top: numb
 };
 
 /** 코너 배지 높이(px)와, 그중 영상 위로 걸치는 길이(아래쪽 절반쯤) */
-const BADGE_H = 91;
-const BADGE_OVER = 51;
+export const BADGE_H = 91;
+export const BADGE_OVER = 51;
 
 /** 띠가 지나간 뒤 영상 왼쪽 위 모서리에 살짝 걸쳐 남는 채널 배지(테두리 없이 그림자로 띄운다) */
-const CornerBadge: React.FC<{ name: string; logo?: string; top: number }> = ({ name, logo, top }) => {
+export const CornerBadge: React.FC<{ name: string; logo?: string; top: number }> = ({ name, logo, top }) => {
   const f = useCurrentFrame() / FPS;
   return (
     <div style={{ position: 'absolute', left: 27, top, height: BADGE_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 20, padding: '8px 32px 8px 8px', borderRadius: 999, background: '#1c1712', boxShadow: '0 8px 26px #000000b3', opacity: interpolate(f, [0, 0.25], [0, 1], clamp), transform: `translateX(${interpolate(f, [0, 0.3], [-64, 0], clamp)}px)` }}>

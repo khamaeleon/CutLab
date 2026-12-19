@@ -90,6 +90,13 @@ describe('runQa', () => {
     expect((await store.getProject(id)).costUsd).toBeGreaterThan(0);
   }, 60000);
 
+  it('장면이 바뀌면서 대사가 잘리는 곳을 알려 준다', async () => {
+    await store.saveTimeline(id, { ...tl(), segments: [...tl().segments, { id: 's2', type: 'dialogue', src: [7, 10] }] });
+    await store.saveJson(id, 'utterances.json', [{ start: 9, end: 11, text: '선생님 학생을 치면 안 되죠.' }]);
+    const r = await runQa(id, { client: fakeClient([JSON.stringify({ issues: [] }), JSON.stringify({ issues: [] })]) });
+    expect(r.issues.filter((i) => i.kind === 'cut')).toEqual([{ kind: 'cut', severity: 'warn', at: 9, segment: 's2', message: '9.0초 장면이 바뀌면서 대사 「선생님 학생을 치면 안 되죠.」가 잘려요' }]);
+  }, 60000);
+
   it('still saves a report when the AI checks fail', async () => {
     const r = await runQa(id, { client: fakeClient([new Error('rate limit'), 'not json']) });
     expect(r.issues.filter((i) => i.kind === 'ai-error').length).toBe(2);

@@ -148,6 +148,7 @@ describe('바로 만들기 규칙·편집표', () => {
     const t = await analyze(pid, { client });
     expect(client.responses.create).not.toHaveBeenCalled();
     expect(t.title).toEqual(EP1.title);
+    expect(t.musicMood).toBe('tense'); // 편집표의 배경음악 장르
     expect(t.segments.map((s) => s.type === 'freeze' ? s.src : s.src[0])).toEqual(EP1.segments.map((s) => s.src[0]));
     expect(t.segments[0]).toMatchObject({ type: 'dialogue', src: [807.8, 815] });
     const narr = t.segments.filter((s) => s.type === 'narrate');

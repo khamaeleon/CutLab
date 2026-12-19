@@ -1,15 +1,17 @@
 import { z } from 'zod';
-import { FX_TYPES, SFX_NAMES, BEATS } from '@cutlab/core';
+import { FX_TYPES, SFX_NAMES, BEATS, MUSIC_MOOD_IDS } from '@cutlab/core';
 
 /** Structured Outputs(strict) JSON Schema: 모든 필드 필수, 없으면 null. */
 export const ANALYSIS_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['format', 'formatReason', 'title', 'commentCard', 'thumbnail', 'segments'],
+  required: ['format', 'formatReason', 'title', 'musicMood', 'commentCard', 'thumbnail', 'segments'],
   properties: {
     format: { type: 'string', enum: ['story-recap', 'movie-message'] },
     formatReason: { type: 'string' },
     title: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2 },
+    /** 배경음악 장르(분위기) */
+    musicMood: { type: ['string', 'null'], enum: [...MUSIC_MOOD_IDS, null] },
     commentCard: {
       type: ['object', 'null'],
       additionalProperties: false,
@@ -55,6 +57,8 @@ export const AnalysisSchema = z.object({
   format: z.enum(['story-recap', 'movie-message']),
   formatReason: z.string(),
   title: z.tuple([z.string(), z.string()]),
+  /** 알 수 없는 값은 버린다 */
+  musicMood: z.string().nullish(),
   commentCard: z.object({ text: z.string(), at: z.number() }).nullish(),
   thumbnail: z.object({ frameTime: z.number(), line1: z.string(), line2: z.string() }).nullish(),
   segments: z

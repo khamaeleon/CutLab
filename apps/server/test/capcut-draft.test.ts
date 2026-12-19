@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { execa } from 'execa';
 import { QUICK_LAYOUT, QUICK_MUSIC, type Timeline } from '@cutlab/core';
 import { buildApp } from '../src/app';
-import { parseAccent } from '../src/capcut/draft';
+import { exportCapcutDraft, parseAccent } from '../src/capcut/draft';
 import * as store from '../src/store';
 import { useTempHome } from './helpers';
 
@@ -125,6 +125,70 @@ describe('CapCut 프로젝트로 보내기', () => {
       expect(list.draft_ids).toBe(2);
       expect(existsSync(join(root, 'root_meta_info.json.cutlab-backup'))).toBe(true);
     } finally { await app.close(); }
+  });
+
+  it('채널 배지·오프닝 띠·전환·엔딩 카드와 채널 음악·엔딩 내레이션·효과음도 넣는다', async () => {
+    const id = await makeProject();
+    const dir = store.projectDir(id);
+    for (const [f, sec] of [['channel-intro.mp3', 9], ['channel-outro.mp3', 10], ['audio/endcard.mp3', 2]] as const) {
+      await ffmpeg('-f', 'lavfi', '-i', `sine=frequency=700:duration=${sec}`, join(dir, f));
+    }
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, {
+      ...t,
+      segments: [t.segments[0]!, { ...t.segments[1]!, effect: { transition: 'leak' } } as Timeline['segments'][number]],
+      branding: {
+        name: '콕! View', intro: true, endCard: true, outro: 'channel-outro.mp3',
+        voice: { file: 'audio/endcard.mp3', durationMs: 2000, textHash: 'x' }, introMusic: { file: 'channel-intro.mp3', hitSec: 4 },
+      },
+    });
+    // 대본보다 나중에 만든 완성 영상(본편 6초 + 엔딩 카드 3초)
+    await ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=30:duration=9', '-pix_fmt', 'yuv420p', join(dir, 'output.mp4'));
+    const root = mkdtempSync(join(tmpdir(), 'capcut-root-'));
+    await writeFile(join(root, 'root_meta_info.json'), JSON.stringify({ all_draft_store: [], draft_ids: 0, root_path: root }));
+    const badges: string[] = [];
+    const res = await exportCapcutDraft(id, {
+      root,
+      renderBadge: async (o) => { badges.push(o.timeline.branding!.name); await ffmpeg('-f', 'lavfi', '-i', 'color=c=white@0.0:s=1080x1920,format=rgba', '-frames:v', '1', o.output); },
+    });
+    expect(res.duration).toBe(9);
+    expect(res.notes).toEqual([]);
+    expect(badges).toEqual(['콕! View']);
+    const draft = JSON.parse(await readFile(join(res.folder, 'draft_info.json'), 'utf8'));
+    expect(draft.duration).toBe(9e6);
+    const videos = draft.tracks.filter((tr: any) => tr.type === 'video');
+    // 엔딩 카드는 영상 트랙 맨 뒤(6~9초)
+    expect(videos[0].segments.at(-1).target_timerange).toEqual({ start: 6e6, duration: 3e6 });
+    // 배지는 오프닝 띠(3~4.25초)가 지나간 뒤부터 본편 끝까지
+    const badge = videos.find((tr: any) => tr.segments[0]?.target_timerange.start === 4.05e6);
+    expect(badge.segments[0].target_timerange.duration).toBe(1.95e6);
+    // 오프닝 띠(3~4.25)와 전환(2.85~3.25)은 겹쳐 한 조각(2.85~4.25)으로 맨 위에
+    const baked = videos.at(-1).segments;
+    expect(baked.map((sg: any) => sg.target_timerange)).toEqual([{ start: 2.85e6, duration: 1.4e6 }]);
+    for (const m of draft.materials.videos.filter((v: any) => v.material_name.startsWith('effect-') || v.material_name === 'end-card.mp4')) expect(existsSync(m.path)).toBe(true);
+
+    const audioStarts = draft.tracks.filter((tr: any) => tr.type === 'audio').map((tr: any) => tr.segments.map((sg: any) => sg.target_timerange.start / 1e6));
+    expect(audioStarts).toContainEqual([3]); // 내레이션
+    // 배경음악은 채널 오프닝 음악 뒤(3.6초)에 들어와 엔딩 음악 앞(3.5초)에 빠지는데, 이 짧은 영상에선 깔 틈이 없다
+    expect(audioStarts.some((a: number[]) => a[0] === 3.6)).toBe(false);
+    expect(audioStarts).toContainEqual([0]); // 오프닝 음악(한 방 4초 → 훅 끝 3초라 1초부터 재생)
+    expect(audioStarts).toContainEqual([2]); // 엔딩 음악(본편 끝 4초 전)
+    expect(audioStarts).toContainEqual([6.3]); // 엔딩 내레이션
+    expect(audioStarts.find((a: number[]) => a.length >= 5)).toEqual([2.9, 3, 3.35, 6, 7.15, 7.9, 8.05]); // 효과음: 전환(컷 0.1초 전)·오프닝·엔딩
+  });
+
+  it('완성 영상이 대본보다 오래됐으면 움직이는 효과는 빼고 알려 준다', async () => {
+    const id = await makeProject();
+    const dir = store.projectDir(id);
+    await ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=30:duration=9', '-pix_fmt', 'yuv420p', join(dir, 'output.mp4'));
+    await new Promise((r) => setTimeout(r, 20));
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, { ...t, branding: { name: '콕! View', intro: false, endCard: true } });
+    const root = mkdtempSync(join(tmpdir(), 'capcut-root-'));
+    await writeFile(join(root, 'root_meta_info.json'), JSON.stringify({ all_draft_store: [], draft_ids: 0, root_path: root }));
+    const res = await exportCapcutDraft(id, { root });
+    expect(res.duration).toBe(6);
+    expect(res.notes[0]).toContain('다시 렌더링');
   });
 
   it('대본이 없으면 보내지 않는다', async () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LayoutSchema } from './layout';
 import { FX_TYPES, LANG_IDS, SFX_NAMES } from './extras';
+import { MUSIC_MOOD_IDS } from './music-mood';
 
 export type FormatId = 'story-recap' | 'movie-message';
 export const FORMAT_IDS = ['story-recap', 'movie-message'] as const;
@@ -139,6 +140,8 @@ export const TimelineSchema = z.object({
   }).optional(),
   /** 최하단 작품 제목 대신 그릴 작품 로고(프로젝트 폴더 기준 PNG, aspect = 너비/높이). 없으면 workTitle 글자 */
   workLogo: z.object({ file: z.string(), aspect: z.number().positive() }).optional(),
+  /** 자동 배경음악 장르(분위기). 장르별로 만들어 둔 곡에서 고른다 */
+  musicMood: z.enum(MUSIC_MOOD_IDS).optional(),
   /** 배경음악(프로젝트 폴더 기준 파일). volume은 0~1 배율, 페이드는 초 */
   music: z.object({
     file: z.string(),

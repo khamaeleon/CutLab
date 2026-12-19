@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, link, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
 import {
-  AUDIO_LEVELS, coverRect, contentDuration, dbToGain, displayTitle, layoutY, segmentDuration,
-  type Segment, type Timeline, type Utterance,
+  AUDIO_LEVELS, END_CARD_VOICE_AT, OUTRO_LEAD_SEC, coverRect, contentDuration, dbToGain, displayTitle, layoutY, segmentDuration, totalDuration,
+  type SfxName, type Segment, type Timeline, type Utterance,
 } from '@cutlab/core';
 import { buildSubtitles } from '@cutlab/templates/src/fit';
+import { INTRO_SEC, brandingSfx, introAt } from '@cutlab/templates/src/components/Branding';
+import { TRANSITION_AFTER, TRANSITION_BEFORE, transitionCuts, transitionSfx } from '@cutlab/templates/src/components/Transitions';
+import { ensureSfx, sfxDir } from '../sfx';
 import * as store from '../store';
 import type { Preprocessed } from '../media/preprocess';
 
@@ -118,10 +121,42 @@ function splitCue(c: { start: number; end: number; text: string }) {
   });
 }
 
-export type ExportResult = { name: string; folder: string; duration: number };
+/** 완성 영상에서 그대로 잘라 얹는 구간(초): 움직이는 효과(오프닝 띠·전환)는 CapCut에서 똑같이 만들 수 없어서 */
+export function bakedWindows(t: Timeline): Array<[number, number]> {
+  const content = contentDuration(t);
+  const out: Array<[number, number]> = [];
+  const b = t.branding;
+  const at = introAt(t);
+  if (b?.intro && content - at > INTRO_SEC) out.push([at, at + INTRO_SEC]);
+  for (const c of transitionCuts(t)) out.push([Math.max(0, c.at - TRANSITION_BEFORE), Math.min(content, c.at + TRANSITION_AFTER)]);
+  out.sort((x, y) => x[0] - y[0]);
+  // 겹치거나 맞닿은 구간은 하나로
+  const merged: Array<[number, number]> = [];
+  for (const w of out) {
+    const last = merged[merged.length - 1];
+    if (last && w[0] <= last[1] + 0.05) last[1] = Math.max(last[1], w[1]);
+    else merged.push([...w]);
+  }
+  return merged;
+}
+
+/** 완성 영상(output.mp4)의 [start, start+dur]를 소리 없이 잘라 낸다(프레임 정확하게 다시 인코딩) */
+async function cutFromOutput(output: string, start: number, dur: number, out: string): Promise<void> {
+  await execa('ffmpeg', ['-v', 'error', '-y', '-ss', start.toFixed(3), '-i', output, '-t', dur.toFixed(3), '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out]);
+}
+
+export type BadgeRenderer = (o: { timeline: Timeline; channelLogoSrc?: string; output: string; publicDir: string }) => Promise<void>;
+
+/** 기본 코너 배지 그리기(Remotion). 테스트에서는 바꿔 끼운다 */
+const defaultBadgeRenderer: BadgeRenderer = async (o) => {
+  const { renderChannelBadge } = await import('@cutlab/templates/src/node');
+  await renderChannelBadge({ props: { timeline: o.timeline, ...(o.channelLogoSrc && { channelLogoSrc: o.channelLogoSrc }) }, output: o.output, publicDir: o.publicDir });
+};
+
+export type ExportResult = { name: string; folder: string; duration: number; notes: string[] };
 
 /** 프로젝트를 CapCut 프로젝트 폴더에 새 프로젝트로 만든다. */
-export async function exportCapcutDraft(id: string, opts: { root?: string; name?: string } = {}): Promise<ExportResult> {
+export async function exportCapcutDraft(id: string, opts: { root?: string; name?: string; renderBadge?: BadgeRenderer } = {}): Promise<ExportResult> {
   const root = opts.root ?? capcutDraftRoot();
   if (!existsSync(root)) throw new Error('CapCut 프로젝트 폴더를 찾지 못했어요. CapCut을 한 번 실행한 뒤 다시 시도해 주세요');
   const tpl: Template = JSON.parse(await readFile(TEMPLATE_FILE, 'utf8'));
@@ -225,9 +260,53 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     }
     cursor += dur;
   }
-  // 채널 오프닝·엔딩 카드는 CapCut으로 옮기지 않는다(구간들 길이만)
+  // 구간들(원본 영상) 길이. 제목·자막·로고는 여기까지, 엔딩 카드는 그 뒤에 붙는다
   const total = contentDuration(t);
-  draft.duration = us(total);
+  const notes: string[] = [];
+  // 완성 영상이 지금 대본으로 만든 것일 때만 움직이는 효과를 잘라 쓴다
+  const outputFile = join(dir, 'output.mp4');
+  const outputFresh = existsSync(outputFile) && (await stat(outputFile)).mtimeMs >= (await stat(join(dir, 'timeline.json'))).mtimeMs;
+  const b = t.branding;
+  const wantsBaked = !!(b?.intro || b?.endCard || transitionCuts(t).length);
+  if (wantsBaked && !outputFresh) notes.push('완성 영상이 없거나 대본보다 오래돼서 오프닝 띠·전환 효과·엔딩 카드는 빠졌어요. 다시 렌더링한 뒤 보내 주세요');
+  const bakedDir = join(dst, 'media', 'baked');
+  if (outputFresh) await mkdir(bakedDir, { recursive: true });
+  const endCard = !!(b?.endCard && outputFresh);
+  const full = endCard ? totalDuration(t) : total;
+  draft.duration = us(full);
+
+  /** 화면 전체(1080×1920) 클립·사진을 트랙에 얹는다(배율 1, 가운데) */
+  const addFull = (track: Json, path: string, o: { type: 'video' | 'photo'; at: number; dur: number; renderIndex?: number; canvas?: boolean }) => {
+    const mat = clone(tpl.video.material);
+    Object.assign(mat, {
+      id: uid(), type: o.type, path, material_name: basename(path), width: CANVAS_W, height: CANVAS_H,
+      duration: us(o.type === 'photo' ? 3 * 3600 : o.dur), has_audio: false, audio_fade: null,
+      crop: { upper_left_x: 0, upper_left_y: 0, upper_right_x: 1, upper_right_y: 0, lower_left_x: 0, lower_left_y: 1, lower_right_x: 1, lower_right_y: 1 },
+    });
+    M.videos.push(mat);
+    const refs: string[] = [];
+    for (const [key, aux] of Object.entries(tpl.video.aux)) {
+      if (key === 'canvases' && !o.canvas) continue;
+      const a = { ...clone(aux), id: uid() };
+      if (key === 'canvases') Object.assign(a, { type: 'canvas_color', color: bg ?? '#000000', blur: 0 });
+      M[key].push(a);
+      refs.push(a.id);
+    }
+    const seg = clone(tpl.video.segment);
+    Object.assign(seg, {
+      id: uid(), material_id: mat.id, extra_material_refs: refs, volume: 0, last_nonzero_volume: 1,
+      source_timerange: { start: 0, duration: us(o.dur) }, target_timerange: { start: us(o.at), duration: us(o.dur) },
+      ...(o.renderIndex && { render_index: o.renderIndex, track_render_index: 1 }), uniform_scale: { on: true, value: 1 },
+    });
+    seg.clip = { ...seg.clip, scale: { x: 1, y: 1 }, transform: { x: 0, y: 0 } };
+    track.segments.push(seg);
+  };
+  // 엔딩 카드(좋아요·구독)는 완성 영상 끝을 잘라 영상 트랙 맨 뒤에 잇는다
+  if (endCard) {
+    const file = join(bakedDir, 'end-card.mp4');
+    await cutFromOutput(outputFile, total, full - total, file);
+    addFull(videoTrack, file, { type: 'video', at: total, dur: full - total, canvas: true });
+  }
 
   // ---------- 글자 ----------
   const textTrack = (): Json => ({ id: uid(), type: 'text', segments: [], flag: 0, attribute: 0, name: '', is_default_name: true });
@@ -340,13 +419,42 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     tracks.push(titles);
   }
 
+  // ---------- 채널 배지·움직이는 효과 ----------
+  // 코너 배지: 투명 PNG를 오프닝 띠가 지나간 뒤부터 본편 끝까지
+  const badgeFrom = introAt(t) + INTRO_SEC - 0.2;
+  if (b?.intro && total - badgeFrom > 0.5) {
+    const file = join(dst, 'media', 'channel-badge.png');
+    try {
+      await (opts.renderBadge ?? defaultBadgeRenderer)({ timeline: t, ...(b.logo && existsSync(join(dir, b.logo)) && { channelLogoSrc: b.logo }), output: file, publicDir: dir });
+      const track: Json = { id: uid(), type: 'video', segments: [], flag: 0, attribute: 0, name: '', is_default_name: true };
+      addFull(track, file, { type: 'photo', at: badgeFrom, dur: total - badgeFrom, renderIndex: 15500 });
+      tracks.push(track);
+    } catch (e) {
+      notes.push(`채널 배지를 만들지 못했어요: ${(e as Error).message}`);
+    }
+  }
+  // 오프닝 띠·전환 효과: 그 순간만 완성 영상에서 잘라 맨 위에 얹는다(아래 트랙은 그대로 고칠 수 있다)
+  if (outputFresh) {
+    const windows = bakedWindows(t);
+    if (windows.length) {
+      const track: Json = { id: uid(), type: 'video', segments: [], flag: 0, attribute: 0, name: '', is_default_name: true };
+      for (const [i, [a, z]] of windows.entries()) {
+        const file = join(bakedDir, `effect-${i + 1}.mp4`);
+        await cutFromOutput(outputFile, a, z - a, file);
+        addFull(track, file, { type: 'video', at: a, dur: z - a, renderIndex: 16000 });
+      }
+      tracks.push(track);
+    }
+  }
+
   // ---------- 소리 ----------
   const audioTrack = (): Json => ({ id: uid(), type: 'audio', segments: [], flag: 0, attribute: 0, name: '', is_default_name: true });
-  const addAudio = async (track: Json, file: string, at: number, dur: number, vol: number, fadeIn = 0, fadeOut = 0) => {
+  const addAudio = async (track: Json, file: string, at: number, dur: number, vol: number, fadeIn = 0, fadeOut = 0, from = 0) => {
     const path = await place(file, `${track.segments.length}-${track.id.slice(0, 4)}-${basename(file)}`);
-    const full = await audioSeconds(path);
-    const len = Math.min(dur, full || dur);
-    const mat = { ...clone(tpl.audio.material), id: uid(), name: basename(file), path, duration: us(full || len), type: 'extract_music', music_id: randomUUID(), local_material_id: randomUUID() };
+    const fileSec = await audioSeconds(path);
+    const len = Math.min(dur, fileSec ? fileSec - from : dur);
+    if (len <= 0.01) return 0;
+    const mat = { ...clone(tpl.audio.material), id: uid(), name: basename(file), path, duration: us(fileSec || len), type: 'extract_music', music_id: randomUUID(), local_material_id: randomUUID() };
     M.audios.push(mat);
     const refs: string[] = [];
     for (const [key, aux] of Object.entries(tpl.audio.aux)) {
@@ -358,7 +466,7 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     const s = clone(tpl.audio.segment);
     Object.assign(s, {
       id: uid(), material_id: mat.id, extra_material_refs: refs, volume: vol, last_nonzero_volume: vol || 1,
-      source_timerange: { start: 0, duration: us(len) }, target_timerange: { start: us(at), duration: us(len) }, track_render_index: 1,
+      source_timerange: { start: us(from), duration: us(len) }, target_timerange: { start: us(at), duration: us(len) }, track_render_index: 1,
     });
     track.segments.push(s);
     return len;
@@ -368,15 +476,53 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
     for (const n of narrationClips) await addAudio(nt, n.file, n.at, n.dur, 1);
     tracks.push(nt);
   }
+  // 채널 음악·엔딩 내레이션 파일(렌더와 같은 조건)
+  const has = (f?: string) => !!f && existsSync(join(dir, f));
+  const introMusic = b?.intro && b.introMusic && has(b.introMusic.file) ? b.introMusic : undefined;
+  const outro = endCard && has(b?.outro) ? b!.outro! : undefined;
   if (t.music && existsSync(join(dir, t.music.file))) {
+    // 렌더(Music)와 같게: 채널 오프닝 음악이 있으면 그 뒤에 들어오고, 엔딩 음악이 있으면 그 앞에서 빠진다(곡 위치는 영상 시각과 같음)
+    const start = introMusic ? introAt(t) + 0.6 : 0;
+    const end = outro ? Math.max(1, total - OUTRO_LEAD_SEC + 1.5) : full;
     const mt = audioTrack();
-    let pos = 0;
-    while (pos < total - 0.05) {
-      const len = await addAudio(mt, join(dir, t.music.file), pos, total - pos, t.music.volume, pos === 0 ? t.music.fadeIn : 0, t.music.fadeOut);
+    let pos = start;
+    while (pos < end - 0.05) {
+      const first = pos === start;
+      const len = await addAudio(mt, join(dir, t.music.file), pos, end - pos, t.music.volume, first ? (introMusic ? 1.6 : t.music.fadeIn) : 0, t.music.fadeOut, first ? start : 0);
       if (len <= 0) break;
       pos += len;
     }
-    tracks.push(mt);
+    if (mt.segments.length) tracks.push(mt);
+  }
+  if (introMusic) {
+    // 훅 동안 낮게 깔리다 오프닝 띠(한 방)에서 살짝 올라오고 2초에 걸쳐 빠진다 → 일정한 음량 + 끝 페이드로
+    const at = introAt(t) - introMusic.hitSec;
+    const it = audioTrack();
+    await addAudio(it, join(dir, introMusic.file), Math.max(0, at), introMusic.hitSec + 2.2 + Math.min(0, at), 0.4, 0.5, 1.8, Math.max(0, -at));
+    tracks.push(it);
+  }
+  if (outro) {
+    const ot = audioTrack();
+    const at = Math.max(0, total - OUTRO_LEAD_SEC);
+    await addAudio(ot, join(dir, outro), at, full - at, 0.45, 1, 0.3);
+    tracks.push(ot);
+  }
+  if (endCard && b?.voice && has(b.voice.file)) {
+    const vt = audioTrack();
+    await addAudio(vt, join(dir, b.voice.file), total + END_CARD_VOICE_AT, full - total - END_CARD_VOICE_AT, 1);
+    tracks.push(vt);
+  }
+  // 효과음: 오프닝·엔딩(휙·딸깍·띵)과 전환(휙·스윽)
+  const sfx = [...(b?.intro ? brandingSfx(t).filter((c) => c.at < total) : []), ...(endCard ? brandingSfx(t).filter((c) => c.at >= total) : []), ...transitionSfx(t)]
+    .filter((c, i, all) => all.findIndex((x) => x.name === c.name && Math.abs(x.at - c.at) < 1e-3) === i);
+  if (sfx.length) {
+    await ensureSfx();
+    const st = audioTrack();
+    for (const c of sfx.sort((x, y) => x.at - y.at)) {
+      const file = join(sfxDir(), `${c.name as SfxName}.wav`);
+      if (existsSync(file)) await addAudio(st, file, c.at, 2, dbToGain(AUDIO_LEVELS.sfxDb));
+    }
+    if (st.segments.length) tracks.push(st);
   }
   draft.tracks = tracks;
   draft.materials = { ...clone(tpl.draft.materials ?? {}), ...M };
@@ -400,7 +546,7 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
   const draftId = uid();
   const meta = {
     ...clone(tpl.meta), draft_fold_path: dst, draft_root_path: root, draft_name: name, draft_id: draftId, draft_cover: '',
-    tm_duration: us(total), tm_draft_create: now, tm_draft_modified: now,
+    tm_duration: us(full), tm_draft_create: now, tm_draft_modified: now,
   };
   await writeFile(join(dst, 'draft_meta_info.json'), json(meta));
 
@@ -410,13 +556,13 @@ export async function exportCapcutDraft(id: string, opts: { root?: string; name?
   if (existsSync(rootMeta) && !existsSync(`${rootMeta}.cutlab-backup`)) await copyFile(rootMeta, `${rootMeta}.cutlab-backup`);
   list.all_draft_store = [{
     ...clone(tpl.rootEntry), draft_fold_path: dst, draft_root_path: root, draft_json_file: join(dst, 'draft_info.json'),
-    draft_name: name, draft_id: draftId, draft_cover: '', tm_draft_create: now, tm_draft_modified: now, tm_duration: us(total),
+    draft_name: name, draft_id: draftId, draft_cover: '', tm_draft_create: now, tm_draft_modified: now, tm_duration: us(full),
     draft_timeline_materials_size: 0,
   }, ...(list.all_draft_store ?? [])];
   list.draft_ids = (list.draft_ids ?? 0) + 1;
   await writeFile(`${rootMeta}.tmp`, json(list));
   await rename(`${rootMeta}.tmp`, rootMeta);
-  return { name, folder: dst, duration: total };
+  return { name, folder: dst, duration: full, notes };
 }
 
 async function audioSeconds(file: string): Promise<number> {
