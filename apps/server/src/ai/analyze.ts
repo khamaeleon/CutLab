@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignTransitions, snapToSpeech, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
+import { assignTransitions, snapToShots, snapToSpeech, QUICK_MUSIC, QUICK_PLANS, applyTextFixes, clampExtras, stripEmphasis, trimBreaths, type Extras, type QuickPlan, type Segment, type Timeline, type Utterance } from '@cutlab/core';
 import { audioDurationMs } from '../media/probe';
 import { normalizeVoice, presetVoiceHash } from '../tts/narrate';
 import { getSettings } from '../settings';
@@ -115,7 +115,8 @@ export async function analyze(id: string, deps: { client?: ResponsesClient; sttC
     // 바로 만들기는 말하는 도중에 잘리는 컷이 없게, 대사가 걸친 구간 끝을 말이 끝날 때까지 늘린다
     // 바로 만들기는 고른 장면만 다시 받아 적어 대사 시각·빠진 대사를 바로잡는다(모든 대사에 제때 자막)
     // (먼저 말이 끊기지 않게 장면 끝을 맞추고, 그 최종 장면만 정확히 잘라 다시 받아 적는다)
-    const snapped = quick ? snapToSpeech(fitted, utterances, pre.duration) : fitted;
+    // 장면 경계에 다른 화면이 번쩍 비치지 않게 원본 화면 전환 시각에도 맞춘다
+    const snapped = quick ? snapToShots(snapToSpeech(fitted, utterances, pre.duration), pre.cuts, utterances) : fitted;
     const stt = quick ? sttFor(deps) : undefined;
     // 내레이션 장면은 대사가 없어 다시 받아 적으면 음악·울음을 엉뚱한 글자로 적으니, 대사 장면만
     if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
@@ -179,7 +180,7 @@ async function fromPlan(id: string, plan: QuickPlan, pre: Preprocessed, utteranc
     segments.push({ id: sid, type: 'narrate', src, narration: s.narration, caption: 'auto', ...(s.beat && { beat: s.beat }), ...(audio && { audio }) });
   }
   // 말이 끊기지 않게 장면 끝을 맞춘 뒤, 편집표 장면만 정확히 잘라 다시 받아 적는다(자막 표기 교정도 같이)
-  const snapped = snapToSpeech(segments, utterances, pre.duration);
+  const snapped = snapToShots(snapToSpeech(segments, utterances, pre.duration), pre.cuts, utterances);
   if (stt) await refineClips(id, snapped.filter((x) => x.type === 'dialogue').map((x) => x.src as [number, number]), { duration: pre.duration, fix: (t) => applyTextFixes(t, plan.textFixes), ...(stt !== 'default' && { client: stt }) }).catch(() => undefined);
   const timeline: Timeline = {
     version: 2,

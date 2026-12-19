@@ -34,6 +34,7 @@ export function referenceStoryUser(p: Project, pre: Preprocessed, lines: Utteran
 원본 길이: ${pre.duration.toFixed(1)}초
 화면 크기: ${pre.crop[2]}x${pre.crop[3]}
 작품 표시명: ${p.work.title}
+화면 전환 시각(초): ${pre.cuts.map((c) => c.toFixed(1)).join(', ') || '없음'}
 원본 대사:
 ${lines.map((u) => `[${u.start.toFixed(1)}~${u.end.toFixed(1)}] ${u.text}`).join('\n') || '(대사 없음)'}
 원본 장면과 대사를 우선해 이야기의 흐름을 구성하세요.`;
