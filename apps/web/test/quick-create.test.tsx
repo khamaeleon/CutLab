@@ -198,3 +198,19 @@ it('작품 제목을 TMDB에서 찾아 고르면 로고를 보여 주고 고른 
     body: JSON.stringify({ libraryId: 'lib', workTitle: '교권보호국', tmdb: { mediaType: 'tv', id: 7 } }),
   })));
 });
+
+it('영상 종류를 고르면 요청에 함께 보내고, 오른쪽 규칙도 바뀐다', async () => {
+  const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+    url === '/api/uploads' ? { uploadId: 'u1' } : url.startsWith('/api/uploads/') && !url.endsWith('/complete') ? { received: 1 } : url.endsWith('/complete') ? { id: 'lib', title: '원본', status: 'ready', duration: 60 } : { id: 'project' }
+  ), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<QuickCreate />);
+  expect((screen.getByRole('radio', { name: /줄거리 요약/ }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('radio', { name: /재미 요소/ }) as HTMLInputElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('radio', { name: /정보성\(명대사\)/ }));
+  expect(screen.getByRole('complementary', { name: '적용되는 편집 규칙' }).textContent).toContain('순위표');
+  fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'test.mp4', { type: 'video/mp4' })] } });
+  await waitFor(() => expect((screen.getByRole('button', { name: '바로 만들기' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '바로 만들기' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/quick', expect.objectContaining({ body: JSON.stringify({ libraryId: 'lib', category: 'quotes' }) })));
+});

@@ -44,6 +44,7 @@ export async function shortProps(id: string): Promise<ShortProps> {
     audioSrcs,
     ...(t.music && existsSync(join(dir, t.music.file)) && { musicSrc: t.music.file }),
     ...(t.workLogo && existsSync(join(dir, t.workLogo.file)) && { workLogoSrc: t.workLogo.file }),
+    ...(t.workPoster && existsSync(join(dir, t.workPoster.file)) && { workPosterSrc: t.workPoster.file }),
     ...(t.branding?.logo && existsSync(join(dir, t.branding.logo)) && { channelLogoSrc: t.branding.logo }),
     ...(t.branding?.voice && existsSync(join(dir, t.branding.voice.file)) && { endCardVoiceSrc: t.branding.voice.file }),
     ...(t.branding?.outro && existsSync(join(dir, t.branding.outro)) && { outroSrc: t.branding.outro }),

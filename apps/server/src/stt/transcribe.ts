@@ -40,7 +40,7 @@ export async function cleanAndRecover(id: string, raw: Utterance[], client: Tran
       const from = Math.max(0, u.start - 0.3);
       try {
         await execa('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-i', join(store.projectDir(id), 'audio.mp3'), '-t', String(u.end - from + 0.3), '-ac', '1', '-ar', '16000', '-b:a', '48k', file]);
-        const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment'], ...(u.lang === 'korean' || !u.lang ? { language: 'ko' } : {}) });
+        const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment', 'word'], ...(u.lang === 'korean' || !u.lang ? { language: 'ko' } : {}) });
         for (const sgm of res.segments ?? []) {
           const text = String(sgm.text).trim();
           if (text) recovered.push({ start: from + Number(sgm.start), end: from + Number(sgm.end), text, lang: res.language ?? u.lang });
@@ -68,7 +68,7 @@ export async function transcribe(id: string, deps: { client?: TranscriptionClien
     file: createReadStream(join(store.projectDir(id), 'audio.mp3')),
     model: cfg.sttModel,
     response_format: 'verbose_json',
-    timestamp_granularities: ['segment'],
+    timestamp_granularities: ['segment', 'word'],
   });
   const lang: string | undefined = res.language;
   const utterances: Utterance[] = (res.segments ?? [])
@@ -91,7 +91,7 @@ export async function transcribeLong(id: string): Promise<Utterance[]> {
     for (let offset = 0; offset < pre.duration; offset += 480) {
       const file = join(dir, 'chunk.mp3');
       await execa('ffmpeg', ['-v', 'error', '-y', '-ss', String(offset), '-i', join(store.projectDir(id), 'audio.mp3'), '-t', String(Math.min(480, pre.duration - offset)), '-ac', '1', '-ar', '16000', '-b:a', '48k', file]);
-      const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment'] });
+      const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment', 'word'] });
       for (const s of res.segments ?? []) {
         const text = String(s.text).trim();
         if (text) lines.push({ start: offset + Number(s.start), end: offset + Number(s.end), text, lang: res.language });
@@ -133,7 +133,7 @@ export async function refineClips(
       const file = join(dir, `clip-${i}.mp3`);
       try {
         await execa('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-i', join(store.projectDir(id), 'audio.mp3'), '-t', String(to - from), '-ac', '1', '-ar', '16000', '-b:a', '48k', file]);
-        const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment'], language: 'ko' });
+        const res = await client.audio.transcriptions.create({ file: createReadStream(file), model: loadConfig().sttModel, response_format: 'verbose_json', timestamp_granularities: ['segment', 'word'], language: 'ko' });
         await store.addCost(id, (Number(res.duration ?? to - from) / 60) * PER_MINUTE.stt);
         const fresh = dropHallucinations(
           (res.segments ?? [])

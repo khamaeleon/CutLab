@@ -63,14 +63,15 @@ const splitSentences = (s: string) =>
  * 바로 만들기(참고 스타일)는 내레이션 구간 밑에 깔리는 원본 대사도 대사 자막으로 함께 넣는다(내레이션 자막과 자리가 다르다). */
 export function buildSubtitles(t: Timeline, rawUtterances: Utterance[]): Cue[] {
   const utterances = dropHallucinations(rawUtterances);
-  const dialogueIn = (seg: { src: [number, number] }, cursor: number) => {
+  const dialogueIn = (seg: { src: [number, number]; effect?: { speed?: number } }, cursor: number) => {
     const out: Cue[] = [];
     const [a, b] = seg.src;
+    const k = 1 / (seg.effect?.speed ?? 1);
     for (const u of utterances) {
       if (u.end <= a || u.start >= b) continue;
       // 장면 끝에 살짝 걸친 조각(0.25초 미만)은 한두 프레임만 깜빡이므로 넣지 않는다
       if (Math.min(u.end, b) - Math.max(u.start, a) < 0.25) continue;
-      out.push({ start: cursor + Math.max(u.start, a) - a, end: cursor + Math.min(u.end, b) - a, text: u.text, kind: 'dialogue' });
+      out.push({ start: cursor + (Math.max(u.start, a) - a) * k, end: cursor + (Math.min(u.end, b) - a) * k, text: u.text, kind: 'dialogue' });
     }
     return out;
   };
@@ -114,6 +115,8 @@ export function buildSubtitles(t: Timeline, rawUtterances: Utterance[]): Cue[] {
     for (const word of words) {
       if (part && (part + ' ' + word).length > 18) { parts.push(part); part = ''; }
       part = part ? part + ' ' + word : word;
+      // 긴 문장은 쉼표에서 먼저 끊는다(「…가해자에겐, 더」처럼 한 단어만 앞 구절에 붙지 않게)
+      if (cue.text.length > 18 && word.endsWith(',') && part.length >= 6) { parts.push(part); part = ''; }
     }
     if (part) parts.push(part);
     if (parts.length < 2) {

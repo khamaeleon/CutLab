@@ -13,12 +13,27 @@ export function isHallucinatedText(text: string): boolean {
   return KNOWN.some((re) => re.test(text));
 }
 
+/** 같은 짧은 문구가 이만큼 넘게 연달아 나오면 지어낸 것으로 본다(「GO!」를 1초마다 수십 번 등). 실제 외침 반복(「앉아! 앉아!」)은 이보다 적다 */
+const REPEAT_RUN = 6;
+const norm = (t: string) => t.trim().replace(/[.!?~…,\s]/g, '').toLowerCase();
+
 /**
- * 지어낸 인식 결과를 뺀다: 문구로 알아볼 수 있는 것, 그리고 같은 문장이 3번 넘게 4초 이상씩 반복되는 것
- * (조용한 구간마다 같은 문장을 되풀이하는 전형적인 현상. 짧은 외침 「앉아!」 같은 반복은 남긴다).
+ * 지어낸 인식 결과를 뺀다: 문구로 알아볼 수 있는 것, 같은 문장이 3번 넘게 4초 이상씩 반복되는 것
+ * (조용한 구간마다 같은 문장을 되풀이하는 전형적인 현상), 같은 짧은 문구가 REPEAT_RUN번 넘게 연달아 나오는 것.
+ * 짧은 외침 「앉아!」 같은 몇 번의 반복은 남긴다.
  */
 export function dropHallucinations(utterances: Utterance[]): Utterance[] {
   const long = new Map<string, number>();
   for (const u of utterances) if (u.end - u.start >= 4) long.set(u.text.trim(), (long.get(u.text.trim()) ?? 0) + 1);
-  return utterances.filter((u) => !isHallucinatedText(u.text) && !((long.get(u.text.trim()) ?? 0) >= 3 && u.end - u.start >= 4));
+  // 시간 순서로 같은 문구가 이어지는 묶음의 길이
+  const order = utterances.map((u, i) => i).sort((x, y) => utterances[x]!.start - utterances[y]!.start);
+  const inRun = new Set<number>();
+  for (let i = 0; i < order.length; ) {
+    let j = i;
+    const key = norm(utterances[order[i]!]!.text);
+    while (j + 1 < order.length && norm(utterances[order[j + 1]!]!.text) === key) j++;
+    if (key && j - i + 1 > REPEAT_RUN) for (let k = i; k <= j; k++) inRun.add(order[k]!);
+    i = j + 1;
+  }
+  return utterances.filter((u, i) => !inRun.has(i) && !isHallucinatedText(u.text) && !((long.get(u.text.trim()) ?? 0) >= 3 && u.end - u.start >= 4));
 }

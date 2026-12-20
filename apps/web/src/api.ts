@@ -1,5 +1,5 @@
 import { uploadInChunks } from './upload';
-import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang, StyleRecipe } from '@cutlab/core';
+import type { GuardrailRule, Timeline, Utterance, FormatId, WorkInfo, Style, Settings, Lang, StyleRecipe, VideoCategory } from '@cutlab/core';
 
 export type ProjectStatus =
   | 'uploaded' | 'preprocessing' | 'transcribing' | 'suggesting' | 'setup' | 'analyzing' | 'voicing' | 'composing' | 'draft' | 'rendering' | 'done' | 'error';
@@ -117,7 +117,7 @@ export type PdResult = { source: 'archive' | 'commons'; id: string; title: strin
 
 export type VoiceOptions = { voices: Array<{ id: string; label: string; previewUrl?: string }>; voiceNotice?: string; emotions: Array<{ id: string; label: string }>; perspectives: Array<{ id: string; label: string }> };
 
-export type Metadata = { title: string; description: string; hashtags: string[] };
+export type Metadata = { title: string; titleOptions?: string[]; description: string; hashtags: string[] };
 
 export type Detail = {
   project: Project;
@@ -169,11 +169,14 @@ export const api = {
   get: (id: string) => call<Detail>(`/api/projects/${id}`),
   create: (body: { clips: Clip[]; work: WorkInfo; prompt: string; targetSec: number; style: Style }) => call<Project>('/api/projects', json('POST', body)),
   /** workTitle: 영상 최하단에 넣을 드라마·영화 제목(선택) */
-  quick: (libraryId: string, music?: File, recipe?: StyleRecipe, workTitle?: string, tmdb?: { mediaType: 'movie' | 'tv'; id: number }) => {
+  /** category: 영상 종류(없거나 recap이면 줄거리 요약) */
+  quick: (libraryId: string, music?: File, recipe?: StyleRecipe, workTitle?: string, tmdb?: { mediaType: 'movie' | 'tv'; id: number }, category?: VideoCategory) => {
     const title = workTitle?.trim();
-    if (!music) return call<Project>('/api/projects/quick', json('POST', { libraryId, ...(recipe && { recipe }), ...(title && { workTitle: title }), ...(tmdb && { tmdb }) }));
+    const kind = category && category !== 'recap' ? category : undefined;
+    if (!music) return call<Project>('/api/projects/quick', json('POST', { libraryId, ...(recipe && { recipe }), ...(title && { workTitle: title }), ...(tmdb && { tmdb }), ...(kind && { category: kind }) }));
     const form = new FormData();
     form.append('libraryId', libraryId);
+    if (kind) form.append('category', kind);
     if (recipe) form.append('recipe', JSON.stringify(recipe));
     if (title) form.append('workTitle', title);
     if (tmdb) form.append('tmdb', JSON.stringify(tmdb));
@@ -201,6 +204,7 @@ export const api = {
   override: (id: string, rule: GuardrailRule) => call<Detail>(`/api/projects/${id}/override`, json('POST', { rule })),
   render: (id: string) => call<{ ok: true }>(`/api/projects/${id}/render`, json('POST')),
   exportCapcut: (id: string) => call<{ ok: true }>(`/api/projects/${id}/export-capcut`, json('POST')),
+  metadata: (id: string) => call<Metadata>(`/api/projects/${id}/metadata`, json('POST')),
   capcutDraft: (id: string) => call<{ name: string; folder: string; duration: number; notes?: string[] }>(`/api/projects/${id}/capcut-draft`, json('POST')),
   retry: (id: string) => call<{ ok: true }>(`/api/projects/${id}/retry`, json('POST')),
   regenerate: (id: string, targetSec: number) => call<{ ok: true }>(`/api/projects/${id}/regenerate`, json('POST', { targetSec })),

@@ -157,7 +157,7 @@ export async function measureHit(file: string): Promise<number> {
 /** 오프닝이 켜진 프로젝트에 채널 오프닝 음악을 넣는다(없으면 ElevenLabs로 한 번 만든다). 실패하면 없이 계속한다. */
 export async function addIntroMusic(id: string, deps: { fetch?: typeof fetch; settingsDir?: string } = {}): Promise<void> {
   const t = await store.loadTimeline(id);
-  if (!t?.branding?.intro || t.branding.introMusic) return;
+  if (!t?.branding?.intro || t.branding.introStyle === 'badge' || t.branding.introMusic) return;
   const home = deps.settingsDir ?? loadConfig().home;
   const shared = join(home, INTRO_FILE);
   try {

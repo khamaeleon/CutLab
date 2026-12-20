@@ -16,6 +16,7 @@ import { systemPrompt, userPrompt } from './prompt';
 import { quickTargetSec, referenceSystemFor, referenceStoryUser } from './reference-story';
 import { beatProblems, fitQuickSegments, QUICK_LIMITS } from './quick-fit';
 import { sanitize } from './sanitize';
+import { analyzeQuotes } from './quotes';
 import { ANALYSIS_JSON_SCHEMA, AnalysisSchema, type Analysis } from './schema';
 
 type ResponsesClient = { responses: { create: (args: any) => Promise<{ output_text?: string; usage?: any }> } };
@@ -72,6 +73,8 @@ export async function analyze(id: string, deps: { client?: ResponsesClient; sttC
     const pre = (await store.loadJson<Preprocessed>(id, 'preprocess.json'))!;
     const utterances = (await store.loadJson<Utterance[]>(id, 'utterances.json')) ?? [];
     const project = await store.getProject(id);
+    // 정보성(명대사)은 명대사 TOP 5 구성으로
+    if (project.category === 'quotes') return await analyzeQuotes(id, { ...(deps.client && { client: deps.client }), ...(deps.sttClient && { sttClient: deps.sttClient }) });
     const plan = project.quickPlan ? QUICK_PLANS.find((x) => x.id === project.quickPlan) : undefined;
     if (plan) return await fromPlan(id, plan, pre, utterances, sttFor(deps));
     const settings = await getSettings();

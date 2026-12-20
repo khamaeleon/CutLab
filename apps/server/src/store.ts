@@ -2,7 +2,7 @@ import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type StyleRecipe, type TargetSec, type Timeline, type WorkInfo } from '@cutlab/core';
+import { DEFAULT_STYLE, parseTimeline, type FormatId, type Style, type StyleRecipe, type TargetSec, type Timeline, type VideoCategory, type WorkInfo } from '@cutlab/core';
 import type { Attribution } from './library';
 import { loadConfig } from './config';
 import { writeJsonAtomic } from './util/fs';
@@ -43,12 +43,16 @@ export type Project = {
   branding?: { name: string; handle?: string; tagline?: string; logo?: string; intro: boolean; endCard: boolean };
   /** TMDB에서 고른 작품 로고(프로젝트 폴더 기준 PNG). 타임라인 workLogo로 옮긴다 */
   workLogo?: { file: string; aspect: number };
+  /** TMDB에서 고른 작품 포스터(명대사 소개 화면). 타임라인 workPoster로 옮긴다 */
+  workPoster?: { file: string; aspect: number; year?: string };
   /** 바로 만들기에서 음악을 올리지 않아 ElevenLabs로 자동 배경음악을 만든다 */
   autoMusic?: boolean;
   /** 자동 배경음악을 만들지 못한 사유(영상은 음악 없이 만든다) */
   musicError?: string;
   /** 바로 만들기에서 쓴 저장된 편집표 id(같은 원본이면 AI 대신 사용) */
   quickPlan?: string;
+  /** 바로 만들기 영상 종류(없으면 줄거리 요약) */
+  category?: VideoCategory;
   /** 라이브러리에서 고른 구간들(이어붙여 source.mp4를 만든다) */
   clips?: Array<{ libraryId: string; start: number; end: number }>;
   style?: Style;
@@ -75,6 +79,7 @@ type CreateInput = {
   musicFile?: { path: string; name: string };
   autoMusic?: boolean;
   quickPlan?: string;
+  category?: VideoCategory;
   recipe?: StyleRecipe;
 } & ({ file: string; clips?: undefined } | { clips: NonNullable<Project['clips']>; file?: undefined });
 
@@ -104,6 +109,7 @@ export async function createProject(input: CreateInput): Promise<Project> {
     style: input.style ?? DEFAULT_STYLE,
     ...(input.editingPreset && { editingPreset: input.editingPreset }),
     ...(input.quickPlan && { quickPlan: input.quickPlan }),
+    ...(input.category && input.category !== 'recap' && { category: input.category }),
     ...(input.autoMusic && !input.musicFile && { autoMusic: true }),
     ...(input.recipe && { recipe: input.recipe }),
     ...(input.clips && { clips: input.clips }),

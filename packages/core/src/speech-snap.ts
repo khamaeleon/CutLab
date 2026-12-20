@@ -24,7 +24,8 @@ const endsSentence = (text: string) => /[.?!…。]["'」』)]*\s*$/.test(text);
 /**
  * 대사 장면의 시작·끝이 말하는 도중이면, 그 말이 다 들어가도록 구간을 늘린다(시간을 줄이려고 말을 자르지 않는다).
  * 잘린 그 말까지만 늘리고(뒤이어지는 다른 말은 끌고 오지 않음. 단 끝이 안 난 문장이 쉼 없이 이어지면 그 문장 끝까지), 한쪽으로 maxExtend초까지만, 다른 구간과 겹치지 않게 한다.
- * 그 한도 안에 문장이 다 안 들어가면, 늘리는 대신 그 문장이 시작되기 전(시작 쪽은 끝난 뒤)에서 끊는다. 어느 쪽이든 말 가운데서는 자르지 않는다.
+ * 걸친 말은 한도 안이면 반드시 넣고, 문장이 이어지면 한도 안에 들어가는 말까지 더 넣는다(말과 말 사이에서 끝남).
+ * 걸친 말조차 한도 밖이면 늘리는 대신 그 말이 시작되기 전(시작 쪽은 끝난 뒤)에서 끊는다. 어느 쪽이든 말 가운데서는 자르지 않는다.
  * 그렇게 줄이면 장면이 minLen초보다 짧아질 때만 한도까지 늘리는 것으로 물러선다.
  */
 export function snapToSpeech(segments: Segment[], rawUtterances: Utterance[], duration: number): Segment[] {
@@ -60,22 +61,17 @@ export function snapToSpeech(segments: Segment[], rawUtterances: Utterance[], du
         a = b0 - after >= SNAP.minLen ? after : lo;
       }
     }
-    // ----- 끝: 걸친 말(끝이 안 난 문장이면 문장 끝까지)이 다 들어가게 뒤로. 한도를 넘으면 그 문장이 시작되기 전에서 끝 -----
+    // ----- 끝: 걸친 말이 다 들어가게 뒤로(끝이 안 난 문장이면 한도 안에서 문장 끝까지). 걸친 말조차 한도를 넘으면 그 말이 시작되기 전에서 끝 -----
     const tail = lines.find((u) => u.start < b0 - SNAP.overlap && u.end > b0 + SNAP.overlap);
     if (tail) {
-      let last = tail;
-      let fits = tail.end <= hi + 1e-6;
-      while (fits && !endsSentence(last.text)) {
-        const n = nextOf(last);
-        if (!n) break;
-        if (n.end > hi + 1e-6) { fits = false; break; }
-        last = n;
-      }
-      if (fits) {
+      if (tail.end <= hi + 1e-6) {
+        // 걸친 말은 반드시 넣고, 문장이 안 끝났으면 한도 안에 들어가는 데까지 이어지는 말을 더 넣는다(말과 말 사이에서 끝남)
+        let last = tail;
+        for (let n = nextOf(last); n && !endsSentence(last.text) && n.end <= hi + 1e-6; n = nextOf(last)) last = n;
         const nextStart = Math.min(Infinity, ...lines.filter((x) => x.start >= last.end - 1e-6).map((x) => x.start));
         b = Math.max(b0, Math.min(hi, last.end + SNAP.padAfter, nextStart));
       } else {
-        // 그 문장의 첫 말(쉼 없이 이어진 앞말 중 문장이 안 끝난 것)까지 거슬러 올라가 그 앞에서 끊는다
+        // 그 말과, 쉼 없이 이어진 앞말 중 문장이 안 끝난 것까지 거슬러 올라가 그 앞에서 끊는다
         let first = tail;
         for (let p = prevOf(first); p && !endsSentence(p.text) && p.start > a; p = prevOf(first)) first = p;
         const prevEnd = Math.max(-Infinity, ...lines.filter((x) => x.end <= first.start + 1e-6).map((x) => x.end));

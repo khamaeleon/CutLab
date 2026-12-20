@@ -1,7 +1,7 @@
 import type { Segment, Timeline } from './timeline';
 
 export function segmentDuration(seg: Segment): number {
-  return seg.type === 'freeze' ? seg.dur : seg.src[1] - seg.src[0];
+  return seg.type === 'freeze' ? seg.dur : (seg.src[1] - seg.src[0]) / (seg.effect?.speed ?? 1);
 }
 
 /** 채널 엔딩 카드 길이(초). 구간들이 끝난 뒤에 붙는다 */

@@ -16,3 +16,4 @@ export * from './hallucination';
 export * from './speech-snap';
 export * from './music-mood';
 export * from './recipe';
+export * from './quotes';
