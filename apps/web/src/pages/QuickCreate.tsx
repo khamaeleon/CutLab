@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { QUICK_GUIDE, QUOTES_GUIDE, VIDEO_CATEGORIES, type VideoCategory } from '@cutlab/core';
+import { FUN_GUIDE, QUICK_GUIDE, QUOTES_GUIDE, SCENES_GUIDE, VIDEO_CATEGORIES, type VideoCategory } from '@cutlab/core';
 import { CapcutDraftButton } from '../editor/CapcutExport';
 import { QuickEditor } from '../editor/QuickEditor';
 import { QuickPreview } from '../editor/QuickPreview';
@@ -160,7 +160,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
       </>}
       {(error || item?.error || detail?.project.error) && <p className="error" role="alert">{error || item?.error || detail?.project.error}</p>}
     </section>
-    {!id && <QuickGuide sections={category === 'quotes' ? QUOTES_GUIDE : QUICK_GUIDE} />}
+    {!id && <QuickGuide sections={category === 'quotes' ? QUOTES_GUIDE : category === 'scenes' ? SCENES_GUIDE : category === 'fun' ? FUN_GUIDE : QUICK_GUIDE} />}
     </div>
   );
 };

@@ -4,7 +4,7 @@ import { QUICK_ASSETS } from '../ai/quick-assets';
 import { audioDurationMs } from '../media/probe';
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, END_CARD_NARRATION, FORMATS, LANGS, QUICK_PLANS, fitToNarration, layoutQuotes, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
+import { AUDIO_LEVELS, DEFAULT_STYLE, EMOTIONS, END_CARD_NARRATION, FORMATS, LANGS, QUICK_PLANS, fitToNarration, layoutFun, layoutQuotes, stripEmphasis, type Segment, type Timeline } from '@cutlab/core';
 import { loadConfig } from '../config';
 import { PER_MINUTE } from '../cost';
 import * as store from '../store';
@@ -12,9 +12,8 @@ import type { VoiceProvider } from './types';
 import { lastStoryVoices } from './elevenlabs';
 
 /** 내레이션 속도(AUDIO_LEVELS.narrationSpeed)와 음량(원본 대사와 같은 라우드니스)을 맞춘다. 실패하면 원래 파일을 그대로 쓴다. */
-export async function normalizeVoice(file: string): Promise<void> {
+export async function normalizeVoice(file: string, speed: number = AUDIO_LEVELS.narrationSpeed): Promise<void> {
   const tmp = file.replace(/\.mp3$/, '.norm.mp3');
-  const speed: number = AUDIO_LEVELS.narrationSpeed;
   try {
     await execa('ffmpeg', ['-v', 'error', '-y', '-i', file, '-af', `${speed !== 1 ? `atempo=${speed},` : ''}loudnorm=I=${AUDIO_LEVELS.targetLufs}:TP=-1.5:LRA=11`, '-ar', '48000', tmp]);
     await rename(tmp, file);
@@ -54,6 +53,8 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     .filter(Boolean)
     .join(' ');
   const instructions = instructionsFor(style.emotion);
+  // 영상별 내레이션 속도(명대사·명장면은 더 빠르게)
+  const speed = t.voiceSpeed ?? AUDIO_LEVELS.narrationSpeed;
   const dir = store.projectDir(id);
   await mkdir(join(dir, 'audio'), { recursive: true });
 
@@ -69,7 +70,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     // 구간마다 감정을 따로 줄 수 있다(명대사 순위 소개는 활기차게)
     const emotion = seg.voiceEmotion ?? style.emotion;
     const segInstructions = seg.voiceEmotion ? instructionsFor(seg.voiceEmotion) : instructions;
-    const textHash = hash8(`${voice}|${segInstructions}|${spoken}|${AUDIO_LEVELS.narrationSpeed}`);
+    const textHash = hash8(`${voice}|${segInstructions}|${spoken}|${speed}`);
     if (seg.audio?.textHash === textHash || seg.audio?.textHash === presetVoiceHash(spoken)) {
       segments.push(seg);
       continue;
@@ -78,7 +79,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     try {
       const { durationMs } = await provider.synthesize(spoken, { voice, instructions: segInstructions, emotion, outFile: join(dir, file) });
       spentMs += durationMs;
-      await normalizeVoice(join(dir, file));
+      await normalizeVoice(join(dir, file), speed);
       // 속도를 바꿨으니 길이는 다시 잰다
       segments.push({ ...seg, audio: { file, durationMs: await audioDurationMs(join(dir, file)).catch(() => durationMs), textHash } });
     } catch (e) {
@@ -94,7 +95,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     // 저장된 편집표는 내레이션이 미리 녹음된 목소리라, 엔딩 문장도 같은 목소리로 녹음해 둔 파일을 쓴다
     const plan = (await store.getProject(id)).quickPlan;
     const preset = plan ? QUICK_PLANS.find((x) => x.id === plan)?.endCardVoiceFile : undefined;
-    const textHash = preset ? presetVoiceHash(END_CARD_NARRATION) : hash8(`${voice}|${instructions}|${END_CARD_NARRATION}|${AUDIO_LEVELS.narrationSpeed}`);
+    const textHash = preset ? presetVoiceHash(END_CARD_NARRATION) : hash8(`${voice}|${instructions}|${END_CARD_NARRATION}|${speed}`);
     if (preset && branding.voice?.textHash !== textHash) {
       const file = 'audio/endcard-preset.mp3';
       try {
@@ -111,7 +112,7 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
       try {
         const { durationMs } = await provider.synthesize(END_CARD_NARRATION, { voice, instructions, emotion: style.emotion, outFile: join(dir, file) });
         spentMs += durationMs;
-        await normalizeVoice(join(dir, file));
+        await normalizeVoice(join(dir, file), speed);
         await trimTrailingSilence(join(dir, file));
         branding = { ...branding, voice: { file, durationMs: await audioDurationMs(join(dir, file)).catch(() => durationMs), textHash } };
       } catch {
@@ -121,8 +122,8 @@ export async function narrateAll(id: string, provider: VoiceProvider, only?: str
     }
   }
 
-  // 명대사 모음집은 음성 길이로 멈춤 화면·순위표·스티커 시각을 다시 맞춘다
-  const timeline = layoutQuotes(fitToNarration({ ...t, segments, ...(branding && { branding }) }).timeline);
+  // 명대사·명장면·재미 요소는 음성 길이로 멈춤 화면·순위표·스티커 시각을 다시 맞춘다
+  const timeline = layoutFun(layoutQuotes(fitToNarration({ ...t, segments, ...(branding && { branding }) }).timeline));
   await store.saveTimeline(id, timeline);
   if (spentMs) await store.addCost(id, (spentMs / 60000) * PER_MINUTE.tts);
   if (failed.length) {

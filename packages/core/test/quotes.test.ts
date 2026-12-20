@@ -34,19 +34,19 @@ describe('명대사 모음집', () => {
     expect(rankCall(3)).toBe('먼저 3위!');
     expect(rankHandoff(4)).toBe('자, 4위 갑니다!');
   });
-  it('순위 칸이 생길 때 두둥 효과음을 넣는다', () => {
+  it('순위 칸이 생길 때 띠링(순위 발표) 효과음을 넣는다', () => {
     const t = layoutQuotes(voiced(base(), 2000));
     const c2 = t.segments.find((s) => s.id === 'c2')!;
-    expect(c2.sfx?.map((x) => x.name)).toEqual(['boom', 'swish']);
-    expect(c2.type === 'freeze' && c2.dur).toBeCloseTo(2.4);
+    expect(c2.sfx?.map((x) => x.name)).toEqual(['reveal', 'swish']);
+    expect(c2.type === 'freeze' && c2.dur).toBeCloseTo(1.7);
   });
   it('음성 길이로 멈춤 화면을 늘리고, 순위 배지·순위표 시각을 다시 맞춘다', () => {
     const t = parseTimeline(layoutQuotes(voiced(base(), 2000)));
     const f1 = t.segments.find((s) => s.id === 'f1')!;
-    expect(f1.type === 'freeze' && f1.dur).toBeCloseTo(0.1 + 2 + 0.2);
+    expect(f1.type === 'freeze' && f1.dur).toBeCloseTo(0.1 + 2 + 0.15);
     // 순위 소개는 칸이 생기고 대사가 밀려 들어올 시간만큼은 머문다
     const c1 = t.segments.find((s) => s.id === 'c1')!;
-    expect(c1.type === 'freeze' && c1.dur).toBeCloseTo(Math.max(2.4, 2 + 0.55));
+    expect(c1.type === 'freeze' && c1.dur).toBeCloseTo(Math.max(1.7, 2 + 0.55));
     // 빈 순위표 → [순위 소개: 그 순위 칸이 생기고 대사 공개 → 확대 퇴장] × 순위(뜻풀이 뒤에는 표가 안 나온다)
     const shows = [...t.rankBoard!.shows].sort((a, b) => a.at - b.at);
     expect(shows.map((s) => [s.filled, s.focus ?? null, s.exit ?? null])).toEqual([[0, null, null], [0, 2, 'zoom'], [1, 1, 'zoom']]);
@@ -75,7 +75,7 @@ describe('명대사 마무리', () => {
     expect(last).toMatchObject({ filled: 2, settled: true });
     expect(last.at + last.dur).toBeCloseTo(contentDuration(t));
     const outro = t.segments.at(-1)!;
-    expect(outro.type === 'freeze' && outro.dur).toBeCloseTo(3 + 0.4 + 0.6);
+    expect(outro.type === 'freeze' && outro.dur).toBeCloseTo(3 + 0.3 + 0.6);
   });
 });
 

@@ -1,7 +1,7 @@
-export const SFX_NAMES = ['whoosh', 'swish', 'pop', 'ding', 'click', 'tick', 'boom', 'rise'] as const;
+export const SFX_NAMES = ['whoosh', 'swish', 'pop', 'ding', 'click', 'tick', 'boom', 'rise', 'reveal'] as const;
 export type SfxName = (typeof SFX_NAMES)[number];
 export const SFX_LABELS: Record<SfxName, string> = {
-  whoosh: '휙', swish: '스윽', pop: '팝', ding: '띵', click: '딸깍', tick: '째깍', boom: '두둥', rise: '상승음',
+  whoosh: '휙', swish: '스윽', pop: '팝', ding: '띵', click: '딸깍', tick: '째깍', boom: '두둥', rise: '상승음', reveal: '띠링(순위 발표)',
 };
 
 export const FX_TYPES = ['punch', 'shake', 'flash'] as const;

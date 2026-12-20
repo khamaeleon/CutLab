@@ -36,7 +36,7 @@ describe('extras schema', () => {
     expect(() => parseTimeline({ ...base(), segments: [{ ...base().segments[0], sfx: [{ name: 'laser', at: 1 }] }] })).toThrow();
   });
   it('lists sounds, languages and default settings', () => {
-    expect(SFX_NAMES).toEqual(['whoosh', 'swish', 'pop', 'ding', 'click', 'tick', 'boom', 'rise']);
+    expect(SFX_NAMES).toEqual(['whoosh', 'swish', 'pop', 'ding', 'click', 'tick', 'boom', 'rise', 'reveal']);
     expect(LANGS.map((l) => l.id)).toEqual(['ko', 'en', 'ja', 'es', 'zh']);
     expect(DEFAULT_SETTINGS.uploadSlots).toEqual(['08:00', '19:00']);
     expect(DEFAULT_SETTINGS.extras).toEqual({ commentCard: true, sfx: true, fx: true });

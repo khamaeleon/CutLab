@@ -344,11 +344,10 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         const ms = await audioDurationMs(music.path).catch(() => 0);
         if (!(ms > 0)) throw new HttpError(400, '배경음악 파일을 읽을 수 없어요');
       }
-      // 영상 종류: 줄거리 요약(기본) · 정보성(명대사). 재미 요소는 아직 준비 중
+      // 영상 종류: 줄거리 요약(기본) · 정보성(명대사·명장면) · 재미 요소
       const category = categoryRaw === undefined || categoryRaw === '' ? 'recap' : categoryRaw;
       if (!isVideoCategory(category)) throw new HttpError(400, '영상 종류를 다시 골라 주세요');
-      if (category === 'fun') throw new HttpError(400, '재미 요소는 아직 준비 중이에요');
-      if (category === 'quotes' && recipe) throw new HttpError(400, '참고 스타일은 줄거리 요약에서만 쓸 수 있어요');
+      if (category !== 'recap' && recipe) throw new HttpError(400, '참고 스타일은 줄거리 요약에서만 쓸 수 있어요');
       // 저장된 편집표는 줄거리 요약 전용
       const plan = category === 'recap' ? findQuickPlan(item.duration) : undefined;
       // TMDB에서 작품을 골랐으면 한국어 제목을 쓰고 로고가 있으면 받아 둔다(실패하면 적은 제목 글자로).
@@ -360,8 +359,8 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
           const work = await getTmdbDetails(tmdb.mediaType, Number(tmdb.id), fetchImpl);
           if (work.title.trim()) workTitle = work.title;
           logo = await getTmdbLogo(tmdb.mediaType, Number(tmdb.id), fetchImpl);
-          // 명대사는 작품을 소개할 때 포스터를 띄운다
-          if (category === 'quotes' && work.posterLargeUrl) poster = { url: work.posterLargeUrl, ...(work.year && { year: work.year }) };
+          // 명대사·명장면·재미 요소는 작품을 소개할 때 포스터를 띄운다
+          if (category !== 'recap' && work.posterLargeUrl) poster = { url: work.posterLargeUrl, ...(work.year && { year: work.year }) };
         } catch { /* TMDB가 안 되면 적은 제목 글자로 넣는다 */ }
       }
       // 드라마·영화 제목을 적으면 작품 제목으로 쓰고 영상 최하단에 보여 준다(없으면 파일 이름, 최하단 제목 없음).
