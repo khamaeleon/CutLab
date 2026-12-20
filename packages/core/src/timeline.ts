@@ -137,14 +137,22 @@ export const TimelineSchema = z.object({
   targetSec: z.union([z.literal(60), z.literal(120), z.literal(180)]).optional(),
   /** 하이라이트 강조 스티커(출력 시간 기준, 초). x·y는 1080×1920 화면의 중심 좌표 */
   stickers: z.array(StickerSchema).optional(),
-  /** 영상 종류: 줄거리 요약(recap) · 정보성 명대사(quotes) · 재미 요소(fun). 없으면 줄거리 요약 */
-  category: z.enum(['recap', 'quotes', 'fun']).optional(),
+  /** 내레이션 재생 속도(배). 없으면 AUDIO_LEVELS.narrationSpeed(1.2). 명대사·명장면은 더 빠르게 */
+  voiceSpeed: z.number().min(1).max(1.6).optional(),
+  /** 영상 종류: 줄거리 요약(recap) · 정보성 명대사(quotes) · 정보성 명장면(scenes) · 재미 요소(fun). 없으면 줄거리 요약 */
+  category: z.enum(['recap', 'quotes', 'scenes', 'fun']).optional(),
   /** 명대사 모음집: 순위별 대사·순위표 이름·뜻풀이. 구간·스티커·순위표 시각은 layoutQuotes가 이것과 음성 길이로 다시 맞춘다 */
   quotes: z.object({
     intro: z.string().min(1),
     /** 마무리: 다 찬 순위표와 함께 시청자에게 묻는 멘트 */
     outro: z.string().min(1).optional(),
     items: z.array(z.object({ rank: z.number().int().min(1).max(10), label: z.string().min(1).max(20), explain: z.string().min(1), call: z.string().optional() })).min(1).max(10),
+  }).optional(),
+  /** 재미 요소(웃긴 장면 모음): 장면별 이름·펀치라인 시각·밈 스티커·한마디. 구간 길이·스티커 시각은 layoutFun이 맞춘다 */
+  fun: z.object({
+    intro: z.string().min(1),
+    outro: z.string().min(1).optional(),
+    items: z.array(z.object({ label: z.string().min(1).max(20), punch: num.nonnegative(), sticker: z.string().max(8), quip: z.string().optional() })).min(1).max(10),
   }).optional(),
   /** 순위표(명대사 모음집): items는 채워지는 순서. shows마다 앞에서부터 filled개가 채워진 표를 보여 주고, 마지막 항목이 새로 들어온다 */
   rankBoard: z.object({

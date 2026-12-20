@@ -206,7 +206,8 @@ it('영상 종류를 고르면 요청에 함께 보내고, 오른쪽 규칙도 �
   vi.stubGlobal('fetch', fetchMock);
   render(<QuickCreate />);
   expect((screen.getByRole('radio', { name: /줄거리 요약/ }) as HTMLInputElement).checked).toBe(true);
-  expect((screen.getByRole('radio', { name: /재미 요소/ }) as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByRole('radio', { name: /재미 요소/ }) as HTMLInputElement).disabled).toBe(false);
+  expect((screen.getByRole('radio', { name: /정보성\(명장면\)/ }) as HTMLInputElement).disabled).toBe(false);
   fireEvent.click(screen.getByRole('radio', { name: /정보성\(명대사\)/ }));
   expect(screen.getByRole('complementary', { name: '적용되는 편집 규칙' }).textContent).toContain('순위표');
   fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'test.mp4', { type: 'video/mp4' })] } });

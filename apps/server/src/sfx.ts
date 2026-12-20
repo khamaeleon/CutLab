@@ -17,6 +17,8 @@ const RECIPES: Record<SfxName, [string, string]> = {
   tick: ["aevalsrc='0.7*sin(2*PI*3400*t)*exp(-180*t)':d=0.15", 'anull'],
   boom: ["aevalsrc='0.95*sin(2*PI*(90-50*t)*t)*exp(-2.6*t)':d=1.3", 'lowpass=f=300'],
   rise: ["aevalsrc='0.45*sin(2*PI*(220+700*t*t)*t)*min(1\\,t*3)':d=1.0", 'afade=t=out:st=0.85:d=0.15'],
+  // 순위 발표: 짧은 저음 「둥」 위에 도(C6) → 솔·도(G6·C7)로 올라가는 밝은 차임 「띠링!」
+  reveal: ["aevalsrc='0.32*sin(2*PI*1047*t)*exp(-10*t) + gte(t\\,0.09)*(0.38*sin(2*PI*1568*(t-0.09))*exp(-4.5*(t-0.09)) + 0.18*sin(2*PI*2093*(t-0.09))*exp(-5.5*(t-0.09)) + 0.08*sin(2*PI*3136*(t-0.09))*exp(-7*(t-0.09))) + 0.45*sin(2*PI*110*t)*exp(-16*t)':d=1.1", 'afade=t=out:st=0.95:d=0.15'],
 };
 
 let pending: Promise<void> | null = null;

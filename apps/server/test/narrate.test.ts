@@ -67,6 +67,18 @@ describe('narrateAll', () => {
     expect(p.calls).toEqual(['바뀐 문장']);
   });
 
+  it('영상별 음성 속도가 바뀌면 다시 만들고, 구간 감정을 목소리에 넘긴다', async () => {
+    await narrateAll(id, fakeProvider());
+    const t = (await store.loadTimeline(id))!;
+    await store.saveTimeline(id, { ...t, voiceSpeed: 1.4, segments: t.segments.map((s) => (s.id === 's4' ? { ...s, voiceEmotion: 'cheerful' as const } : s)) });
+    const emotions: Array<string | undefined> = [];
+    const p = fakeProvider();
+    const spy: VoiceProvider = { synthesize: async (text, opts) => { emotions.push(opts.emotion); return p.synthesize(text, opts); } };
+    await narrateAll(id, spy);
+    expect(p.calls).toEqual(['첫째 문장', '셋째 문장', '넷째 문장']);
+    expect(emotions[2]).toBe('cheerful');
+  });
+
   it('keeps successful segments and names the failed one', async () => {
     await expect(narrateAll(id, fakeProvider('셋째 문장'))).rejects.toThrow('s3');
     const t = (await store.loadTimeline(id))!;
