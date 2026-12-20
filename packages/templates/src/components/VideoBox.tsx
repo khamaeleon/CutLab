@@ -50,6 +50,7 @@ const SegmentView: React.FC<{ seg: Segment; t: Timeline; W: number; H: number; v
     <OffthreadVideo
       src={resolveSrc(videoSrc)}
       startFrom={Math.round(startSec * FPS)}
+      playbackRate={seg.type === 'freeze' ? 1 : seg.effect?.speed ?? 1}
       volume={seg.type === 'narrate' && (t.narrationMode === 'caption' || seg.narrationMuted) ? 1 : ORIGINAL_VOLUME[seg.type]}
       muted={seg.type === 'freeze'}
       style={{ width: '100%', height: '100%', objectFit: 'cover' }}

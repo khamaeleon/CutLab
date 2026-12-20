@@ -10,6 +10,8 @@ export type TmdbSearchResult = {
   posterUrl?: string;
 };
 export type TmdbWorkDetails = TmdbSearchResult & {
+  /** 영상에 넣을 큰 포스터(w780) */
+  posterLargeUrl?: string;
   director?: string;
   cast: string[];
 };
@@ -85,6 +87,7 @@ export async function getTmdbDetails(mediaType: TmdbMediaType, id: number, fetch
     ...(yearOf(data.release_date ?? data.first_air_date) && { year: yearOf(data.release_date ?? data.first_air_date) }),
     overview: typeof data.overview === 'string' ? data.overview : '',
     ...(posterOf(data.poster_path) && { posterUrl: posterOf(data.poster_path) }),
+    ...(posterOf(data.poster_path) && { posterLargeUrl: posterOf(data.poster_path)!.replace('/w185/', '/w780/') }),
     ...(directors.length && { director: [...new Set(directors)].slice(0, 3).join(', ') }),
     cast: (Array.isArray(data.credits?.cast) ? data.credits.cast : []).slice(0, 8).map((person: any) => String(person.name)).filter(Boolean),
   };
@@ -109,6 +112,15 @@ export async function getTmdbLogo(mediaType: TmdbMediaType, id: number, fetchImp
 }
 
 /** 로고 PNG를 받아 저장한다(TMDB 이미지 서버 주소만). */
+/** 큰 포스터(w780 JPG·PNG)를 받는다. TMDB 이미지 주소만 받는다 */
+export async function downloadTmdbPoster(url: string, outFile: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!/^https:\/\/image\.tmdb\.org\/t\/p\/w780\/[\w.-]+\.(jpe?g|png)$/i.test(url)) throw new Error('TMDB 이미지 주소가 아니에요');
+  const res = await fetchImpl(url);
+  if (!res.ok) throw new Error(`TMDB 포스터를 받지 못했어요 (${res.status})`);
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(outFile, Buffer.from(await res.arrayBuffer()));
+}
+
 export async function downloadTmdbImage(url: string, outFile: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   if (!/^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[\w.-]+\.png$/i.test(url)) throw new Error('TMDB 이미지 주소가 아니에요');
   const res = await fetchImpl(url);

@@ -19,7 +19,7 @@ export function brandingSfx(t: Timeline): Array<{ name: SfxName; at: number }> {
   const b = t.branding;
   if (!b) return [];
   const out: Array<{ name: SfxName; at: number }> = [];
-  if (b.intro) out.push({ name: 'whoosh', at: introAt(t) }, { name: 'pop', at: introAt(t) + 0.35 });
+  if (b.intro && b.introStyle !== 'badge') out.push({ name: 'whoosh', at: introAt(t) }, { name: 'pop', at: introAt(t) + 0.35 });
   if (b.endCard) {
     const end = contentDuration(t);
     out.push({ name: 'whoosh', at: end }, { name: 'click', at: end + 1.15 }, { name: 'click', at: end + 1.9 }, { name: 'ding', at: end + 2.05 });
@@ -37,7 +37,13 @@ export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Parti
   const logo = logoSrc ? resolveSrc(logoSrc) : undefined;
   return (
     <>
-      {b.intro && end - at > INTRO_SEC && (
+      {/* 배지만: 필름 띠 없이 처음부터 코너 배지 */}
+      {b.intro && b.introStyle === 'badge' && (
+        <Sequence from={0} durationInFrames={Math.max(1, Math.round(end * FPS))} layout="none">
+          <CornerBadge name={b.name} logo={logo} top={y.videoY - BADGE_OVER} />
+        </Sequence>
+      )}
+      {b.intro && b.introStyle !== 'badge' && end - at > INTRO_SEC && (
         <>
           <Sequence from={Math.round(at * FPS)} durationInFrames={Math.round(INTRO_SEC * FPS)} layout="none">
             <IntroBand name={b.name} sub={b.tagline ?? b.handle} logo={logo} top={y.videoY + Math.round(y.videoH * 0.29)} />
@@ -52,7 +58,7 @@ export const Branding: React.FC<{ t: Timeline; logoSrc?: string; sfxSrcs?: Parti
           <EndCard name={b.name} tagline={b.tagline} logo={logo} />
         </Sequence>
       )}
-      {b.intro && introMusicSrc && b.introMusic && (
+      {b.intro && b.introStyle !== 'badge' && introMusicSrc && b.introMusic && (
         <Sequence from={Math.round((at - b.introMusic.hitSec) * FPS)} layout="none">
           <IntroMusic src={introMusicSrc} hit={b.introMusic.hitSec} />
         </Sequence>

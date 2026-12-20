@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, normalize, sep } from 'node:path';
 import {
   GUARDRAIL_RULES, canRender, checkGuardrails, clampExtras, fitToNarration, markEdited, parseTimeline, totalDuration,
-  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, isVoice, QUICK_LAYOUT, findQuickPlan,
+  narrationSeconds, TARGETS, DEFAULT_STYLE, LANGS, SFX_NAMES, LayoutSchema, type Lang, PERSPECTIVES, EMOTIONS, isVoice, QUICK_LAYOUT, findQuickPlan, isVideoCategory,
   type Emotion,
   type GuardrailRule, type Settings, type Style, type TargetSec, type Utterance, type WorkInfo,
 } from '@cutlab/core';
@@ -21,6 +21,7 @@ const MUSIC_EXTS = ['.mp3', '.m4a', '.wav', '.aac'];
 import { assemble, validateClips, type Clip } from './media/assemble';
 import { cachedSpeechSelection, speechOnlyClips } from './stt/speech-clips';
 import { prepare as realPrepare, runPipeline as realPipeline } from './pipeline';
+import { generateMetadata, type Metadata } from './ai/metadata';
 import { listLocalFiles, resolveLocal } from './folders';
 import { NO_API_KEY, SEARCH_ORDERS, apiKey, searchShorts, type SearchOrder } from './youtube/search';
 import { checkWork } from './youtube/work-check';
@@ -60,7 +61,7 @@ import { analyzeStyle, startStyle, styleState } from './reference/style';
 import { StyleRecipeSchema, recipeLayout, youtubeId } from '@cutlab/core';
 import { voiceSample } from './tts/samples';
 import type { VoiceProvider } from './tts/types';
-import { downloadTmdbImage, getTmdbDetails, getTmdbLogo, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
+import { downloadTmdbImage, downloadTmdbPoster, getTmdbDetails, getTmdbLogo, searchTmdb, tmdbConfigured, type TmdbMediaType } from './tmdb';
 
 export type AppDeps = {
   /** 빌드된 웹(dist) 경로(테스트에서 대체). 기본은 apps/web/dist */
@@ -89,6 +90,8 @@ export type AppDeps = {
   identify?: (ref: RefInfo) => Promise<Identified>;
   /** CapCut 프로젝트 내보내기: 저장 폴더와 CapCut 실행 여부(테스트에서 대체) */
   capcut?: { root?: string; isRunning?: () => Promise<boolean> };
+  /** 업로드 정보 다시 추천(테스트에서 바꿔 끼움) */
+  metadata?: (id: string) => Promise<Metadata>;
 };
 
 const MIME: Record<string, string> = {
@@ -302,6 +305,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
       let recipeRaw: unknown;
       let workTitle = '';
       let tmdbRaw: unknown;
+      let categoryRaw: unknown;
       if (req.isMultipart()) {
         for await (const part of req.parts()) {
           if (part.type === 'file') {
@@ -316,13 +320,16 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
             workTitle = String(part.value);
           } else if (part.fieldname === 'tmdb') {
             try { tmdbRaw = JSON.parse(String(part.value)); } catch { tmdbRaw = null; }
+          } else if (part.fieldname === 'category') {
+            categoryRaw = String(part.value);
           } else if (part.fieldname === 'recipe') {
             try { recipeRaw = JSON.parse(String(part.value)); } catch { recipeRaw = null; }
           }
         }
       } else {
-        const body = req.body as { libraryId?: string; recipe?: unknown; workTitle?: unknown; tmdb?: unknown } | undefined;
+        const body = req.body as { libraryId?: string; recipe?: unknown; workTitle?: unknown; tmdb?: unknown; category?: unknown } | undefined;
         id = body?.libraryId;
+        categoryRaw = body?.category;
         tmdbRaw = body?.tmdb;
         workTitle = typeof body?.workTitle === 'string' ? body.workTitle : '';
         recipeRaw = body?.recipe;
@@ -337,15 +344,24 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         const ms = await audioDurationMs(music.path).catch(() => 0);
         if (!(ms > 0)) throw new HttpError(400, '배경음악 파일을 읽을 수 없어요');
       }
-      const plan = findQuickPlan(item.duration);
+      // 영상 종류: 줄거리 요약(기본) · 정보성(명대사). 재미 요소는 아직 준비 중
+      const category = categoryRaw === undefined || categoryRaw === '' ? 'recap' : categoryRaw;
+      if (!isVideoCategory(category)) throw new HttpError(400, '영상 종류를 다시 골라 주세요');
+      if (category === 'fun') throw new HttpError(400, '재미 요소는 아직 준비 중이에요');
+      if (category === 'quotes' && recipe) throw new HttpError(400, '참고 스타일은 줄거리 요약에서만 쓸 수 있어요');
+      // 저장된 편집표는 줄거리 요약 전용
+      const plan = category === 'recap' ? findQuickPlan(item.duration) : undefined;
       // TMDB에서 작품을 골랐으면 한국어 제목을 쓰고 로고가 있으면 받아 둔다(실패하면 적은 제목 글자로).
       const tmdb = tmdbRaw && typeof tmdbRaw === 'object' ? tmdbRaw as { mediaType?: unknown; id?: unknown } : undefined;
       let logo: { url: string; aspect: number } | undefined;
+      let poster: { url: string; year?: string } | undefined;
       if (tmdb && (tmdb.mediaType === 'movie' || tmdb.mediaType === 'tv') && Number.isInteger(tmdb.id) && Number(tmdb.id) > 0 && tmdbConfigured()) {
         try {
           const work = await getTmdbDetails(tmdb.mediaType, Number(tmdb.id), fetchImpl);
           if (work.title.trim()) workTitle = work.title;
           logo = await getTmdbLogo(tmdb.mediaType, Number(tmdb.id), fetchImpl);
+          // 명대사는 작품을 소개할 때 포스터를 띄운다
+          if (category === 'quotes' && work.posterLargeUrl) poster = { url: work.posterLargeUrl, ...(work.year && { year: work.year }) };
         } catch { /* TMDB가 안 되면 적은 제목 글자로 넣는다 */ }
       }
       // 드라마·영화 제목을 적으면 작품 제목으로 쓰고 영상 최하단에 보여 준다(없으면 파일 이름, 최하단 제목 없음).
@@ -360,6 +376,7 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
         ...(music && { musicFile: music }),
         ...(!music && !recipe && loadConfig().elevenlabsKey && { autoMusic: true }),
         ...(plan && !recipe && { quickPlan: plan.id }),
+        ...(category !== 'recap' && { category }),
       });
       // 채널 오프닝·엔딩 카드: 설정에서 켰으면 지금 채널 정보와 로고를 프로젝트에 담아 둔다(참고 스타일 레시피는 제외).
       const settings = await getSettings();
@@ -375,6 +392,14 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
           await downloadTmdbImage(logo.url, join(store.projectDir(project.id), 'work-logo.png'), fetchImpl);
           await store.updateProject(project.id, { workLogo: { file: 'work-logo.png', aspect: logo.aspect } });
         } catch { /* 로고를 못 받으면 제목 글자로 */ }
+      }
+      if (poster) {
+        try {
+          const file = `work-poster${extname(poster.url).toLowerCase()}`;
+          await downloadTmdbPoster(poster.url, join(store.projectDir(project.id), file), fetchImpl);
+          // TMDB 포스터는 2:3
+          await store.updateProject(project.id, { workPoster: { file, aspect: 2 / 3, ...(poster.year && { year: poster.year }) } });
+        } catch { /* 포스터를 못 받으면 빈 순위표로 소개 */ }
       }
       void finishReferenceStory(project.id);
       return reply.status(202).send(project);
@@ -604,6 +629,13 @@ export function buildApp(deps: AppDeps = {}): FastifyInstance {
     // 렌더링이 끝나면 자동 검수(실패해도 영상에는 영향 없음)
     void render(id).then(() => qaOnce(id)).catch(() => undefined);
     return reply.status(202).send({ ok: true });
+  });
+
+  /** 업로드 정보(쇼츠 제목 후보·설명·해시태그)를 다시 추천받는다 */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/metadata', async (req) => {
+    const id = req.params.id;
+    if (!(await store.loadTimeline(id))) throw new HttpError(409, '대본이 만들어진 뒤에 추천받을 수 있어요');
+    return await (deps.metadata ?? generateMetadata)(id);
   });
 
   /** CapCut 등에서 이어 편집하도록 자막 없는 영상과 SRT 자막 파일을 만든다(완성 영상이 있을 때만). */

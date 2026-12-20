@@ -21,6 +21,8 @@ export type ShortProps = {
   introMusicSrc?: string;
   /** 최하단 작품 로고 파일(timeline.workLogo가 있을 때) */
   workLogoSrc?: string;
+  /** 작품 포스터(명대사 소개 화면) */
+  workPosterSrc?: string;
   /** 배경음악 파일(timeline.music이 있을 때) */
   musicSrc?: string;
   /** 댓글 카드에 쓰는 채널 정보 */

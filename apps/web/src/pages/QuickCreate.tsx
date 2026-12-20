@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { QUICK_GUIDE } from '@cutlab/core';
+import { QUICK_GUIDE, QUOTES_GUIDE, VIDEO_CATEGORIES, type VideoCategory } from '@cutlab/core';
 import { CapcutDraftButton } from '../editor/CapcutExport';
 import { QuickEditor } from '../editor/QuickEditor';
 import { QuickPreview } from '../editor/QuickPreview';
+import { UploadInfo } from '../editor/UploadInfo';
 import { WorkTitlePicker, type WorkPick } from '../new/WorkTitlePicker';
 import type { Timeline } from '@cutlab/core';
 import { api, BUSY, fileUrl, libraryFileUrl, STATUS_LABEL, type Detail, type LibraryItem, type Project, type ProjectStatus } from '../api';
@@ -19,6 +20,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
   const [fileSize, setFileSize] = useState(0);
   const [workTitle, setWorkTitle] = useState('');
   const [workPick, setWorkPick] = useState<WorkPick | null>(null);
+  const [category, setCategory] = useState<VideoCategory>('recap');
   const [editing, setEditing] = useState(false);
   /** 편집기에서 고치는 중인 타임라인(미리보기에 바로 반영) */
   const [draft, setDraft] = useState<Timeline | null>(null);
@@ -62,7 +64,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
     if (!item || item.status !== 'ready') return;
     setBusy(true); setError('');
     try {
-      const project = await api.quick(item.id, music ?? undefined, undefined, workTitle, workPick ? { mediaType: workPick.mediaType, id: workPick.id } : undefined);
+      const project = await api.quick(item.id, music ?? undefined, undefined, workTitle, workPick ? { mediaType: workPick.mediaType, id: workPick.id } : undefined, category);
       location.hash = '#/quick/' + encodeURIComponent(project.id);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -107,6 +109,18 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
           : item && item.status !== 'ready' && item.status !== 'error' ? <UploadProgress label={`${item.title} · 영상 준비 중…`} />
           : item && <p role="status">{item.title} · {item.status === 'ready' ? '준비 완료' : item.error ?? '영상 처리 실패'}</p>}
         {pct === null && item?.status === 'ready' && <video className="quick-uploaded" src={libraryFileUrl(item.id, 'preview.mp4')} controls muted playsInline preload="metadata" aria-label={`${item.title} 미리보기`} />}
+        <fieldset className="quick-category" disabled={busy}>
+          <legend>영상 종류</legend>
+          <div className="quick-category-options">
+            {VIDEO_CATEGORIES.map((c) => (
+              <label key={c.id} className={`quick-category-option${category === c.id ? ' selected' : ''}${c.ready ? '' : ' soon'}`}>
+                <input type="radio" name="quick-category" value={c.id} checked={category === c.id} disabled={!c.ready} onChange={() => setCategory(c.id)} />
+                <strong>{c.label}</strong>
+                <small>{c.desc}</small>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <WorkTitlePicker value={workTitle} onChange={setWorkTitle} pick={workPick} onPick={setWorkPick} disabled={busy} />
         <div className="quick-music">
           <span className="quick-music-label">배경음악 <small className="muted">(선택 · 안 올리면 어울리는 곡을 자동으로 만들어요)</small></span>
@@ -132,6 +146,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
                 {detail.timeline && <button type="button" aria-pressed={editing} onClick={() => { setDraft(detail.timeline); setEditing((v) => !v); }}>제목·자막 편집</button>}
                 {detail.timeline && <CapcutDraftButton id={id} />}
               </div>
+              {!editing && <UploadInfo key={id} id={id} metadata={detail.metadata} />}
             </div>
             {editing && draft && <QuickEditor id={id} detail={detail} draft={draft} onChange={setDraft} onRendering={() => void rerendered()} onClose={() => setEditing(false)} />}
           </div>
@@ -145,7 +160,7 @@ export const QuickCreate: React.FC<{ id?: string }> = ({ id }) => {
       </>}
       {(error || item?.error || detail?.project.error) && <p className="error" role="alert">{error || item?.error || detail?.project.error}</p>}
     </section>
-    {!id && <QuickGuide />}
+    {!id && <QuickGuide sections={category === 'quotes' ? QUOTES_GUIDE : QUICK_GUIDE} />}
     </div>
   );
 };
@@ -215,12 +230,12 @@ const UploadProgress: React.FC<{ label: string; value?: number }> = ({ label, va
 );
 
 /** 바로 만들기에 적용되는 규칙(보기 전용). 내용은 @cutlab/core의 QUICK_GUIDE로, AI 지시와 같은 기준이다. */
-const QuickGuide: React.FC = () => (
+const QuickGuide: React.FC<{ sections: typeof QUICK_GUIDE }> = ({ sections }) => (
   <aside className="quick-guide" aria-labelledby="quick-guide-title">
     <h2 id="quick-guide-title">적용되는 편집 규칙</h2>
     <p className="muted small">바로 만들기를 누르면 아래 규칙으로 만들어요.</p>
     <div className="quick-guide-cols">
-      {QUICK_GUIDE.map((section) => (
+      {sections.map((section) => (
         <section key={section.heading} className="quick-guide-section">
           <h3>{section.heading}</h3>
           <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>
