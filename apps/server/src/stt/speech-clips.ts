@@ -47,7 +47,7 @@ async function transcribeClip(clip: Clip): Promise<{ heard: Heard; costUsd: numb
         file: createReadStream(audio),
         model: loadConfig().sttModel,
         response_format: 'verbose_json',
-        timestamp_granularities: ['segment'],
+        timestamp_granularities: ['segment', 'word'],
       });
       const lang: string | undefined = response.language;
       heard.push(...(response.segments ?? [])

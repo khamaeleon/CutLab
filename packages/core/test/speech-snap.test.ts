@@ -43,11 +43,14 @@ it('문장이 안 끝난 채 쉼 없이 이어지면 그 문장 끝까지 넣는
   ];
   const [s] = snapToSpeech([d('s', 941.4, 951.8)], lines, 3000);
   expect(s.src).toEqual([941.4, 957]); // 「볼까?」에서 문장이 끝나 「셋만 셀 거야」는 끌고 오지 않는다
-  // 한도(6초) 안에 문장이 다 안 들어가면 말 가운데서 자르지 않고 그 문장이 시작되기 전에서 끊는다
+  // 이어지는 말이 한도(6초) 밖이면 걸친 말까지만(말과 말 사이에서 끝남)
   const [t] = snapToSpeech([d('t', 941.4, 951.8)], [lines[0], { start: 952, end: 960, text: '아주 긴 말' }], 3000);
-  expect(t.src).toEqual([941.4, 947.98]);
+  expect(t.src).toEqual([941.4, 952]);
+  // 걸친 말조차 한도 밖이면 말 가운데서 자르지 않고 그 말이 시작되기 전에서 끊는다
+  const [v] = snapToSpeech([d('v', 941.4, 951.8)], [{ start: 948.18, end: 959, text: '아주 아주 긴 말' }], 3000);
+  expect(v.src).toEqual([941.4, 947.98]);
   // 그렇게 끊으면 장면이 너무 짧아지면(1.5초 미만) 한도까지 늘리는 것으로 물러선다
-  const [u] = snapToSpeech([d('u', 947.5, 951.8)], [lines[0], { start: 952, end: 960, text: '아주 긴 말' }], 3000);
+  const [u] = snapToSpeech([d('u', 947.5, 951.8)], [{ start: 948.18, end: 959, text: '아주 아주 긴 말' }], 3000);
   expect(u.src).toEqual([947.5, 957.8]);
 });
 
@@ -90,4 +93,16 @@ it('시작 쪽도 한도 안에 말이 다 안 들어가면 그 말이 끝난 �
   expect(s.src).toEqual([101.3, 110]); // 90초부터는 6초 한도 밖이라 앞말이 끝난 뒤(101 + 0.3)부터
   expect(cutSpeech([d('x', 0, 5), d('y', 100, 110)], lines)).toEqual([{ segment: 'y', at: 5, text: '아주 긴 앞말.' }]);
   expect(cutSpeech([s], lines)).toEqual([]);
+});
+
+it('문장부호 없이 받아 적혀도 걸친 말은 반드시 넣는다(제1화 「발령 받았는데」)', () => {
+  const lines = [
+    { start: 577.2, end: 579.82, text: '당신 뭐야?' },
+    { start: 580.6, end: 582.12, text: '나 오늘 이 학교로 발령 받았는데' },
+    { start: 584.0, end: 585.2, text: '아 선생님이셨구나' },
+    { start: 585.76, end: 587.02, text: '선생님 학생을 치면 안되죠' },
+    { start: 587.02, end: 588.3, text: '야 찍어' },
+  ];
+  const [s] = snapToSpeech([d('s', 577.5, 582)], lines, 3000);
+  expect(s.src).toEqual([577, 582.42]); // 앞은 「당신 뭐야?」(577.2~) 시작 전부터, 끝은 다음 말(584)과 1.9초 떨어져 있어 한 문장으로 잇지 않는다
 });
